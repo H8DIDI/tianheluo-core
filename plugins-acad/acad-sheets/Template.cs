@@ -414,7 +414,7 @@ namespace Thl.Acad.Sheets
                         var sample = vals.Where(v => Math.Abs(v.CY - cy) < pitch * 0.4).OrderBy(v => Math.Abs(v.CX - h.CX)).FirstOrDefault(v => Nearest(row, v) == h);
                         var f = new FieldDef { Key = $"修订{r + 1}-{col}", Label = h.S.Trim() + $"（第{r + 1}行）", Global = true };
                         if (sample != null) { FromText(f, sample); used.Add(sample.Id); erase.Add(sample.Id); }
-                        else { var tpl = vals.FirstOrDefault(v => Nearest(row, v) == h) ?? h; FromText(f, tpl); f.Sample = ""; f.Y = tpl.Y + (cy - tpl.CY); f.Multi = false; }
+                        else { var tpl = vals.FirstOrDefault(v => Nearest(row, v) == h) ?? h; FromText(f, tpl); f.SourceId = ObjectId.Null; f.Sample = ""; f.Y = tpl.Y + (cy - tpl.CY); f.Multi = false; }
                         fields.Add(f);
                     }
                 }

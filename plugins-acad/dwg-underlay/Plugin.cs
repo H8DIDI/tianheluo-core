@@ -265,6 +265,21 @@ namespace Thl.Acad.Underlay
                 if (sol == null || sol.Matched < 8 || sol.Ratio < 0.05)
                     return "套图：自动对位没有找到可靠的解" + (sol != null ? "（" + sol.Describe() + "）" : "") + "，底图没有套入。可以改用两点对位。";
             }
+            else if (align == "dingwei")
+            {
+                // 报审图框：模型空间「定位」图层上有一条线（或块里一条线），两端是要套的图上的两个特征点在图框坐标里的位置。
+                var dw = Dingwei.FindLine(db);
+                if (dw == null) return "套图：当前图的模型空间里没找到「定位」图层上的直线（报审图框里那条对位线）。可以改用两点对位。";
+                Say($"定位线：({dw.Value.a.X:0.###}, {dw.Value.a.Y:0.###}) → ({dw.Value.b.X:0.###}, {dw.Value.b.Y:0.###})");
+                List<Dingwei.Hit> hits;
+                using (var side = new SideDb(file, false)) hits = Dingwei.Find(side.Db, dw.Value.a, dw.Value.b, Args.D(a, "tol", 2), Say);
+                if (hits.Count == 0) return "套图：要套的图里没找到和「定位」线两端对应的两个点（距离、方向都要一致）。这张图可能不是做图框时用的那套坐标，可以改用两点对位。";
+                var best = hits[0];
+                if (hits.Select(h => (Math.Round(h.Dx, 1), Math.Round(h.Dy, 1))).Distinct().Count() > 1)
+                    Say($"注意：找到 {hits.Count} 组候选，平移不一致，用误差最小的那组。");
+                sol = Aligner.TwoPoint(best.P.X, best.P.Y, best.Q.X, best.Q.Y, dw.Value.a.X, dw.Value.a.Y, dw.Value.b.X, dw.Value.b.Y, false);
+                how = $"按「定位」线自动对位（底图上的点 ({best.P.X:0.###}, {best.P.Y:0.###})，误差 {best.Err:0.###}）";
+            }
             else if (align == "points")
             {
                 double[] P(string k) { var s = Args.S(a, k).Split(','); return new[] { double.Parse(s[0], Args.IC), double.Parse(s[1], Args.IC) }; }
@@ -389,7 +404,8 @@ namespace Thl.Acad.Underlay
                 "按原坐标（底图和管综图是同一套坐标）",
                 "自动对位：和上面「原图」里的同一张底图匹配（求旋转、缩放、平移）",
                 "自动对位：和当前图里的轴网图层匹配",
-                "两点对位：在图上点底图两点 → 管综图对应两点" });
+                "两点对位：在图上点底图两点 → 管综图对应两点",
+                "按「定位」线自动对位（报审图框模型空间里的定位线，在要套的图里找对应两点）" });
             cbAlign.SelectedIndex = 1; f.Controls.Add(cbAlign);
             var cScale = Ui.Check(f, "允许缩放（Revit 导入 CAD 时被缩放过就要勾）", 34, 274, true);
             Ui.Label(f, "轴网图层关键字：", 34, 304);
@@ -445,7 +461,7 @@ namespace Thl.Acad.Underlay
             else
             {
                 a["mode"] = "attach"; a["file"] = tFile.Text.Trim(); a["scale"] = cScale.Checked ? "1" : "0";
-                a["align"] = new[] { "none", "ref", "layers", "points" }[cbAlign.SelectedIndex];
+                a["align"] = new[] { "none", "ref", "layers", "points", "dingwei" }[cbAlign.SelectedIndex];
                 a["ref"] = tOrig.Text.Trim(); a["layers"] = tLayers.Text.Trim();
             }
             return a;

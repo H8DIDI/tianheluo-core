@@ -157,6 +157,28 @@ namespace Thl.Acad.Sheets
                 log("布局：" + string.Join("、", Sheets.TaggedLayouts(doc.Database).Keys));
                 return "一键出图（测试）：\n" + sb.ToString().TrimEnd();
             }
+            // 关键图 / 升版 / 报审包（不需要图框模板）
+            if (Args.B(a, "keyplan", false)) log(KeyPlan.Update(doc, log));
+            if (Args.B(a, "bump", false))
+            {
+                var trs = ExcelSync.Scan(doc, FrameTemplate.All(), log);
+                var ch = ExcelSync.Bump(trs, Args.S(a, "rev", ""), Args.S(a, "revdesc", "RE-ISSUED FOR APPROVAL"), Args.S(a, "revdate", DateTime.Today.ToString("dd-MMM-yyyy", System.Globalization.CultureInfo.InvariantCulture)), Args.S(a, "revby", ""));
+                log($"升版：{ch.Count} 处改动");
+                foreach (var c in ch.Take(20)) log("  " + c);
+                if (Args.B(a, "apply", true)) log(ExcelSync.Apply(doc, ch, log));
+            }
+            if (Args.B(a, "package", false))
+            {
+                var po = new PackageOpts
+                {
+                    ListTemplate = Args.S(a, "listtpl", ""), FormPdf = Args.S(a, "form", ""), OutPdf = Args.S(a, "out", ""),
+                    Title = Args.S(a, "ptitle", ""), Trade = Args.S(a, "trade", ""), SubmissionNo = Args.S(a, "subno", ""), RevNo = Args.S(a, "revno", ""),
+                };
+                log(Package.Build(doc, po, log));
+            }
+            if (Args.B(a, "keyplan", false) || Args.B(a, "bump", false) || Args.B(a, "package", false))
+                if (!a.ContainsKey("export") && !a.ContainsKey("import") && !a.ContainsKey("learn") && !a.ContainsKey("new") && !a.ContainsKey("zones"))
+                    return "图集管理：\n" + sb.ToString().TrimEnd();
             if (a.TryGetValue("export", out var exp) || a.TryGetValue("import", out _))
             {
                 var trs = ExcelSync.Scan(doc, FrameTemplate.All(), log);
@@ -382,6 +404,9 @@ namespace Thl.Acad.Sheets
             B("生成目录", "新建/更新「图纸目录」布局：带图框，表格列出全部图纸。", (_, __) => MakeToc());
             B("写入图纸", "把表格里改过的内容写到各布局的图签，并按表格顺序排布局选项卡。", (_, __) => WriteBack(), 0).Font = new System.Drawing.Font(Font, FontStyle.Bold);
             B("打印 PDF…", "勾选的图纸按顺序打成一个 PDF（每页按各自图框的图幅；书签 = 布局名）。", (_, __) => Pdf());
+            B("关键图", "报审图框右上角的关键图视口显示全场，并用红色标出本张图的范围（每张图各自标；可重复运行）。", (_, __) => { using (_doc.LockDocument()) Status(KeyPlan.Update(_doc, null)); _doc.Editor.Regen(); });
+            B("升版…", "勾选的图纸版本号 +1，并在修订表里填一行（版次、说明、日期、修订人）。先预览，确认后备份原文件再写。", (_, __) => BumpDlg());
+            B("报审包…", "目录（套你的 Excel 目录模板）+ 报审表 PDF + 图纸，合成一个 PDF，书签 = 图号 图名。", (_, __) => PackageDlg()).Font = new System.Drawing.Font(Font, FontStyle.Bold);
             B("导出 Excel", "把图里每张图的图签（天河落图签、布局里的普通文字图签、模型空间的图框块属性）导出成表格，一行一张图。", (_, __) => ExportCsv());
             B("导入 Excel…", "读改好的表格，先预览「旧 → 新」，确认后备份原文件再批量替换图名、图号等和布局名。", (_, __) => ImportCsv());
             B("打开布局", "切换到选中行的布局。", (_, __) => GoTo());
@@ -677,6 +702,86 @@ namespace Thl.Acad.Sheets
                 Reload();
                 Status(res.Replace("\n", " "));
                 MessageBox.Show(this, res + (msgs.Any(m => m.StartsWith("跳过")) ? "\n\n" + string.Join("\n", msgs.Where(m => m.StartsWith("跳过")).Take(10)) : ""), "图集管理");
+            }
+        }
+
+        void BumpDlg()
+        {
+            var msgs = new List<string>();
+            var trs = ExcelSync.Scan(_doc, _tpls, m => msgs.Add(m));
+            var sel = new HashSet<string>(Checked().Select(r => r.Layout));
+            if (sel.Count > 0) trs = trs.Where(r => sel.Contains(r.Layout)).ToList();
+            if (trs.Count == 0) { MessageBox.Show(this, "没有认出图签（勾选要升版的图纸）。", "升版"); return; }
+            using (var f = Ui.NewForm($"升版（{trs.Count} 张）", 520, 250))
+            {
+                Ui.Label(f, "新版本号", 16, 20); var tbRev = new TextBox { Left = 120, Top = 16, Width = 120 }; f.Controls.Add(tbRev);
+                Ui.Label(f, "留空 = 每张在原版本上 +1（0→1、A→B）", 250, 20, 0, Color.DimGray);
+                Ui.Label(f, "修订说明", 16, 58); var tbDesc = new TextBox { Left = 120, Top = 54, Width = 380, Text = _st.TryGetValue("revdesc", out var rd) ? rd : "RE-ISSUED FOR APPROVAL" }; f.Controls.Add(tbDesc);
+                Ui.Label(f, "日期", 16, 96); var tbDate = new TextBox { Left = 120, Top = 92, Width = 160, Text = DateTime.Today.ToString(_st.TryGetValue("revdatefmt", out var df) ? df : "dd-MMM-yyyy", System.Globalization.CultureInfo.InvariantCulture) }; f.Controls.Add(tbDate);
+                Ui.Label(f, "修订人", 16, 134); var tbBy = new TextBox { Left = 120, Top = 130, Width = 160 }; f.Controls.Add(tbBy);
+                Ui.Label(f, "留空 = 沿用修订表上一行的修订人", 290, 134, 0, Color.DimGray);
+                var ok = Ui.Btn(f, "预览…", 300, 200, 96); ok.DialogResult = DialogResult.OK; var cancel = Ui.Btn(f, "取消", 404, 200, 96); cancel.DialogResult = DialogResult.Cancel;
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                _st["revdesc"] = tbDesc.Text;
+                var changes = ExcelSync.Bump(trs, tbRev.Text, tbDesc.Text, tbDate.Text, tbBy.Text);
+                if (changes.Count == 0) { MessageBox.Show(this, "没有可以改的地方（图签里没认出「版本」或修订表）。", "升版"); return; }
+                using (var pv = new Wizard.ImportPreviewForm(changes.Select(c => (c.Row.Locator, c.Field, c.Old, c.New)).ToList()))
+                {
+                    if (pv.ShowDialog(this) != DialogResult.OK) return;
+                    var res = ExcelSync.Apply(_doc, pv.Selected.Select(i => changes[i]).ToList(), m => msgs.Add(m));
+                    Reload(); Status(res.Replace("\n", " ")); MessageBox.Show(this, res, "升版");
+                }
+            }
+        }
+
+        void PackageDlg()
+        {
+            var sel = Checked().Select(r => r.Layout).ToList();
+            using (var f = Ui.NewForm("报审包：目录 + 报审表 + 图纸 → 一个 PDF", 720, 360))
+            {
+                int y = 16;
+                TextBox Row(string label, string key, string def, bool browse, string filter, bool save = false)
+                {
+                    Ui.Label(f, label, 16, y + 3);
+                    var tb = new TextBox { Left = 130, Top = y, Width = browse ? 470 : 570, Text = _st.TryGetValue(key, out var v) ? v : def, Tag = key }; f.Controls.Add(tb);
+                    if (browse)
+                    {
+                        var b = Ui.Btn(f, "浏览…", 608, y - 2, 90);
+                        b.Click += (_, __) =>
+                        {
+                            if (save) { using (var d = new SaveFileDialog { Filter = filter, FileName = Path.GetFileName(tb.Text) }) if (d.ShowDialog(f) == DialogResult.OK) tb.Text = d.FileName; }
+                            else using (var d = new OpenFileDialog { Filter = filter }) if (d.ShowDialog(f) == DialogResult.OK) tb.Text = d.FileName;
+                        };
+                    }
+                    y += 36; return tb;
+                }
+                var tList = Row("目录 Excel 模板", "pk.list", "", true, "Excel|*.xlsx;*.xls");
+                var tForm = Row("报审表 PDF", "pk.form", "", true, "PDF|*.pdf");
+                var fkey = Path.GetFileNameWithoutExtension(_doc.Name);
+                var tTitle = Row("目录标题 Title", "pk.title_" + fkey, "", false, null);
+                var tTrade = Row("专业 Trade", "pk.trade_" + fkey, "", false, null);
+                var tSub = Row("报审编号", "pk.subno_" + fkey, "", false, null);
+                var tRevNo = Row("报审版本", "pk.revno_" + fkey, "0", false, null);
+                var defOut = Path.Combine(Path.GetDirectoryName(_doc.Database.Filename) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop), Path.GetFileNameWithoutExtension(_doc.Name) + "_报审.pdf");
+                var tOut = Row("输出 PDF", "pk.out_" + Path.GetFileName(_doc.Name), defOut, true, "PDF|*.pdf", true);
+                Ui.Label(f, sel.Count > 0 ? $"出勾选的 {sel.Count} 张图（按列表顺序）" : "出全部带图签的布局（按选项卡顺序）", 130, y + 2, 0, Color.DimGray);
+                var ok = Ui.Btn(f, "生成", 508, 316, 96); ok.DialogResult = DialogResult.OK; var cancel = Ui.Btn(f, "取消", 612, 316, 96); cancel.DialogResult = DialogResult.Cancel;
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                foreach (var tb in f.Controls.OfType<TextBox>()) if (tb.Tag is string k) _st[k] = tb.Text;
+                Plugin.SaveSettings(_st);
+                var po = new PackageOpts
+                {
+                    ListTemplate = tList.Text.Trim(), FormPdf = tForm.Text.Trim(), OutPdf = tOut.Text.Trim(), Title = tTitle.Text, Trade = tTrade.Text, SubmissionNo = tSub.Text, RevNo = tRevNo.Text,
+                    Layouts = sel.Count > 0 ? sel : null,
+                };
+                string res;
+                Cursor = Cursors.WaitCursor;
+                try { using (_doc.Editor.StartUserInteraction(Handle)) res = Package.Build(_doc, po, Status); }
+                catch (Exception ex) { res = "报审包没做成：" + ex.Message; }
+                finally { Cursor = Cursors.Default; }
+                Status(res);
+                if (File.Exists(po.OutPdf) && MessageBox.Show(this, res + "\n\n现在打开吗？", "报审包", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(po.OutPdf) { UseShellExecute = true }); } catch { }
             }
         }
 

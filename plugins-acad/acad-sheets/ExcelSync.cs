@@ -209,6 +209,48 @@ namespace Thl.Acad.Sheets
 
         static string Norm(string s) => (s ?? "").Replace("\r", "").Trim();
 
+        /// <summary>下一个版本号：0→1、A→B、空→0，其它在后面加 1。</summary>
+        public static string NextRev(string cur)
+        {
+            cur = (cur ?? "").Trim();
+            if (cur.Length == 0) return "0";
+            if (int.TryParse(cur, out var n)) return (n + 1).ToString();
+            if (cur.Length == 1 && char.IsLetter(cur[0]) && char.ToUpperInvariant(cur[0]) < 'Z') return ((char)(cur[0] + 1)).ToString();
+            var m = Regex.Match(cur, @"^(.*?)(\d+)$");
+            return m.Success ? m.Groups[1].Value + (int.Parse(m.Groups[2].Value) + 1) : cur + "1";
+        }
+
+        /// <summary>
+        /// 升版：版本 → 新版本号；修订表找第一行空的（版次为空），填 版次 / 说明 / 日期 / 修订人（修订人留空 = 沿用上一行）。
+        /// 只生成改动清单，写入走 Apply（会先备份原文件）。
+        /// </summary>
+        public static List<Change> Bump(List<TitleRow> rows, string newRev, string desc, string date, string by)
+        {
+            var list = new List<Change>();
+            foreach (var r in rows)
+            {
+                string V(string k) => r.Values.TryGetValue(k, out var v) ? (v ?? "").Trim() : null;
+                bool Can(string k) => r.Targets.ContainsKey(k) || r.Empty.ContainsKey(k);
+                var cur = V("版本");
+                if (cur == null) continue;
+                var nr = string.IsNullOrWhiteSpace(newRev) ? NextRev(cur) : newRev.Trim();
+                if (Can("版本") && nr != cur) list.Add(new Change { Row = r, Field = "版本", Old = cur, New = nr });
+                for (int k = 1; k <= 12; k++)
+                {
+                    var f = $"修订{k}-版次";
+                    if (V(f) == null) break;
+                    if (V(f).Length > 0) continue;
+                    void Put(string field, string val) { var key = $"修订{k}-{field}"; if (V(key) != null && Can(key) && !string.IsNullOrEmpty(val)) list.Add(new Change { Row = r, Field = key, Old = V(key), New = val }); }
+                    Put("版次", nr);
+                    Put("说明", desc);
+                    Put("日期", date);
+                    Put("修订人", string.IsNullOrWhiteSpace(by) ? (k > 1 ? V($"修订{k - 1}-修订人") : "") : by);
+                    break;
+                }
+            }
+            return list;
+        }
+
         /// <summary>写入改动。原文件（已保存的那一版）先复制一份「原名.THL备份-时间.dwg」。</summary>
         public static string Apply(Document doc, List<Change> changes, Action<string> log)
         {
