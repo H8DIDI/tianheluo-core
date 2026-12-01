@@ -5,7 +5,7 @@ __doc__ = ('选中井/图纸 → 勾选要标注的视图 → 生成两类尺寸
            '② 井内壁至排管尺寸链：识别井内壁，对位于井内的每根排管，下方/上方标水平尺寸链'
            '（内壁—排管边—排管宽—排管边—内壁，一条多段尺寸），左侧/右侧标竖向尺寸链（同理，一条多段尺寸）。\n'
            '排管尺寸链在平面与剖面/立面视图都生成。\n'
-           '本工具只新增尺寸，不改视图：不动裁剪框、不隐藏/显示任何构件、不删除视图里已有的尺寸；'
+           '本工具只新增尺寸，不改视图：不动裁剪框、不隐藏/显示任何构件、不删除视图里已有的尺寸（只清掉没人引用的多余引出线）；'
            '同位置已有尺寸的不重复标；超出注释裁剪框的尺寸照常标，报告里列出，需要显示时往外拉。')
 
 from pyrevit import revit, DB, UI, forms
@@ -236,7 +236,7 @@ def main():
                 skip_annotated = (ans_ == _SUW.DialogResult.Yes)
             else:
                 ans_ = MB.Show(u'将标注：{}\n这 {} 个视图都已经有尺寸了。\n\n'
-                               u'是：仍然补标（同位置的不会重复）\n否：不标注'.format(scope_txt, n_all),
+                               u'是：仍然补标，并清掉多余的引出线（同位置的不会重复）\n否：不标注'.format(scope_txt, n_all),
                                u'一键井大样标注', _SUW.MessageBoxButtons.YesNo, _SUW.MessageBoxIcon.Question)
                 if ans_ != _SUW.DialogResult.Yes:
                     return
@@ -280,6 +280,7 @@ def main():
         cancelled = [False]
         done_views = [0]
         skipped_annot = [0]
+        orphan_total = [0]
         pb = forms.ProgressBar(title=u'正在标注…（点取消可随时停止，已标注的保留）', cancellable=True)
         try:
             for _vi, v in enumerate(target_views):
@@ -430,6 +431,18 @@ def main():
                         notes.append(('{}（{}）'.format(v.Name, why), 0))
                 except Exception as ev:
                     notes.append(('{}（异常：{}）'.format(v.Name, ev), 0))
+            # 收尾：清掉视图里没有被任何尺寸引用的引出线（上次或这次标注失败留下的，选中视图会看到一堆）。
+            # 只删线，不删尺寸，已有尺寸用到的线不动；已有尺寸而被跳过的视图也清。
+            for v in target_views:
+                _orph = [0]
+
+                def _clean_orph(v=v, _orph=_orph):
+                    _orph[0] = clean_orphan_trace_lines(v)
+                try:
+                    _step("清多余引出线", _clean_orph)
+                except Exception:
+                    pass
+                orphan_total[0] += _orph[0]
             tg.Assimilate()
         except Exception as inner:
             try:
@@ -454,6 +467,8 @@ def main():
         if cancelled[0]:
             msg = msg.replace('井大样标注完成！', '井大样标注已取消！只处理了 {} / {} 个视图，已标注的保留（Ctrl+Z 可一次撤销）。'.format(max(done_views[0] - 1, 0), len(target_views)))
         msg += '• 处理视图：{} 个（成功 {} 个）\n'.format(len(target_views), ok_views)
+        if orphan_total[0]:
+            msg += '• 清掉没有被任何尺寸引用的多余引出线：{} 条（不可见线，选中视图时会看到一堆；尺寸没动）'.format(orphan_total[0]) + chr(10)
         if skipped_annot[0]:
             msg += '• 已经有尺寸而跳过的视图：{} 个（没有重复标注）' .format(skipped_annot[0]) + chr(10)
         msg += '• 标注排管（井内尺寸链）：{} 根（按视图累计）\n'.format(stats.get(_ST_BANK_OK, 0))

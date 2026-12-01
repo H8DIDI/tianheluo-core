@@ -983,6 +983,43 @@ def _trace_ref(view, pa, pb, style=None):
     return dc, dc.GeometryCurve.Reference
 
 
+def clean_orphan_trace_lines(view):
+    """删掉视图里没有被任何尺寸引用的「<不可见线>」引出线（本工具给尺寸做参照画的）。
+    尺寸被删掉、重标失败回滚后，这些线会留在视图里，一选中就是一堆，重新标注也不会清。只删线，不删任何尺寸；
+    还被尺寸引用的线不动。返回删除的条数。"""
+    try:
+        used = set()
+        for d in DB.FilteredElementCollector(doc, view.Id).OfClass(DB.Dimension).ToElements():
+            try:
+                for r in d.References:
+                    used.add(int(thl_eid(r.ElementId)))
+            except Exception:
+                continue
+        orphans = []
+        for e in DB.FilteredElementCollector(doc, view.Id).OfClass(DB.CurveElement).ToElements():
+            if not isinstance(e, DB.DetailCurve):
+                continue
+            try:
+                nm = e.LineStyle.Name if e.LineStyle is not None else ''
+            except Exception:
+                continue
+            if nm not in ('<不可见线>', '<Invisible lines>'):
+                continue
+            if int(thl_eid(e.Id)) in used:
+                continue
+            orphans.append(e.Id)
+        n = 0
+        for i in orphans:
+            try:
+                doc.Delete(i)
+                n += 1
+            except Exception:
+                pass
+        return n
+    except Exception:
+        return 0
+
+
 def _trace_chain(view, wall_lo, wall_hi, a_lo, a_hi, mk_line, p1, p2, ledger, style):
     """用两条引出线做排管链：井内壁 → 引出线 → 引出线 → 井内壁。mk_line(坐标) 返回该坐标处引出线的两端点。
     失败时把画出的线删掉。返回 0/1。"""
