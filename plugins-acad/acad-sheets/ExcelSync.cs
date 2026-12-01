@@ -1,4 +1,4 @@
-// Excel 批量改图签：一个 DWG 里的多张图 → 导出表格（一行一张图）→ 在 Excel 里改 → 导入：先预览「旧 → 新」，确认后备份原文件再写入。
+﻿// Excel 批量改图签：一个 DWG 里的多张图 → 导出表格（一行一张图）→ 在 Excel 里改 → 导入：先预览「旧 → 新」，确认后备份原文件再写入。
 // 能认的图签：
 //   ① 天河落图签块（THL图签_*）的属性；
 //   ② 布局里画出来的图签（普通文字，不是属性）：用学习图框的同一套规则找格子和格子里的值；
@@ -31,9 +31,11 @@ namespace Thl.Acad.Sheets
     {
         static readonly Regex TitleTags = new Regex(@"^(图号|图名|图纸名称|图纸编号|DRAWING_?NO|DWG_?NO|DRAWINGNO|TITLE|TUHAO|TUMING|TH|TM)$", RegexOptions.IgnoreCase);
 
-        public static List<TitleRow> Scan(Document doc, List<FrameTemplate> tpls, Action<string> log)
+        public static List<TitleRow> Scan(Document doc, List<FrameTemplate> tpls, Action<string> log) => Scan(doc.Database, tpls, log);
+
+        /// <summary>同上，直接读数据库（批量报审预检时后台读模板图框，不用打开）。</summary>
+        public static List<TitleRow> Scan(Database db, List<FrameTemplate> tpls, Action<string> log)
         {
-            var db = doc.Database;
             var rows = new List<TitleRow>();
             using (var tr = db.TransactionManager.StartTransaction())
             {

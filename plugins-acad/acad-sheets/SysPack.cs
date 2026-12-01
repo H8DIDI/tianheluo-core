@@ -30,6 +30,7 @@ namespace Thl.Acad.Sheets
         public string SubNo = "", ListTitle = "", Trade = "", RevNo = "", Date = DateTime.Today.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture);
         public string Desc = "RE-ISSUED FOR APPROVAL", FirstDesc = "ISSUED FOR APPROVAL", By = "";
         public string ListTpl = "", FormPdf = "", OutPdf = "", HistCsv = "";
+        public string AlignRef = "";   // 定位线对不上时，照抄这张图里底图的位置（另一份已经套好底图的报审图框）
         public bool DoScale = true, DoLegend = true, DoTitles = true, DoPackage = true, Darken = true;
         public bool Tidy = true;   // 系统 DWG 先出图美化（Revit 原图 → 「原名_出图.dwg」，比原图新就直接用）
         public List<SysSheet> Sheets = new List<SysSheet>();
@@ -59,9 +60,11 @@ namespace Thl.Acad.Sheets
         }
 
         /// <summary>读当前图每张布局的图号 / 图名 / 版本（表单的初始内容）。</summary>
-        public static List<SysSheet> ReadSheets(Document doc, Action<string> log)
+        public static List<SysSheet> ReadSheets(Document doc, Action<string> log) => ReadSheets(doc.Database, log);
+
+        public static List<SysSheet> ReadSheets(Database db, Action<string> log)
         {
-            var rows = ExcelSync.Scan(doc, FrameTemplate.All(), log).Where(r => r.Layout.Length > 0).ToList();
+            var rows = ExcelSync.Scan(db, FrameTemplate.All(), log).Where(r => r.Layout.Length > 0).ToList();
             var list = new List<SysSheet>();
             foreach (var r in rows)
             {
@@ -69,9 +72,9 @@ namespace Thl.Acad.Sheets
                 list.Add(new SysSheet { Layout = r.Layout, Number = V("图号"), Title = V("图名"), CurRev = V("版本"), NewRev = V("版本") });
             }
             // 按布局选项卡顺序；第一张（总图，没有关键图）默认不出
-            using (var tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
+            using (var tr = db.TransactionManager.StartOpenCloseTransaction())
             {
-                var ld = (DBDictionary)tr.GetObject(doc.Database.LayoutDictionaryId, OpenMode.ForRead);
+                var ld = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead);
                 var order = Sheets.Entries(ld).Select(e => (Layout)tr.GetObject(e.Value, OpenMode.ForRead)).Where(l => !l.ModelType).ToDictionary(l => l.LayoutName, l => l.TabOrder);
                 list = list.OrderBy(s => order.TryGetValue(s.Layout, out var t) ? t : 999).ToList();
                 foreach (var s in list)
@@ -105,7 +108,14 @@ namespace Thl.Acad.Sheets
                     log("图框里还没有底图：按「定位」线自动对位套入…");
                     var r = new global::Thl.Acad.Underlay.Plugin().Execute(doc, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["mode"] = "attach", ["file"] = o.SysDwg, ["align"] = "dingwei" });
                     (btr, cur) = Underlay(db);
-                    if (btr.IsNull) return r + "\n→ 可以先用「天河落 → 套图」两点对位套一次（只要做一次），以后换系统在这里换就行。";
+                    if (btr.IsNull && o.AlignRef.Length > 0 && File.Exists(o.AlignRef))
+                    {
+                        log(r.Split('\n')[0]);
+                        log($"定位线对不上：照抄 {Path.GetFileName(o.AlignRef)} 里底图的位置（同一套共享坐标导出的系统图，位置一样）…");
+                        r = new global::Thl.Acad.Underlay.Plugin().Execute(doc, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["mode"] = "attach", ["file"] = o.SysDwg, ["align"] = "like", ["like"] = o.AlignRef });
+                        (btr, cur) = Underlay(db);
+                    }
+                    if (btr.IsNull) return r + "\n→ 可以先用「天河落 → 套图」两点对位套一次（只要做一次），以后换系统在这里换就行；批量报审里也可以在「对位参照」填一份已经套好底图的报审图框。";
                     log(r.Split('\n')[0]);
                 }
                 using (doc.LockDocument())
@@ -145,10 +155,12 @@ namespace Thl.Acad.Sheets
         }
 
         /// <summary>开始前体检：返回挡路的问题（大白话），warn 是不挡路的提示。</summary>
-        public static List<string> Check(Document doc, SysOpts o, out List<string> warn)
+        public static List<string> Check(Document doc, SysOpts o, out List<string> warn) => Check(doc.Database, o, out warn);
+
+        /// <summary>同上，直接查数据库（批量报审预检：后台读模板图框）。</summary>
+        public static List<string> Check(Database db, SysOpts o, out List<string> warn)
         {
             var err = new List<string>(); warn = new List<string>();
-            var db = doc.Database;
             if (!File.Exists(db.Filename)) err.Add("这张图还没保存过：先 Ctrl+S 存到一个文件夹（修订历史、输出 PDF 默认都放在它旁边）。");
             var (btr, _) = Underlay(db);
             if (o.SysDwg.Length == 0 && btr.IsNull) err.Add("还没选「系统底图 DWG」（Revit 导出的这个系统的平面图）。");
@@ -156,7 +168,7 @@ namespace Thl.Acad.Sheets
             if (o.DoLegend && o.LegendDwg.Length > 0 && !File.Exists(o.LegendDwg)) { warn.Add("图例 DWG 找不到，这次不放图例：" + o.LegendDwg); o.DoLegend = false; }
             var on = o.Sheets.Where(s => s.On).ToList();
             if (on.Count == 0) err.Add("图纸表里一张都没勾（「出」那一列）。");
-            if ((o.DoTitles || o.DoPackage) && !ExcelSync.Scan(doc, FrameTemplate.All(), null).Any(r => r.Layout.Length > 0))
+            if ((o.DoTitles || o.DoPackage) && !ExcelSync.Scan(db, FrameTemplate.All(), null).Any(r => r.Layout.Length > 0))
                 err.Add("没认出图签（图号、图名那些格子）：先在「图集管理」里用「学习图框」教一次这个图框。");
             if (o.DoTitles)
             {

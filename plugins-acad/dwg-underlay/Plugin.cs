@@ -1,4 +1,4 @@
-// 天河落 · 套图（AutoCAD 插件）
+﻿// 天河落 · 套图（AutoCAD 插件）
 // 瘦身时去掉了 Revit 导出带进来的建筑 CAD 底图；套图把底图按坐标重新套进管综 DWG：
 //   ① 从原图取回：读瘦身前的原图（后台读，不打开），找到「建筑底图-xxx_dwg-<ID>-<视图>」这类块，
 //      按原来的插入位置/旋转/缩放套回当前图。默认作为外部参照：底图另存到当前图旁边的「底图」文件夹，管综图本身不变大。
@@ -279,6 +279,33 @@ namespace Thl.Acad.Underlay
                     Say($"注意：找到 {hits.Count} 组候选，平移不一致，用误差最小的那组。");
                 sol = Aligner.TwoPoint(best.P.X, best.P.Y, best.Q.X, best.Q.Y, dw.Value.a.X, dw.Value.a.Y, dw.Value.b.X, dw.Value.b.Y, false);
                 how = $"按「定位」线自动对位（底图上的点 ({best.P.X:0.###}, {best.P.Y:0.###})，误差 {best.Err:0.###}）";
+            }
+            else if (align == "like")
+            {
+                // 照抄另一张已经套好底图的图（如同一项目另一个系统的报审图框）里底图的位置：同一套共享坐标导出的系统图位置都一样
+                var likePath = Args.S(a, "like");
+                if (!File.Exists(likePath)) return "套图：找不到对位参照图 " + likePath;
+                Matrix3d? lxf = null; string lname = "";
+                using (var side = new SideDb(likePath, false))
+                using (var tr = side.Db.TransactionManager.StartOpenCloseTransaction())
+                {
+                    var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(side.Db), OpenMode.ForRead);
+                    foreach (ObjectId oid in ms)
+                    {
+                        if (!(tr.GetObject(oid, OpenMode.ForRead) is BlockReference br)) continue;
+                        var b = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
+                        if (!b.IsFromExternalReference) continue;
+                        if (lxf == null || br.Layer == "THL-底图") { lxf = br.BlockTransform; lname = b.Name; }
+                        if (br.Layer == "THL-底图") break;
+                    }
+                    tr.Commit();
+                }
+                if (lxf == null) return "套图：对位参照图里没有套好的底图（外部参照）：" + likePath;
+                var xfL = lxf.Value;
+                var idL = AttachXref(db, file, Path.GetFileNameWithoutExtension(file), hostDir);
+                PlaceRef(db, idL, xfL, "THL-底图", 8, a);
+                var mL = $"套图完成（照抄 {Path.GetFileName(likePath)} 里底图「{lname}」的位置，{(int)(DateTime.Now - t0).TotalSeconds} 秒）：{Path.GetFileName(file)} 作为外部参照套入，图层 THL-底图";
+                Say(mL); return mL;
             }
             else if (align == "points")
             {
