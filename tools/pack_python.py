@@ -2,6 +2,9 @@
 输出：dist/<id>_<version>.thlp（zip：plugin.json + script.py [+ icon.png]）"""
 import json, pathlib, re, ast
 import detzip
+import sys as _sys
+# 控制台不是 UTF-8（如 Git Bash 的 cp1252）时，打印中文不要整段崩掉
+if hasattr(_sys.stdout, "reconfigure"): _sys.stdout.reconfigure(errors="replace")
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = pathlib.Path(r"C:\Users\PCB\Documents\revit_chajian\Antigravity.extension\Antigravity.tab\工具箱.panel")
