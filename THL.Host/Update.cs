@@ -46,7 +46,7 @@ public static class HostUpdater
 {
     public static Version Current => Norm(typeof(HostUpdater).Assembly.GetName().Version ?? new Version(0, 0, 0));
     /// <summary>当前宿主是哪套编译：Revit 2026.5+ 是 net10，2026.0~2026.4 是 net8。</summary>
-    #if NETFRAMEWORK
+#if NETFRAMEWORK
     public static string Build => "net472"; // Revit 2020 宿主
 #else
     public static string Build => Environment.Version.Major >= 10 ? "net10" : "net8";
