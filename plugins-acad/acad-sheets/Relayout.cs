@@ -23,14 +23,14 @@ namespace Thl.Acad.Sheets
 
         public sealed class Opts { public int Scale = 300; public double OvX = 10000, OvY = 30000; public int MinPts = 30; public int[] OverviewScales = { 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000 };
             public List<(string layout, Point2d from, Point2d to)> Moves = new List<(string, Point2d, Point2d)>();
-            /// <summary>「2|1000,2000|1500,2000/5|…」（布局|原视口中心|新中心）</summary>
+            /// <summary>「2|1000,2000|1500,2000/5|…」（布局|原视口中心|新中心）；原中心可空（「2||1500,2000」= 这张图最大的主视口）</summary>
             public static List<(string, Point2d, Point2d)> ParseMoves(string s)
             {
                 var r = new List<(string, Point2d, Point2d)>();
                 foreach (var part in (s ?? "").Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     var p = part.Split('|'); if (p.Length != 3) continue;
-                    Point2d P(string xy) { var a = xy.Split(','); return new Point2d(double.Parse(a[0], CultureInfo.InvariantCulture), double.Parse(a[1], CultureInfo.InvariantCulture)); }
+                    Point2d P(string xy) { if (xy.Trim().Length == 0) return new Point2d(double.NaN, double.NaN); var a = xy.Split(','); return new Point2d(double.Parse(a[0], CultureInfo.InvariantCulture), double.Parse(a[1], CultureInfo.InvariantCulture)); }
                     r.Add((p[0].Trim(), P(p[1]), P(p[2])));
                 }
                 return r;
@@ -79,9 +79,15 @@ namespace Thl.Acad.Sheets
                         v.UpgradeOpen(); bool lk = v.Locked; v.Locked = false;
                         v.CustomScale = 1.0 / target;     // 视图中心不变
                         // 指定挪中心：布局名|原中心x,y|新中心x,y（模板里没对准的视口）
+                        // 原中心不填（NaN）= 这张图最大的那个主视口
+                        var biggest = mains.OrderByDescending(x => x.Width * x.Height).First().ObjectId;
                         foreach (var mv in o.Moves.Where(m => m.layout == lo.LayoutName))
-                            if (Math.Abs(v.ViewCenter.X - mv.from.X) < 50 && Math.Abs(v.ViewCenter.Y - mv.from.Y) < 50)
-                            { v.ViewCenter = mv.to; report.Add($"布局「{lo.LayoutName}」视口中心 ({mv.from.X:0},{mv.from.Y:0}) → ({mv.to.X:0},{mv.to.Y:0})"); }
+                        {
+                            bool hit = double.IsNaN(mv.from.X) ? v.ObjectId == biggest : Math.Abs(v.ViewCenter.X - mv.from.X) < 50 && Math.Abs(v.ViewCenter.Y - mv.from.Y) < 50;
+                            if (!hit) continue;
+                            var was = v.ViewCenter; v.ViewCenter = mv.to;
+                            report.Add($"布局「{lo.LayoutName}」视口中心 ({was.X:0},{was.Y:0}) → ({mv.to.X:0},{mv.to.Y:0})");
+                        }
                         v.Locked = true;
                     }
                     report.Add($"布局「{lo.LayoutName}」{string.Join("/", olds)} → 1:{target}");

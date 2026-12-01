@@ -1,4 +1,4 @@
-// 天河落 · 图集管理（acad-sheets）：图框外部参照、图签批量填写、框选建视口、图纸列表（排序/编号/目录）、批量打印成一个 PDF。
+﻿// 天河落 · 图集管理（acad-sheets）：图框外部参照、图签批量填写、框选建视口、图纸列表（排序/编号/目录）、批量打印成一个 PDF。
 // 平时弹窗口；带参数时（THLRUN acad-sheets?k=v;...）按参数无界面执行，给批处理和自动测试用：
 //   learn=<图框.dwg>;tplname=<名>      学习图框 → 模板
 //   tpl=<模板名>;paper=A1              选模板、图幅
@@ -12,6 +12,8 @@
 //   分区出图：zones=名称:x0,y0,x1,y1|名称:x,y x,y x,y ...  或 zonelayer=THL-分区  或 grid=1;gridscale=500;overlap=20
 //            zbase=<图名基>;zscale=<统一比例，0=自动>;perzone=1;legend=1;index=1;match=1;savezones=1
 //   Excel：export=<csv>   import=<csv>;apply=1（apply=0 只预览）
+//   系统报审：syspack=1;sys=;legend=;scale=;move=;subno=;revs=;names=;…（见 Headless）
+//   批量报审：batch=<台账.xlsx>;check=1（只预检）;only=系统A|系统B   新建台账：newledger=<xlsx>
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -176,6 +178,33 @@ namespace Thl.Acad.Sheets
                     using (var bmp = new System.Drawing.Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, f.Width, f.Height)); bmp.Save(snapPng); }
                 }
                 return "表单截图：" + snapPng;
+            }
+            // 批量报审：batch=<台账.xlsx|台账-系统.csv>;check=1（只预检）;only=系统A|系统B（只跑这几个）
+            if (a.TryGetValue("batch", out var ledgerPath))
+            {
+                var L = Batch.Read(ledgerPath);
+                var only = Args.S(a, "only", "").Split('|').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+                if (only.Count > 0) foreach (var s in L.Systems) s.On = s.On && only.Contains(s.Name, StringComparer.OrdinalIgnoreCase);
+                var items = Batch.Check(L, log);
+                log(Batch.Describe(L, items));
+                if (L.Errors.Count > 0) return "批量报审：台账有问题，没开始。\n" + sb.ToString().TrimEnd();
+                if (Args.B(a, "check", false)) return "批量报审（只预检）：\n" + sb.ToString().TrimEnd();
+                if (items.All(i => i.Errors.Count > 0)) return "批量报审：没有能跑的系统。\n" + sb.ToString().TrimEnd();
+                log(Batch.Run(L, items, log));
+                return "图集管理：\n" + sb.ToString().TrimEnd();
+            }
+            // 新建台账（按当前图预填）：newledger=<xlsx>
+            if (a.TryGetValue("newledger", out var nl)) return "台账已生成：" + Batch.WriteBlank(nl, doc);
+            if (a.TryGetValue("batchformsnap", out var bsnap))
+            {
+                if (a.TryGetValue("ledger", out var lg2)) st["bt.ledger"] = lg2;
+                using (var f = new BatchForm(doc, st))
+                {
+                    f.StartPosition = FormStartPosition.Manual; f.Location = new System.Drawing.Point(-6000, 0);
+                    f.ShowInTaskbar = false; f.Opacity = 0.01; f.Show(); System.Windows.Forms.Application.DoEvents(); f.Opacity = 1;
+                    using (var bmp = new System.Drawing.Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, f.Width, f.Height)); bmp.Save(bsnap); }
+                }
+                return "表单截图：" + bsnap;
             }
             if (Args.B(a, "syspack", false))
             {
@@ -469,6 +498,7 @@ namespace Thl.Acad.Sheets
             B("升版…", "勾选的图纸版本号 +1，并在修订表里填一行（版次、说明、日期、修订人）。先预览，确认后备份原文件再写。", (_, __) => BumpDlg());
             B("报审包…", "目录（套你的 Excel 目录模板）+ 报审表 PDF + 图纸，合成一个 PDF，书签 = 图号 图名。", (_, __) => PackageDlg()).Font = new System.Drawing.Font(Font, FontStyle.Bold);
             B("系统报审…", "报审图框（已套底图、视口排好）一个表单走完：换系统底图 → 统一比例 → 图例 → 图号图名版本修订表 → 报审包 PDF。", (_, __) => { using (var f = new SysPackForm(_doc, _st)) f.ShowDialog(this); Reload(); }).Font = new System.Drawing.Font(Font, FontStyle.Bold);
+            B("批量报审…", "一份 Excel 台账（「系统」表一行一个系统、「图纸」表一行一张图）驱动：先预检列出所有问题，确认后每个系统在后台单独跑完系统报审，每个系统出一个报审 PDF；出错的跳过接着跑，最后给汇总。", (_, __) => { using (var f = new BatchForm(_doc, _st)) f.ShowDialog(this); }).Font = new System.Drawing.Font(Font, FontStyle.Bold);
             B("导出 Excel", "把图里每张图的图签（天河落图签、布局里的普通文字图签、模型空间的图框块属性）导出成表格，一行一张图。", (_, __) => ExportCsv());
             B("导入 Excel…", "读改好的表格，先预览「旧 → 新」，确认后备份原文件再批量替换图名、图号等和布局名。", (_, __) => ImportCsv());
             B("打开布局", "切换到选中行的布局。", (_, __) => GoTo());

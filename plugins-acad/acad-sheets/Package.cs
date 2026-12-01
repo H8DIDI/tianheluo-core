@@ -1,7 +1,7 @@
 ﻿// 报审包：图纸目录（套用户自己的 Excel 目录模板，Excel 打成 PDF）+ 报审表（PDF）+ 图纸（各布局打印）→ 合成一个 PDF，书签 = 图号 图名。
 // 和井大样报审包同一个结构：目录 → 报审表 → 图纸。
 // 目录模板按「标签」找位置，不写死格子：表头找 Title: / Trade: / Submission No: / Rev No:，表格找 No / Drawing Reference Number /
-// Drawing Description / Revision（后面 0~4 列是各版日期）/ Remarks；中文模板认 序号 / 图号 / 图名 / 版本 / 备注、标题 / 专业 / 报审编号。
+// Drawing Description / Revision（右边写着 0 1 2 3 4 的几列是各版日期；最新版放不下就整体往后挪，挤掉最早的）/ Remarks；中文模板认 序号 / 图号 / 图名 / 版本 / 备注、标题 / 专业 / 报审编号。
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -142,6 +142,20 @@ namespace Thl.Acad.Sheets
                     else if (colRemark == 0 && (s.Contains("REMARK") || s == "备注")) colRemark = c;
                 }
                 if (colRef == 0 || colDesc == 0) throw new InvalidOperationException("目录模板表头里没找到「Drawing Reference Number / 图号」或「Drawing Description / 图名」。");
+                // 版本列：Revision 右边连续写着数字（0 1 2 3 4）的格子；放不下最新版本时整体往后挪（挤掉最早的版本），表头数字跟着改
+                int nRev = 0, revBase = 0;
+                if (colRev0 > 0)
+                {
+                    while (nRev < 12 && double.TryParse(Cell(headRow, colRev0 + nRev), NumberStyles.Float, CultureInfo.InvariantCulture, out _)) nRev++;
+                    if (nRev == 0) nRev = 5;
+                    int maxRev = sheets.Select(x => RevNo(x.Rev)).DefaultIfEmpty(0).Max();
+                    revBase = Math.Max(0, maxRev - nRev + 1);
+                    if (revBase > 0)
+                    {
+                        for (int k = 0; k < nRev; k++) ws.Cells[headRow, colRev0 + k].Value2 = revBase + k;
+                        log?.Invoke($"目录：模板只有 {nRev} 个版本列，最新是第 {maxRev} 版 → 显示第 {revBase}~{revBase + nRev - 1} 版（更早的版本不进目录，图签修订表 / 修订历史里还有）");
+                    }
+                }
                 // 第一行数据：表头下面第一个序号是数字的行（模板里预排好的行）
                 int first = headRow + 1;
                 while (first < headRow + 10 && !double.TryParse(Cell(first, colNo), out _)) first++;
@@ -160,15 +174,15 @@ namespace Thl.Acad.Sheets
                     ws.Cells[r, colDesc].Value2 = s.Title;
                     if (colRev0 > 0)
                     {
-                        for (int k = 0; k <= 4; k++) ws.Cells[r, colRev0 + k].Value2 = "";
-                        int rev = Math.Max(0, Math.Min(4, RevNo(s.Rev)));
+                        for (int k = 0; k < nRev; k++) ws.Cells[r, colRev0 + k].Value2 = "";
+                        int rev = Math.Max(0, RevNo(s.Rev));
                         if (!s.Revs.ContainsKey(rev)) s.Revs[rev] = s.Date;
-                        foreach (var kv in s.Revs.Where(x => x.Key >= 0 && x.Key <= rev))
+                        foreach (var kv in s.Revs.Where(x => x.Key >= revBase && x.Key < revBase + nRev && x.Key <= rev))
                         {
                             var d = ParseDate(kv.Value) ?? (kv.Key == rev ? DateTime.Today : (DateTime?)null);
                             if (d == null) continue;
-                            ws.Cells[r, colRev0 + kv.Key].NumberFormat = "@";
-                            ws.Cells[r, colRev0 + kv.Key].Value2 = d.Value.ToString(o.DateFormat, CultureInfo.InvariantCulture);
+                            ws.Cells[r, colRev0 + kv.Key - revBase].NumberFormat = "@";
+                            ws.Cells[r, colRev0 + kv.Key - revBase].Value2 = d.Value.ToString(o.DateFormat, CultureInfo.InvariantCulture);
                         }
                     }
                 }
@@ -192,7 +206,7 @@ namespace Thl.Acad.Sheets
                 Put(new[] { "TRADE", "专业" }, o.Trade);
                 Put(new[] { "SUBMISSION NO", "报审编号", "提交编号" }, o.SubmissionNo);
                 Put(new[] { "REV NO", "REV", "版本号" }, o.RevNo);
-                ws.PageSetup.PrintArea = "$A$1:$" + ColName(Math.Max(colRemark + 1, colRev0 + 5)) + "$" + last;
+                ws.PageSetup.PrintArea = "$A$1:$" + ColName(Math.Max(colRemark + 1, colRev0 + Math.Max(nRev, 5))) + "$" + last;
                 wb.Save();
                 wb.ExportAsFixedFormat(0, pdfOut);
             }

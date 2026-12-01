@@ -105,6 +105,28 @@ powershell -ExecutionPolicy Bypass -File dist-acad\install-acad.ps1 [-Plugins di
 - 无界面测试：`C:\KAIFA\_acadtest\tools\run_sheets.ps1 -Dwg <副本> -A "<参数>" [-SaveAs <dwg>]`（accoreconsole 隔离配置 + 驱动 `tools\thldrv`，不弹安全提示、不碰界面）。
 - 测试收件箱（宿主）：`THL_TEST=1` + `THL_TEST_INBOX=<目录>` 时，空闲时把目录里的 `*.cmd` 发给当前文档执行（不碰屏幕驱动测试实例）。注意：`_.OPEN` 从收件箱发会卡在命令行，换图请重开实例。
 
+## 系统报审 / 批量报审（acad-sheets）
+
+**系统报审**（`SysPack.cs`，图纸列表「系统报审…」）：打开一个系统的报审图框（视口排好、模型空间有「定位」线），一个窗口走完
+出图美化（Revit 原图另存「原名_出图.dwg」）→ 套底图（没有就按定位线对位，有就换外参路径）→ 统一比例（视口位置大小不动，`Relayout.Keep`）→ 图例 → 图签和修订表（`ExcelSync.Apply`，修订表满了往上挤，挤掉的记「修订历史.csv」）→ 报审包（`Package.cs`：目录 Excel + 报审表 PDF + 图纸 → 一个 PDF，书签 = 图号 图名）。
+无界面：`syspack=1;sys=;legend=;scale=;move=;subno=;ptitle=;trade=;revno=;date=;desc=;by=;listtpl=;form=;out=;hist=;names=;sheettitle=;autonum=1;revs=…|bump`。
+
+**批量报审**（`Batch.cs` + `BatchForm.cs`，图纸列表「批量报审…」）：一份 Excel 台账驱动所有系统，每个系统一个报审 PDF。
+
+- 台账：.xlsx（自己解 zip+xml，不用装 Excel、Excel 开着也能读）或另存的 CSV（`xxx系统.csv` + 把文件名里「系统」换成「图纸」「设置」的两个文件）。表头按名字认，列顺序随意，上面可以有标题行；相对路径按台账所在文件夹算。
+  - 「系统」：系统 / 出 / 系统DWG / 图例DWG / 报审图框 / 报审编号 / 标题 / 专业 / Rev No / 比例 / 修订说明 / 输出PDF（可选：出图日期 / 修订人 / 首版说明 / 目录模板 / 报审表PDF / 出图美化 / 浅色加深 / 超时分钟）。输出PDF 空 = 台账旁边 `报审包\<报审编号>.pdf`，写文件夹 = `文件夹\<报审编号>.pdf`。
+  - 「图纸」：系统 / 出 / 布局 / 图号 / 图名 / 新版本 / 视口原中心 / 视口新中心。只出列出来的布局（按选项卡顺序）；新版本写 `+1` = 当前版本加一，空 = 不改版本和修订表。视口新中心 `x,y`（模型坐标）= 原来手写的 `move=`；原中心不填就挪这张图最大的主视口（`move=布局||x,y`）。
+  - 「设置」（可选）：项 / 值，所有系统共用；「系统」表填了的优先。
+  - 示例（假数据）：`plugins-acad/acad-sheets/samples/批量报审台账-示例.xlsx`；「新建台账…」/ `newledger=<xlsx>` 按当前图预填一份。
+- 预检：每个系统后台读一遍报审图框（`SideDb`，不打开），套用台账后跑 `SysPack.Check`，加上台账本身的检查（系统名重复、布局不存在、两个系统写同一个 PDF、输出 DWG 被占用、坐标格式……），全部列出来；界面里确认后才开始，有问题的系统跳过。
+- 执行：每个系统把报审图框复制到输出 PDF 旁边（同名 `.临时.dwg`），**起一个后台 accoreconsole** 打开它跑 `SysPack.Run`，成功后另存同名 `.dwg`（这次的报审图纸）。旁边还有同名 `.xlsx`（目录）、`.修订历史.csv`（模板旁边有就带过来）。下次报审把「报审图框」指向这次输出的 `.dwg`，修订表接着记。
+  - 为什么一个系统一个进程：accoreconsole 里打不开第二张图（调 `DocumentCollectionExtension.Open` 直接崩溃），打印又要求是当前文档。分进程顺带的好处：某个系统崩溃 / 卡死（超时，默认 45 分钟）只算它失败，接着跑下一个；用户开着的 AutoCAD 和图纸不受影响。
+  - 后台进程：`accoreconsole /i <临时dwg> /s run.scr /isolate thlbatch %AppData%\Tianheluo\AutoCAD\batch-profile`；脚本只把插件所在文件夹加进 `TRUSTEDPATHS`（隔离配置里，不改 SECURELOAD），`NETLOAD` 本插件 DLL，跑 `THLBATCHCHILD`（`BatchChildCommand`；插件没有 `[assembly: CommandClass]`，宿主热加载时不会注册它，只有 NETLOAD 时扫描到）。参数走环境变量 `THL_BATCH_JOB` 指向的 job.txt，进度写 log.txt（主进程边跑边转发），结果写 result.txt。模板里相对路径的外参（图框等）在新位置找不到时改指向模板原文件夹。
+  - 汇总：成功 / 失败各几个、原因（大白话），存一份 `批量报审结果-<时间>.txt` 在台账旁边；失败系统的后台记录（job / log / result）留在后台进程临时文件夹里的 `thl_batch_*`，汇总前一行会写出路径。
+- 无界面：`THLRUN acad-sheets?batch=<台账.xlsx>`；`;check=1` 只预检；`;only=系统A|系统B` 只跑这几个。
+- 目录模板的版本列（Revision 右边写着 0 1 2 3 4 的格子）放不下最新版本时整体往后挪：表头改成例如 1 2 3 4 5，最早的版本不进目录（图签修订表 / 修订历史里还有），日志里会说。
+- 测试（2 个系统，本机约 2 分钟：10 张 + 4 张图）：`run_sheets.ps1 -Dwg <任一 dwg> -A "batch=<台账.xlsx>" -TimeoutSec 2400`（插件 DLL 要先装到本机，或像 `_acadtest\batch\drv\run.ps1` 那样把 `THL_DRV_DLL` 指向编译输出）。检查：每个 PDF 有目录、报审表、图纸三部分和书签（`tools\pdf_peek.py`）。
+
 ## 待办
 
 - 网站：`pluginsacad.json`、`hostacad.json`、`/dl/acad/*`、商店页加「AutoCAD」标签（照 2020 版的做法）。
