@@ -3,7 +3,7 @@ from __future__ import unicode_literals
 __title__ = "机电模型\n体检"
 __author__ = "KAIFA"
 __doc__ = ("机电模型一键体检（只读，不改模型）：Revit 警告按类型汇总、没有系统的管线、未连接的管线端口、重叠的同线管线、"
-           "孤儿管件、过短管线（<10 mm）、没有标高的管线。结果弹窗给汇总，明细导出到 文档\KaifaTools\机电体检_时间.csv（Excel 能直接打开），"
+           "孤儿管件、过短管线（<10 mm）、没有标高的管线。结果弹窗给汇总，明细导出到 文档\\KaifaTools\\机电体检_时间.csv（Excel 能直接打开），"
            "报审前过一遍。")
 
 import os

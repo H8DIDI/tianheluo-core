@@ -1,8 +1,11 @@
-"""把 python-src/<id>/script.py 展开 include 后打成 Revit 2020 插件包（plugin.json 的 revit="2020"）。
+r"""把 python-src/<id>/script.py 展开 include 后打成 Revit 2020 插件包（plugin.json 的 revit="2020"）。
 用法：python tools/pack_2020.py [--install]   输出 dist2020/<id>_<version>.thlp；--install 同时解到本机 %AppData%\Tianheluo\Revit2020\plugins\<id>
 """
 import json, os, pathlib, re, sys, ast, hashlib
 import detzip
+import sys as _sys
+# 控制台不是 UTF-8（如 Git Bash 的 cp1252）时，打印中文不要整段崩掉
+if hasattr(_sys.stdout, "reconfigure"): _sys.stdout.reconfigure(errors="replace")
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "dist2020"

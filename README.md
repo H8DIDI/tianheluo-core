@@ -46,6 +46,9 @@ Revit MCP 让 AI 直接操作模型；天河落让 AI 写好的脚本沉淀成�
 ## 仓库结构
 
 - `THL.Host/`  宿主（同时编译 .NET 8 / .NET 10；Revit 2026.0~2026.4 用 .NET 8，2026.5+ 用 .NET 10）
+- `THL.Host2020/`  Revit 2020 宿主（.NET Framework 4.7.2，和 `THL.Host` 共用源码，差异写在 `#if NETFRAMEWORK` 里）
+- `THL.Acad/`  AutoCAD 宿主（2018~2026；net48 + .NET 8 两套），商店、安装与自更新和 Revit 宿主共用源码，差异写在 `#if THL_ACAD` 里，详见 [AutoCAD 宿主说明](docs/ACAD_HOST.md)
+- `plugins-acad/`  AutoCAD 插件源码（图集管理、出图美化、套图、瘦身）；`dwgslim/` 是瘦身算法
 - `plugins/`   C# 插件源码（井深调整、明细表 Excel 互导）
 - `plugin-sources/`  **每个已上架插件发布出去的源码**（Python 脚本等，自动展开自发布包，[索引](plugin-sources/README.md)）
 - `setup/`     安装脚本（`install.bat` 纯 ASCII 外壳，真正逻辑在 `install.ps1`）
@@ -62,8 +65,15 @@ python tools/publish.py -m "说明"    # 一键发布：构建→测试→检查
 需要：.NET SDK 8 与 10、Python 3.10+、已安装 Revit 2026（编译 net10 版时引用其 DLL）。
 产物在 `dist/`，随后复制到网站仓库（`build_site.py` 自动完成）。用户数据目录：`%APPDATA%\Tianheluo`。
 
+AutoCAD 部分单独打包：
+```
+python tools/pack_acad.py             # 编译 AutoCAD 宿主和插件，打包到 dist-acad/
+python tools/pack_acad.py --install   # 同时装到本机（先关闭 AutoCAD）
+```
+需要：.NET SDK 8、已安装 AutoCAD 2026（.NET 8 版引用它的 DLL，路径不同时加 `-p:AcadDir=…`）；net48 版用 NuGet 的 AutoCAD.NET 22.0。用户数据目录：`%APPDATA%\Tianheluo\AutoCAD`（和 Revit 插件互不相通）。
+
 ## 文档
-[运营手册](docs/OPERATIONS.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [AI 插件规范](docs/ai_spec.md)
+[运营手册](docs/OPERATIONS.md) · [AutoCAD 宿主](docs/ACAD_HOST.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [AI 插件规范](docs/ai_spec.md)
 
 ## 许可与署名
 - 本仓库代码：MIT（见 [LICENSE](LICENSE)），作者 didi。
