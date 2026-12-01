@@ -252,8 +252,10 @@ namespace Thl.Acad.Tidy
                         if (c.IsByAci && (c.ColorIndex == 7 || c.ColorIndex == 0 || c.ColorIndex == 256)) continue;   // 白/黑 = 打印黑
                         var v = c.ColorValue;
                         Hsl(v.R, v.G, v.B, out var h, out var s, out var lig);
-                        if (s < 0.15 || lig <= o.PaleL) continue;   // 灰色系 / 本来就够深
-                        Rgb(h, Math.Min(1, s * 1.05), o.TargetL, out var r, out var g, out var b);
+                        // 人眼亮度（黄、浅青在 HSL 里亮度只有 0.5，但白纸上几乎看不见）
+                        double Y = (0.2126 * v.R + 0.7152 * v.G + 0.0722 * v.B) / 255.0;
+                        if (s < 0.15 || (lig <= o.PaleL && Y <= 0.7)) continue;   // 灰色系 / 本来就够深
+                        ToTarget(h, s, o, out var r, out var g, out var b);
                         l.UpgradeOpen();
                         l.Color = Color.FromRgb(r, g, b);
                         darkened++;
@@ -265,8 +267,27 @@ namespace Thl.Acad.Tidy
             if (darkened > 0) R($"浅色加深：{darkened} 个图层的颜色在白纸上看不清，按原色相加深");
         }
 
-        static LineWeight Lw(double mm)
+        /// <summary>白纸上看不清的浅色 → 同色相加深；不需要改返回 null。白/黑/灰不动。</summary>
+        static Color Darker(Color c, TidyOptions o)
         {
+            if (c.IsByAci && (c.ColorIndex == 7 || c.ColorIndex == 0 || c.ColorIndex >= 250)) return null;
+            var v = c.ColorValue;
+            Hsl(v.R, v.G, v.B, out var h, out var s, out var lig);
+            double Y = (0.2126 * v.R + 0.7152 * v.G + 0.0722 * v.B) / 255.0;
+            if (s < 0.15 || (lig <= o.PaleL && Y <= 0.7)) return null;
+            ToTarget(h, s, o, out var r, out var g, out var b);
+            return Color.FromRgb(r, g, b);
+        }
+
+        /// <summary>同色相加深到 HSL 亮度 TargetL；黄、青这类在人眼里还是很亮的，继续压到感知亮度 ≤ 0.5。</summary>
+        static void ToTarget(double h, double s, TidyOptions o, out byte r, out byte g, out byte b)
+        {
+            double l = o.TargetL;
+            Rgb(h, Math.Min(1, s * 1.05), l, out r, out g, out b);
+            while (l > 0.15 && (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0 > 0.5) { l -= 0.03; Rgb(h, Math.Min(1, s * 1.05), l, out r, out g, out b); }
+        }
+
+        static LineWeight Lw(double mm)        {
             int v = (int)Math.Round(mm * 100);
             var all = Enum.GetValues(typeof(LineWeight)).Cast<LineWeight>().Where(x => (int)x >= 0).OrderBy(x => Math.Abs((int)x - v));
             return all.First();
@@ -293,7 +314,7 @@ namespace Thl.Acad.Tidy
         // ------------------------------------------------------------------ 对象：重复线、零长度、随层、遮罩
         static void Entities(Database db, TidyOptions o, Action<string> R)
         {
-            int dup = 0, zero = 0, byl = 0, mask = 0, kept = 0;
+            int dup = 0, zero = 0, byl = 0, mask = 0, kept = 0, objDark = 0;
             using (var tr = db.TransactionManager.StartTransaction())
             {
                 var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
@@ -301,6 +322,8 @@ namespace Thl.Acad.Tidy
                 {
                     var b = (BlockTableRecord)tr.GetObject(bid, OpenMode.ForRead);
                     if (b.IsFromExternalReference || b.IsDependent) continue;
+                    // 尺寸标注自己的图形块（*D…）不动：里面的线是标注的一部分
+                    if (b.IsAnonymous && b.Name.StartsWith("*D", StringComparison.OrdinalIgnoreCase)) continue;
                     var seen = new HashSet<string>();
                     double tol = 0.01;
                     foreach (ObjectId id in b)
@@ -315,6 +338,14 @@ namespace Thl.Acad.Tidy
                             var key = l.Layer + "|" + l.ColorIndex + "|" + l.Linetype + "|" + Q(a.X) + "," + Q(a.Y) + "," + Q(a.Z) + "," + Q(z.X) + "," + Q(z.Y) + "," + Q(z.Z);
                             if (!seen.Add(key)) { l.UpgradeOpen(); l.Erase(); dup++; continue; }
                         }
+                        // 尺寸标注一律不改：AutoCAD 改过的标注保存时会按定义点重算数字，Revit 导出的标注定义点和标注值对不上，一重算就错（2440 → 242777）
+                        if (e is Dimension) continue;
+                        // 对象自己设的浅色（标记块里的黄字等）也加深
+                        if (o.DarkenPale && (e.Color.IsByAci || e.Color.IsByColor) && !(e is Viewport))
+                        {
+                            var nc = Darker(e.Color, o);
+                            if (nc != null) { e.UpgradeOpen(); e.Color = nc; objDark++; }
+                        }
                         if (o.ByLayer && !(e is BlockReference) && !(e is Viewport))
                         {
                             if (!e.Color.IsByLayer || e.Linetype != "ByLayer" || e.LineWeight != LineWeight.ByLayer)
@@ -326,7 +357,7 @@ namespace Thl.Acad.Tidy
                                 byl++;
                             }
                         }
-                        if (o.KeepText && _origColor.Count > 0 && (e is DBText || e is MText || e is Dimension || e is Leader || e is MLeader || e is AttributeDefinition)
+                        if (o.KeepText && _origColor.Count > 0 && (e is DBText || e is MText || e is Leader || e is MLeader || e is AttributeDefinition)
                             && e.Color.IsByLayer && _origColor.TryGetValue(e.Layer, out var oc))
                         {
                             e.UpgradeOpen(); e.Color = oc; kept++;
@@ -341,6 +372,7 @@ namespace Thl.Acad.Tidy
             }
             if (dup + zero > 0) R($"清理：删重叠的重复直线 {dup} 条、零长度线 {zero} 条");
             if (byl > 0) R($"随层：{byl} 个对象的颜色/线型/线宽改成随层");
+            if (objDark > 0) R($"浅色加深：{objDark} 个对象自己设的浅色（如标记块里的黄字）加深");
             if (mask > 0) R($"遮罩：{mask} 个多行文字加背景遮罩");
             if (kept > 0) R($"淡显图层上的文字/标注 {kept} 个保持原色（只淡显线条）");
         }

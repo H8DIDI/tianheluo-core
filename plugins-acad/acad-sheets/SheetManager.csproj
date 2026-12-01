@@ -6,6 +6,8 @@
     <!-- 一键出图向导直接调用瘦身、美化的核心（同一份源码） -->
     <Compile Include="..\..\dwgslim\Slim.cs" />
     <Compile Include="..\dwg-tidy\Tidy.cs" />
+    <!-- 系统报审：图框里还没底图时按「定位」线自动套入（套图插件同一份源码） -->
+    <Compile Include="..\dwg-underlay\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- 报审包：合并 PDF、写书签（MIT 许可，随插件一起发 PdfSharp.dll） -->

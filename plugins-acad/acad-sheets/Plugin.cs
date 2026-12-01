@@ -158,6 +158,66 @@ namespace Thl.Acad.Sheets
                 return "一键出图（测试）：\n" + sb.ToString().TrimEnd();
             }
             // 关键图 / 升版 / 报审包（不需要图框模板）
+            // 系统报审（表单的无头版）：syspack=1;sys=;legend=;scale=;move=;subno=;ptitle=;trade=;revno=;date=;desc=;by=;listtpl=;form=;out=;hist=;
+            //   names=A|B|…（按勾选顺序）;sheettitle=…{name}…;autonum=1;revs=4,4,…|bump;package=0|1
+            // 测试：表单画成图片（不显示窗口）
+            if (a.TryGetValue("sysformsnap", out var snapPng))
+            {
+                // snapst=设置键=值|…（只改内存，不保存；{f}=图纸文件名）：截图时预填示例内容
+                var fk = Path.GetFileNameWithoutExtension(doc.Name);
+                foreach (var kv in Args.S(a, "snapst", "").Split('|'))
+                {
+                    var k = kv.IndexOf('='); if (k > 0) st[kv.Substring(0, k).Replace("{f}", fk)] = kv.Substring(k + 1);
+                }
+                using (var f = new SysPackForm(doc, st))
+                {
+                    f.StartPosition = FormStartPosition.Manual; f.Location = new System.Drawing.Point(-6000, 0);
+                    f.ShowInTaskbar = false; f.Opacity = 0.01; f.Show(); System.Windows.Forms.Application.DoEvents(); f.Opacity = 1;
+                    using (var bmp = new System.Drawing.Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, f.Width, f.Height)); bmp.Save(snapPng); }
+                }
+                return "表单截图：" + snapPng;
+            }
+            if (Args.B(a, "syspack", false))
+            {
+                var so = new SysOpts
+                {
+                    SysDwg = Args.S(a, "sys", ""), LegendDwg = Args.S(a, "legend", ""), Scale = (int)Args.D(a, "scale", 400), Moves = Args.S(a, "move", ""),
+                    SubNo = Args.S(a, "subno", ""), ListTitle = Args.S(a, "ptitle", ""), Trade = Args.S(a, "trade", ""), RevNo = Args.S(a, "revno", ""),
+                    Date = Args.S(a, "date", DateTime.Today.ToString("dd-MMM-yyyy", System.Globalization.CultureInfo.InvariantCulture)),
+                    Desc = Args.S(a, "desc", "RE-ISSUED FOR APPROVAL"), By = Args.S(a, "by", ""),
+                    ListTpl = Args.S(a, "listtpl", ""), FormPdf = Args.S(a, "form", ""), OutPdf = Args.S(a, "out", ""), HistCsv = Args.S(a, "hist", ""),
+                    DoPackage = Args.B(a, "package", true), DoScale = Args.B(a, "doscale", true), Tidy = Args.B(a, "tidy", true),
+                };
+                so.Sheets = SysPack.ReadSheets(doc, log);
+                var on = so.Sheets.Where(x => x.On).ToList();
+                var names = Args.S(a, "names", "").Split('|'); var pat = Args.S(a, "sheettitle", "");
+                var revs = Args.S(a, "revs", "");
+                for (int i = 0; i < on.Count; i++)
+                {
+                    if (pat.Length > 0 && i < names.Length && names[i].Length > 0) on[i].Title = pat.Replace("{name}", names[i]);
+                    if (Args.B(a, "autonum", false) && so.SubNo.Length > 0) on[i].Number = $"{so.SubNo}-{i + 1}";
+                    if (revs == "bump") on[i].NewRev = ExcelSync.NextRev(on[i].CurRev);
+                    else if (revs.Length > 0) { var rv = revs.Split(','); if (i < rv.Length) on[i].NewRev = rv[i].Trim(); }
+                }
+                log($"出 {on.Count} 张：" + string.Join("、", on.Select(x => $"{x.Layout}={x.Number} v{x.CurRev}→{x.NewRev}")));
+                log(SysPack.Run(doc, so, log));
+                return "图集管理：\n" + sb.ToString().TrimEnd();
+            }
+            // 视口重排：relayout=1;scale=300;ovx=45;ovy=30（重叠，米）;minpts=30
+            if (Args.B(a, "relayout", false))
+            {
+                var ro = new Relayout.Opts { Scale = (int)Args.D(a, "scale", 300), OvX = Args.D(a, "ovx", 10) * 1000, OvY = Args.D(a, "ovy", 30) * 1000, MinPts = (int)Args.D(a, "minpts", 30) };
+                ro.Moves = Relayout.Opts.ParseMoves(Args.S(a, "move", ""));
+                log(Args.S(a, "mode", "") == "keep" ? Relayout.Keep(doc, ro, log) : Relayout.Run(doc, ro, log));
+            }
+            // 图例：legend=<图例dwg>;legendbox=x0,y0,x1,y1（图纸 mm）
+            if (a.TryGetValue("legend", out var legDwg) && legDwg.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase))
+            {
+                var bx = Args.S(a, "legendbox", "969,48,1031,736").Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                log(Relayout.Legend(doc, legDwg, new Autodesk.AutoCAD.DatabaseServices.Extents2d(bx[0], bx[1], bx[2], bx[3]), log));
+            }
+            if ((Args.B(a, "relayout", false) || a.ContainsKey("legend")) && !a.ContainsKey("package") && !a.ContainsKey("bump") && !a.ContainsKey("import") && !a.ContainsKey("pdf"))
+                return "图集管理：\n" + sb.ToString().TrimEnd();
             if (Args.B(a, "keyplan", false)) log(KeyPlan.Update(doc, log));
             if (Args.B(a, "bump", false))
             {
@@ -173,6 +233,7 @@ namespace Thl.Acad.Sheets
                 {
                     ListTemplate = Args.S(a, "listtpl", ""), FormPdf = Args.S(a, "form", ""), OutPdf = Args.S(a, "out", ""),
                     Title = Args.S(a, "ptitle", ""), Trade = Args.S(a, "trade", ""), SubmissionNo = Args.S(a, "subno", ""), RevNo = Args.S(a, "revno", ""),
+                    HistCsv = Args.S(a, "hist", ""), Layouts = a.TryGetValue("layouts", out var lsv) && lsv.Length > 0 ? lsv.Split(',').Select(x => x.Trim()).ToList() : null,
                 };
                 log(Package.Build(doc, po, log));
             }
@@ -407,6 +468,7 @@ namespace Thl.Acad.Sheets
             B("关键图", "报审图框右上角的关键图视口显示全场，并用红色标出本张图的范围（每张图各自标；可重复运行）。", (_, __) => { using (_doc.LockDocument()) Status(KeyPlan.Update(_doc, null)); _doc.Editor.Regen(); });
             B("升版…", "勾选的图纸版本号 +1，并在修订表里填一行（版次、说明、日期、修订人）。先预览，确认后备份原文件再写。", (_, __) => BumpDlg());
             B("报审包…", "目录（套你的 Excel 目录模板）+ 报审表 PDF + 图纸，合成一个 PDF，书签 = 图号 图名。", (_, __) => PackageDlg()).Font = new System.Drawing.Font(Font, FontStyle.Bold);
+            B("系统报审…", "报审图框（已套底图、视口排好）一个表单走完：换系统底图 → 统一比例 → 图例 → 图号图名版本修订表 → 报审包 PDF。", (_, __) => { using (var f = new SysPackForm(_doc, _st)) f.ShowDialog(this); Reload(); }).Font = new System.Drawing.Font(Font, FontStyle.Bold);
             B("导出 Excel", "把图里每张图的图签（天河落图签、布局里的普通文字图签、模型空间的图框块属性）导出成表格，一行一张图。", (_, __) => ExportCsv());
             B("导入 Excel…", "读改好的表格，先预览「旧 → 新」，确认后备份原文件再批量替换图名、图号等和布局名。", (_, __) => ImportCsv());
             B("打开布局", "切换到选中行的布局。", (_, __) => GoTo());
@@ -1163,3 +1225,4 @@ namespace Thl.Acad.Sheets
         }
     }
 }
+

@@ -1,4 +1,4 @@
-// 报审包：图纸目录（套用户自己的 Excel 目录模板，Excel 打成 PDF）+ 报审表（PDF）+ 图纸（各布局打印）→ 合成一个 PDF，书签 = 图号 图名。
+﻿// 报审包：图纸目录（套用户自己的 Excel 目录模板，Excel 打成 PDF）+ 报审表（PDF）+ 图纸（各布局打印）→ 合成一个 PDF，书签 = 图号 图名。
 // 和井大样报审包同一个结构：目录 → 报审表 → 图纸。
 // 目录模板按「标签」找位置，不写死格子：表头找 Title: / Trade: / Submission No: / Rev No:，表格找 No / Drawing Reference Number /
 // Drawing Description / Revision（后面 0~4 列是各版日期）/ Remarks；中文模板认 序号 / 图号 / 图名 / 版本 / 备注、标题 / 专业 / 报审编号。
@@ -24,9 +24,10 @@ namespace Thl.Acad.Sheets
         public string Title = "", Trade = "", SubmissionNo = "", RevNo = "";
         public string DateFormat = "dd/MM/yyyy";
         public List<string> Layouts;       // 要出的布局（null = 全部带图签的布局，按选项卡顺序）
+        public string HistCsv = "";        // 历史版本表：图号,版次,日期（补图签修订表放不下的早期版本）
     }
 
-    sealed class PackSheet { public string Layout = "", Number = "", Title = "", Rev = "", Date = ""; public ObjectId LayoutId; }
+    sealed class PackSheet { public string Layout = "", Number = "", Title = "", Rev = "", Date = ""; public ObjectId LayoutId; public Dictionary<int, string> Revs = new Dictionary<int, string>(); }
 
     static class Package
     {
@@ -49,7 +50,9 @@ namespace Thl.Acad.Sheets
                     // 该版的日期：修订表里版次 = 当前版本的那一行
                     var date = "";
                     for (int k = 1; k <= 8; k++) if (V($"修订{k}-版次") == rev && rev.Length > 0) date = V($"修订{k}-日期");
-                    list.Add(new PackSheet { Layout = lo.LayoutName, LayoutId = lo.ObjectId, Number = V("图号"), Title = V("图名"), Rev = rev, Date = date });
+                    var ps = new PackSheet { Layout = lo.LayoutName, LayoutId = lo.ObjectId, Number = V("图号"), Title = V("图名"), Rev = rev, Date = date };
+                    for (int k = 1; k <= 8; k++) { var rn = RevNo(V($"修订{k}-版次")); var rd = V($"修订{k}-日期"); if (rn >= 0 && rd.Length > 0) ps.Revs[rn] = rd; }
+                    list.Add(ps);
                 }
                 tr.Commit();
             }
@@ -63,6 +66,7 @@ namespace Thl.Acad.Sheets
             var tmp = Path.Combine(Path.GetTempPath(), "thl_pack_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(tmp);
             var sheets = ReadSheets(doc, o.Layouts, log);
+            MergeHistory(sheets, o.HistCsv, log);
             if (sheets.Count == 0) throw new InvalidOperationException("图里没有找到带图签的布局。");
             log?.Invoke($"图纸 {sheets.Count} 张");
 
@@ -157,11 +161,15 @@ namespace Thl.Acad.Sheets
                     if (colRev0 > 0)
                     {
                         for (int k = 0; k <= 4; k++) ws.Cells[r, colRev0 + k].Value2 = "";
-                        int rev = int.TryParse(s.Rev, out var rv) ? rv : (s.Rev.Length == 1 && char.IsLetter(s.Rev[0]) ? char.ToUpperInvariant(s.Rev[0]) - 'A' : 0);
-                        rev = Math.Max(0, Math.Min(4, rev));
-                        var d = ParseDate(s.Date) ?? DateTime.Today;
-                        ws.Cells[r, colRev0 + rev].NumberFormat = "@";
-                        ws.Cells[r, colRev0 + rev].Value2 = d.ToString(o.DateFormat, CultureInfo.InvariantCulture);
+                        int rev = Math.Max(0, Math.Min(4, RevNo(s.Rev)));
+                        if (!s.Revs.ContainsKey(rev)) s.Revs[rev] = s.Date;
+                        foreach (var kv in s.Revs.Where(x => x.Key >= 0 && x.Key <= rev))
+                        {
+                            var d = ParseDate(kv.Value) ?? (kv.Key == rev ? DateTime.Today : (DateTime?)null);
+                            if (d == null) continue;
+                            ws.Cells[r, colRev0 + kv.Key].NumberFormat = "@";
+                            ws.Cells[r, colRev0 + kv.Key].Value2 = d.Value.ToString(o.DateFormat, CultureInfo.InvariantCulture);
+                        }
                     }
                 }
                 // 表头：标题 / 专业 / 报审编号 / 版本（在标签右边那格）
@@ -175,6 +183,7 @@ namespace Thl.Acad.Sheets
                             if (!labels.Contains(s)) continue;
                             dynamic m = ws.Cells[r, c].MergeArea;
                             int vc = (int)m.Column + (int)m.Columns.Count;
+                            ws.Cells[r, vc].NumberFormat = "@";   // 「04」之类按文字写，不让 Excel 变成 4
                             ws.Cells[r, vc].Value2 = value;
                             return;
                         }
@@ -197,6 +206,28 @@ namespace Thl.Acad.Sheets
         }
 
         static string ColName(int c) { var s = ""; while (c > 0) { int m = (c - 1) % 26; s = (char)('A' + m) + s; c = (c - 1) / 26; } return s; }
+
+        internal static int RevNo(string s)
+        {
+            s = (s ?? "").Trim();
+            if (int.TryParse(s, out var v)) return v;
+            return s.Length == 1 && char.IsLetter(s[0]) ? char.ToUpperInvariant(s[0]) - 'A' : -1;
+        }
+
+        /// <summary>历史版本表（CSV：图号,版次,日期），补图签修订表里放不下的早期版本日期。</summary>
+        static void MergeHistory(List<PackSheet> sheets, string csv, Action<string> log)
+        {
+            if (string.IsNullOrEmpty(csv) || !System.IO.File.Exists(csv)) return;
+            int n = 0;
+            foreach (var line in System.IO.File.ReadAllLines(csv))
+            {
+                var p = line.Split(','); if (p.Length < 3) continue;
+                var s = sheets.FirstOrDefault(x => string.Equals(x.Number, p[0].Trim(), StringComparison.OrdinalIgnoreCase));
+                int rn = RevNo(p[1]); if (s == null || rn < 0 || s.Revs.ContainsKey(rn)) continue;
+                s.Revs[rn] = p[2].Trim(); n++;
+            }
+            log?.Invoke($"历史版本表补了 {n} 个早期版本日期");
+        }
 
         static DateTime? ParseDate(string s)
         {

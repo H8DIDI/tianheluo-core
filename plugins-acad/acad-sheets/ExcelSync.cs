@@ -251,6 +251,17 @@ namespace Thl.Acad.Sheets
             return list;
         }
 
+        /// <summary>多行文字换内容时保留开头的格式（如 {\fArial|b0|i0|c0|p34;\W0.7;\C256;…} 或 \A1;{\W0.75;…}），只换文字。</summary>
+        internal static string KeepFormat(string oldContents, string text)
+        {
+            var esc = text.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("\n", "\\P");
+            var m = System.Text.RegularExpressions.Regex.Match(oldContents ?? "", @"^((?:\{|\\[AaCcFfHhQqTtWwLlOoKk][^;\\{}]*;?)+)");
+            if (!m.Success) return esc;
+            var prefix = m.Groups[1].Value;
+            int open = prefix.Count(c => c == '{');
+            return prefix + esc + new string('}', open);
+        }
+
         /// <summary>写入改动。原文件（已保存的那一版）先复制一份「原名.THL备份-时间.dwg」。</summary>
         public static string Apply(Document doc, List<Change> changes, Action<string> log)
         {
@@ -275,7 +286,7 @@ namespace Thl.Acad.Sheets
                             var o = tr.GetObject(id, OpenMode.ForWrite);
                             if (o is AttributeReference ar) Sheets.SetAttPublic(db, ar, ch.New);
                             else if (o is DBText dt) { dt.TextString = ch.New.Replace("\n", " "); if (dt.HorizontalMode != TextHorizontalMode.TextLeft || dt.VerticalMode != TextVerticalMode.TextBase) using (new WorkingDbScope(db)) dt.AdjustAlignment(db); }
-                            else if (o is MText mt) mt.Contents = ch.New.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("\n", "\\P");
+                            else if (o is MText mt) mt.Contents = KeepFormat(mt.Contents, ch.New);
                             n++;
                         }
                         else if (ch.Row.Empty.TryGetValue(ch.Field, out var f) && ch.New.Length > 0)
@@ -293,6 +304,24 @@ namespace Thl.Acad.Sheets
                                 t.HorizontalMode = h == 'C' ? TextHorizontalMode.TextCenter : h == 'R' ? TextHorizontalMode.TextRight : TextHorizontalMode.TextLeft;
                                 t.VerticalMode = v == 'T' ? TextVerticalMode.TextTop : v == 'M' ? TextVerticalMode.TextVerticalMid : TextVerticalMode.TextBase;
                                 t.AlignmentPoint = p;
+                            }
+                            // 字体、宽度、颜色照同一张表里已有的那一格（修订 k 行照修订 1 行，其他照同名字段）
+                            var sm = System.Text.RegularExpressions.Regex.Match(ch.Field, @"^修订\d+-(.+)$");
+                            var sib = sm.Success ? "修订1-" + sm.Groups[1].Value : null;
+                            if (sib != null && ch.Row.Targets.TryGetValue(sib, out var sid) && !sid.IsNull && tr.GetObject(sid, OpenMode.ForRead) is Entity se)
+                            {
+                                t.Layer = se.Layer; t.Color = se.Color;
+                                if (se is DBText sdt) { t.TextStyleId = sdt.TextStyleId; t.WidthFactor = sdt.WidthFactor; t.Oblique = sdt.Oblique; t.Height = sdt.Height; }
+                                else if (se is MText smt)
+                                {
+                                    t.TextStyleId = smt.TextStyleId; t.Height = smt.TextHeight;
+                                    var tw = (DBObject)tr.GetObject(smt.TextStyleId, OpenMode.ForRead) as TextStyleTableRecord;
+                                    if (tw != null && tw.XScale > 0) t.WidthFactor = tw.XScale;
+                                    var hm = System.Text.RegularExpressions.Regex.Match(smt.Contents, @"\\H([\d.]+);");
+                                    if (hm.Success && double.TryParse(hm.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hh)) t.Height = hh;
+                                    var wm = System.Text.RegularExpressions.Regex.Match(smt.Contents, @"\\W([\d.]+);");
+                                    if (wm.Success && double.TryParse(wm.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wf)) t.WidthFactor = wf;
+                                }
                             }
                             try { ps.AppendEntity(t); tr.AddNewlyCreatedDBObject(t, true); } catch { t.Layer = "0"; }
                             if (f.Just != "BL") using (new WorkingDbScope(db)) t.AdjustAlignment(db);

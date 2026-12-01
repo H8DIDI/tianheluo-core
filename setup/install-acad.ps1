@@ -22,6 +22,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $Bundle "PackageContents.xml"))) { t
 New-Item -ItemType Directory -Force -Path $apps | Out-Null
 if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
 Copy-Item -LiteralPath $Bundle -Destination $target -Recurse -Force
+# 从网上下载的 zip 解压出来的 DLL 带「来自网络」标记，AutoCAD 2018~2024 会拒绝加载：去掉标记
+Get-ChildItem -LiteralPath $target -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
 Write-Host "宿主已装到 $target"
 if ($Plugins -and (Test-Path -LiteralPath $Plugins)) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -36,6 +38,7 @@ if ($Plugins -and (Test-Path -LiteralPath $Plugins)) {
         $dir = Join-Path $data ("plugins\" + $m.id)
         if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
         [System.IO.Compression.ZipFile]::ExtractToDirectory($p.FullName, $dir)
+        Get-ChildItem -LiteralPath $dir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
         Write-Host ("插件 {0} v{1} 已装到 {2}" -f $m.id, $m.version, $dir)
     }
 }
