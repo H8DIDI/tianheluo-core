@@ -6,7 +6,8 @@ __doc__ = ('给已经出好的井大样图纸（平面 + 南北东西四个立�
            '每张图纸从候选比例（默认 1:25、30、35、40、45）里取放得下的最大一档，视图组居中放在图框可用区域里，平面居中、北在上、南在下、东西在左右，'
            '间距沿用现有间距（不小于设定的最小间距）。\n'
            '先预览每张图纸「旧比例 → 新比例」和占用大小，确认后再应用；整次可 Ctrl+Z 撤销。只改视图比例和视口位置，不动视图内容、尺寸标注。\n'
-           '候选比例、可用区域、整组中心、最小间距都在「设置…」里改（文档\\KaifaTools\\井图排版设置.json）。')
+           '候选比例、可用区域、整组中心、最小间距都在「设置…」里改（文档\\KaifaTools\\井图排版设置.json）。\n'
+           '旋转过的井（如 TELCO）视口排布歪了，在设置里勾「规整版面」：南北视图的井中心对齐平面、东西视图与平面水平对齐、间距取最小间距，比例不变也会挪位置。')
 
 import io
 import os
@@ -38,7 +39,8 @@ KINDS = ['plan', 'south', 'north', 'west', 'east']
 DEFAULTS = {
     '说明': ('井图比例排版的设置（长度单位 mm，坐标是图纸上的位置，原点在图纸左下角附近）。scales=候选比例分母，从大图到小图排，每张图纸取放得下的第一档；'
             'region_*=图框里可以放视图组的区域（已经留出了尺寸标注的余量）；center_*=整组优先居中的位置（右边有信息栏，所以偏左），'
-            '组放不下居中位置时会在可用区域里平移；min_gap_*=视图之间最小间距；view_names=各视图的名字前缀；well_view_tag=井大样视图名里的标记；sheet_filter=只处理图名里包含这段文字的图纸（空=全部）。'),
+            '组放不下居中位置时会在可用区域里平移；min_gap_*=视图之间最小间距；view_names=各视图的名字前缀；well_view_tag=井大样视图名里的标记；sheet_filter=只处理图名里包含这段文字的图纸（空=全部）；'
+            'regularize=规整版面：南北视图的井中心对齐平面的井中心、东西视图与平面水平对齐、左右上下间距取最小间距（旋转过的井视口歪了用这个）。'),
     'scales': [25, 30, 35, 40, 45],
     'region_x0_mm': 30.0, 'region_x1_mm': 715.0,
     'region_y0_mm': 30.0, 'region_y1_mm': 565.0,
@@ -47,6 +49,7 @@ DEFAULTS = {
     'view_names': {'plan': '平面', 'south': '南', 'north': '北', 'west': '西', 'east': '东'},
     'well_view_tag': '_AG-',
     'sheet_filter': '',
+    'regularize': False,
 }
 
 
@@ -92,6 +95,8 @@ def load_cfg():
 def settings_fields():
     return [
         {'kind': 'header', 'label': '处理哪些图纸'},
+        {'key': 'regularize', 'label': '规整版面（对齐井中心、间距取最小）', 'kind': 'bool',
+         'hint': '勾上：南北视图的井中心对齐平面的井中心，东西视图与平面水平对齐，间距取最小间距。旋转过的井（如 TELCO）视口歪了就勾这个。不勾：沿用现有间距和偏移。'},
         {'key': 'sheet_filter', 'label': '只处理图名包含这段文字的图纸', 'kind': 'text',
          'hint': '例如 BTP-IF1，就只处理这类图名的图纸（雨水井等老图纸不动）。留空 = 全部井大样图纸。'},
         {'kind': 'header', 'label': '比例'},
@@ -142,13 +147,15 @@ def _ctr(b):
     return ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
 
 
-def layout_params(boxes, cfg):
-    """从现有版面取出：谁在上下左右、各间距、各视图相对平面中心的偏移。boxes: kind -> [x0,y0,x1,y1] (mm)。"""
+def layout_params(boxes, cfg, axis=None):
+    """从现有版面取出：谁在上下左右、各间距、各视图相对平面中心的偏移。boxes: kind -> [x0,y0,x1,y1] (mm)。
+    规整模式（cfg['regularize'] 且给了 axis）：间距取最小间距；南北视图的井中心（axis[k] = 井中心在图纸上的 x − 有效框中心 x）
+    对齐平面的井中心；东西视图的有效框中心与平面的水平对齐。"""
     P = boxes['plan']
     pc = _ctr(P)
     top, bot = ('north', 'south') if _ctr(boxes['north'])[1] >= _ctr(boxes['south'])[1] else ('south', 'north')
     left, right = ('west', 'east') if _ctr(boxes['west'])[0] <= _ctr(boxes['east'])[0] else ('east', 'west')
-    return {
+    prm = {
         'top': top, 'bot': bot, 'left': left, 'right': right,
         'gx_l': max(P[0] - boxes[left][2], cfg['min_gap_x_mm']),
         'gx_r': max(boxes[right][0] - P[2], cfg['min_gap_x_mm']),
@@ -156,6 +163,14 @@ def layout_params(boxes, cfg):
         'gy_b': max(P[1] - boxes[bot][3], cfg['min_gap_y_mm']),
         'off': dict((k, (_ctr(boxes[k])[0] - pc[0], _ctr(boxes[k])[1] - pc[1])) for k in boxes),
     }
+    if cfg.get('regularize') and axis is not None:
+        prm['gx_l'] = prm['gx_r'] = cfg['min_gap_x_mm']
+        prm['gy_t'] = prm['gy_b'] = cfg['min_gap_y_mm']
+        for k in (top, bot):
+            prm['off'][k] = (axis['plan'] - axis[k], prm['off'][k][1])
+        for k in (left, right):
+            prm['off'][k] = (prm['off'][k][0], 0.0)
+    return prm
 
 
 def place(sizes, prm, cfg, scale_ratio=None):
@@ -185,10 +200,10 @@ def place(sizes, prm, cfg, scale_ratio=None):
     return dict((k, (c[k][0] + dx, c[k][1] + dy)) for k in c), gw, gh, fits
 
 
-def solve(boxes, olds, cfg):
+def solve(boxes, olds, cfg, axis=None):
     """候选比例从大图到小图试，返回第一个放得下的 (新比例, 各视图中心, 组宽, 组高, 版面参数)；都放不下返回 None。
     boxes: kind -> [x0,y0,x1,y1] mm；olds: kind -> 旧比例分母。视图在图纸上的大小与比例分母成反比。"""
-    prm = layout_params(boxes, cfg)
+    prm = layout_params(boxes, cfg, axis)
     for s in cfg['scales']:
         ratio = dict((k, olds[k] / float(s)) for k in boxes)
         sizes = dict((k, ((boxes[k][2] - boxes[k][0]) * ratio[k], (boxes[k][3] - boxes[k][1]) * ratio[k])) for k in boxes)
@@ -264,6 +279,25 @@ def _box_mm(vp):
     return _box_info(vp)[0]
 
 
+def _axis_offsets(vps):
+    """每个视图里「井中心」在图纸上的 x 减去该视口有效框中心的 x（mm）。井中心取平面视图裁剪框中心，投到各视图。
+    北、南视图的右方向与平面相同或相反，这里直接按各视图自己的右方向投影，所以井中心对齐 = 视图里井的轴线对齐。"""
+    pv = vps['plan'][1]
+    cb = pv.CropBox
+    P = cb.Transform.OfPoint(DB.XYZ((cb.Min.X + cb.Max.X) / 2.0, (cb.Min.Y + cb.Max.Y) / 2.0, 0))
+    out = {}
+    for k in KINDS:
+        vp, v = vps[k]
+        T = vp.GetProjectionToSheetTransform()
+        o = v.Origin
+        r = v.RightDirection
+        d = P - o
+        sx = (T.Origin.X + (d.X * r.X + d.Y * r.Y + d.Z * r.Z) / float(v.Scale)) * FT
+        eff = _box_mm(vp)
+        out[k] = sx - (eff[0] + eff[2]) / 2.0
+    return out
+
+
 def collect_sheets(cfg):
     """一次扫出全模型的视口，按图纸归类，只留「平面 + 南北东西各一个、视图名带井大样标记」的图纸。"""
     names = cfg['view_names']
@@ -310,12 +344,24 @@ def make_plan(cfg, progress=None):
             return None
         boxes = dict((k, _box_mm(r['vps'][k][0])) for k in KINDS)
         olds = dict((k, int(r['vps'][k][1].Scale)) for k in KINDS)
-        sol = solve(boxes, olds, cfg)
+        axis = None
+        if cfg.get('regularize'):
+            try:
+                axis = _axis_offsets(r['vps'])
+            except Exception:
+                axis = None
+        sol = solve(boxes, olds, cfg, axis)
         row = {'sheet': r['sheet'], 'vps': r['vps'], 'boxes': boxes, 'olds': olds, 'new': None, 'centers': None, 'size': None, 'prm': None}
         if sol is not None:
             s, centers, gw, gh, prm = sol
             row.update({'new': s, 'centers': centers, 'size': (gw, gh), 'prm': prm})
         row['same'] = (row['new'] is not None and all(olds[k] == row['new'] for k in KINDS))
+        row['move_only'] = False
+        if row['same'] and cfg.get('regularize') and axis is not None:
+            # 比例没变，但位置和规整后的位置差 1 mm 以上，也要动
+            if any(abs(centers[k][0] - _ctr(boxes[k])[0]) > 1.0 or abs(centers[k][1] - _ctr(boxes[k])[1]) > 1.0 for k in KINDS):
+                row['same'] = False
+                row['move_only'] = True
         rows.append(row)
     return rows
 
@@ -456,7 +502,7 @@ def show_dialog(rows, cfg):
         it = WF.ListViewItem(r['sheet'].SheetNumber or '')
         it.SubItems.Add(r['sheet'].Name or '')
         it.SubItems.Add('/'.join('1:%d' % x for x in olds) + ('（混着）' if len(olds) > 1 else ''))
-        it.SubItems.Add(('1:%d' % r['new']) if r['new'] else '放不下')
+        it.SubItems.Add((('1:%d' % r['new']) + ('（仅挪位置）' if r.get('move_only') else '')) if r['new'] else '放不下')
         it.SubItems.Add('{:.0f} × {:.0f}'.format(r['size'][0], r['size'][1]) if r['size'] else '')
         if r['new'] is None:
             it.ForeColor = SD.Color.FromArgb(190, 60, 20)
