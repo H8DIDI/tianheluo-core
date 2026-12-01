@@ -30,6 +30,7 @@ namespace Thl.Acad.Sheets
         public string SubNo = "", ListTitle = "", Trade = "", RevNo = "", Date = DateTime.Today.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture);
         public string Desc = "RE-ISSUED FOR APPROVAL", FirstDesc = "ISSUED FOR APPROVAL", By = "";
         public string ListTpl = "", FormPdf = "", OutPdf = "", HistCsv = "";
+        public string AlignRef = "";   // 定位线对不上时，照抄这张图里底图的位置（另一份已经套好底图的报审图框）
         public bool DoScale = true, DoLegend = true, DoTitles = true, DoPackage = true, Darken = true;
         public bool Tidy = true;   // 系统 DWG 先出图美化（Revit 原图 → 「原名_出图.dwg」，比原图新就直接用）
         public List<SysSheet> Sheets = new List<SysSheet>();
@@ -107,7 +108,14 @@ namespace Thl.Acad.Sheets
                     log("图框里还没有底图：按「定位」线自动对位套入…");
                     var r = new global::Thl.Acad.Underlay.Plugin().Execute(doc, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["mode"] = "attach", ["file"] = o.SysDwg, ["align"] = "dingwei" });
                     (btr, cur) = Underlay(db);
-                    if (btr.IsNull) return r + "\n→ 可以先用「天河落 → 套图」两点对位套一次（只要做一次），以后换系统在这里换就行。";
+                    if (btr.IsNull && o.AlignRef.Length > 0 && File.Exists(o.AlignRef))
+                    {
+                        log(r.Split('\n')[0]);
+                        log($"定位线对不上：照抄 {Path.GetFileName(o.AlignRef)} 里底图的位置（同一套共享坐标导出的系统图，位置一样）…");
+                        r = new global::Thl.Acad.Underlay.Plugin().Execute(doc, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["mode"] = "attach", ["file"] = o.SysDwg, ["align"] = "like", ["like"] = o.AlignRef });
+                        (btr, cur) = Underlay(db);
+                    }
+                    if (btr.IsNull) return r + "\n→ 可以先用「天河落 → 套图」两点对位套一次（只要做一次），以后换系统在这里换就行；批量报审里也可以在「对位参照」填一份已经套好底图的报审图框。";
                     log(r.Split('\n')[0]);
                 }
                 using (doc.LockDocument())

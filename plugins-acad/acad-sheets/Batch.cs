@@ -51,7 +51,7 @@ namespace Thl.Acad.Sheets
     {
         public LedgerSystem Sys; public SysOpts Opts; public string Template = "";
         public List<string> Errors = new List<string>(), Warns = new List<string>();
-        public bool Ok, Ran; public string Result = "", Pdf = "", Dwg = ""; public double Seconds;
+        public bool Ok, Ran, HasUnderlay; public string Result = "", Pdf = "", Dwg = ""; public double Seconds;
         public string Name => Sys?.Name ?? "";
     }
 
@@ -82,6 +82,7 @@ namespace Thl.Acad.Sheets
             ("出图美化", new[] { "出图美化", "tidy" }),
             ("浅色加深", new[] { "浅色加深", "底图浅色加深", "darken" }),
             ("超时分钟", new[] { "超时分钟", "超时", "timeout" }),
+            ("对位参照", new[] { "对位参照", "对位参照dwg", "参照图框", "alignref", "like" }),
         };
         static readonly (string key, string[] alias)[] SheetCols =
         {
@@ -318,6 +319,13 @@ namespace Thl.Acad.Sheets
                 foreach (var it in g) it.Errors.Add($"输出 PDF 和「{string.Join("」「", g.Where(x => x != it).Select(x => x.Name))}」是同一个文件：{g.Key}（报审编号或输出PDF 要不一样）");
             if (!File.Exists(Exe)) foreach (var it in items) it.Errors.Add("找不到 AutoCAD 的后台程序 accoreconsole.exe：" + Exe);
             if (!File.Exists(PluginDll)) foreach (var it in items) it.Errors.Add("找不到插件文件（后台进程要加载它）：" + PluginDll);
+            // 报审图框里还没底图的：先按「定位」线对位；对不上就照抄「对位参照」（没填就用台账里另一个已经套好底图的报审图框）里底图的位置
+            var aligned = items.Where(i => i.HasUnderlay && File.Exists(i.Template)).ToList();
+            foreach (var it in items.Where(i => i.Opts != null && !i.HasUnderlay && i.Opts.SysDwg.Length > 0))
+            {
+                if (it.Opts.AlignRef.Length == 0 && aligned.Count > 0) it.Opts.AlignRef = aligned[0].Template;
+                it.Warns.Add("报审图框里还没有底图：先按「定位」线自动对位" + (it.Opts.AlignRef.Length > 0 ? $"，对不上就照抄 {System.IO.Path.GetFileName(it.Opts.AlignRef)} 里底图的位置（同一套共享坐标导出才对）。" : "；对不上会失败（可以在「对位参照」填一份已经套好底图的报审图框）。"));
+            }
             return items;
         }
 
@@ -331,7 +339,9 @@ namespace Thl.Acad.Sheets
                 Date = DateText(Val(L, s, "出图日期")), By = Val(L, s, "修订人"),
                 ListTpl = Abs(L, Val(L, s, "目录模板")), FormPdf = Abs(L, Val(L, s, "报审表PDF")),
                 Tidy = Yes(Val(L, s, "出图美化"), true), Darken = Yes(Val(L, s, "浅色加深"), true),
+                AlignRef = Abs(L, Val(L, s, "对位参照")),
             };
+            if (o.AlignRef.Length > 0 && !File.Exists(o.AlignRef)) it.Errors.Add("对位参照 DWG 找不到：" + o.AlignRef);
             var desc = Val(L, s, "修订说明"); if (desc.Length > 0) o.Desc = desc;
             var fdesc = Val(L, s, "首版说明"); if (fdesc.Length > 0) o.FirstDesc = fdesc;
             var sc = Val(L, s, "比例").Replace("1:", "").Trim();
@@ -369,13 +379,17 @@ namespace Thl.Acad.Sheets
             // 后台读模板：认图签、取布局，再按台账改
             using (var side = new SideDb(it.Template, true))
             {
+                it.HasUnderlay = !SysPack.Underlay(side.Db).btr.IsNull;
                 o.Sheets = SysPack.ReadSheets(side.Db, null);
                 if (o.Sheets.Count == 0) { it.Errors.Add("报审图框里没认出带图签的布局：先在「图集管理」里用「学习图框」教一次这个图框。"); return; }
                 ApplySheets(o, s, it.Errors, it.Warns);
                 var err = SysPack.Check(side.Db, o, out var warn);
                 // 「没保存过」说的是模板本身，不适用；其余原样列出
                 it.Errors.AddRange(err.Where(e => !e.StartsWith("这张图还没保存过")));
-                it.Warns.AddRange(warn);
+                // 表单里的按钮提示换成台账里的说法
+                it.Warns.AddRange(warn.Select(w => w.Replace("（要升版就点「版本全部 +1」）", "（要升版就在「图纸」表「新版本」写 +1）")
+                                              .Replace("（可点「按报审编号编图号」）", "（在「图纸」表「图号」填上）")
+                                              .Replace("没填新版本：这几张的版本和修订表不改。", "「图纸」表「新版本」空着：这几张的版本和修订表不改。")));
             }
         }
 
@@ -500,7 +514,7 @@ namespace Thl.Acad.Sheets
             J("sys", o.SysDwg); J("legend", o.LegendDwg); J("scale", o.Scale); J("move", o.Moves);
             J("subno", o.SubNo); J("ptitle", o.ListTitle); J("trade", o.Trade); J("revno", o.RevNo); J("date", o.Date);
             J("desc", o.Desc); J("firstdesc", o.FirstDesc); J("by", o.By); J("listtpl", o.ListTpl); J("form", o.FormPdf);
-            J("out", o.OutPdf); J("hist", hist); J("tidy", o.Tidy ? 1 : 0); J("darken", o.Darken ? 1 : 0); J("legendon", o.DoLegend ? 1 : 0);
+            J("out", o.OutPdf); J("hist", hist); J("tidy", o.Tidy ? 1 : 0); J("darken", o.Darken ? 1 : 0); J("legendon", o.DoLegend ? 1 : 0); J("alignref", o.AlignRef);
             J("tpldir", System.IO.Path.GetDirectoryName(it.Template)); J("save", it.Dwg);
             J("log", System.IO.Path.Combine(tmp, "log.txt")); J("result", System.IO.Path.Combine(tmp, "result.txt"));
             foreach (var t in o.Sheets) jl.Add("sheet=" + string.Join("\t", new[] { t.On ? "1" : "0", t.Layout, t.Number, t.Title, t.NewRev }.Select(x => (x ?? "").Replace("\t", " ").Replace("\n", " "))));
@@ -614,7 +628,7 @@ namespace Thl.Acad.Sheets
                     SysDwg = A("sys"), LegendDwg = A("legend"), Scale = int.TryParse(A("scale"), out var sc) ? sc : 400, Moves = A("move"),
                     SubNo = A("subno"), ListTitle = A("ptitle"), Trade = A("trade"), RevNo = A("revno"), Date = A("date"),
                     Desc = A("desc"), FirstDesc = A("firstdesc"), By = A("by"), ListTpl = A("listtpl"), FormPdf = A("form"), OutPdf = A("out"), HistCsv = A("hist"),
-                    Tidy = A("tidy") == "1", Darken = A("darken") == "1", DoLegend = A("legendon") != "0",
+                    Tidy = A("tidy") == "1", Darken = A("darken") == "1", DoLegend = A("legendon") != "0", AlignRef = A("alignref"),
                 };
                 o.Sheets = SysPack.ReadSheets(doc, null);
                 foreach (var t in o.Sheets)
