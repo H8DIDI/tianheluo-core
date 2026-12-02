@@ -27,7 +27,7 @@
 | [`mep-hop`](mep-hop/) | 管线过障翻弯 | 0.1.1 | C#（源码在 `plugins/`） | didi | MIT |
 | [`mep-outline`](mep-outline/) | 管线沿障碍外沿绕行 | 0.1.1 | C#（源码在 `plugins/`） | didi | MIT |
 | [`mep-restore`](mep-restore/) | 管线还原 | 0.1.1 | C#（源码在 `plugins/`） | didi | MIT |
-| [`pile-cushion`](pile-cushion/) | 一键布置松木桩垫层 | 0.5.0 | Python | didi | MIT |
+| [`pile-cushion`](pile-cushion/) | 一键布置松木桩垫层 | 0.5.1 | Python | didi | MIT |
 | [`pipe-support`](pipe-support/) | 一键布置管道支墩 | 0.1.2 | Python | didi | MIT |
 | [`plan-batch`](plan-batch/) | 批量生成平面图 | 0.2.1 | C#（源码在 `plugins/`） | didi | MIT |
 | [`quantity-export`](quantity-export/) | 框选提量导出Excel | 0.4.2 | Python | didi | MIT |

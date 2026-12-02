@@ -444,11 +444,10 @@ def extract_element_local_box(elem):
         else:
             loc_pt = DB.XYZ(0, 0, 0)
 
-    # 通过几何顶点求精准局部外包（使用 Coarse 粗略视图，耗时 < 1ms，避免细孔洞遍历卡顿，且防止族内连接件拉伸BBox导致中心严重偏移）
-    opt = DB.Options()
-    opt.DetailLevel = DB.ViewDetailLevel.Coarse
-    geom = elem.get_Geometry(opt)
-
+    # 通过几何顶点求精准局部外包（用实体顶点而不是 BoundingBox，防止族内连接件拉伸 BBox 导致中心严重偏移）。
+    # 必须用 Fine（精细）视图：很多井族的 Coarse/Medium 视图只画了一个简化小盒子，或者少了井身下半部，
+    # 用它们算出来垫层会偏小、位置比井底高 2~3 m（LV 井、ELV 人井、ELV 检修坑都出现过）。
+    # Fine 取不到实体时才依次降级到 Medium、Coarse。
     bounds = {
         'min_u': float('inf'),
         'max_u': float('-inf'),
@@ -474,8 +473,14 @@ def extract_element_local_box(elem):
                         if v > bounds['max_v']: bounds['max_v'] = v
                         if p.Z < bounds['min_z']: bounds['min_z'] = p.Z
 
-    if geom is not None:
-        walk_geom(geom, None)
+    for lvl in (DB.ViewDetailLevel.Fine, DB.ViewDetailLevel.Medium, DB.ViewDetailLevel.Coarse):
+        opt = DB.Options()
+        opt.DetailLevel = lvl
+        geom = elem.get_Geometry(opt)
+        if geom is not None:
+            walk_geom(geom, None)
+        if bounds['min_u'] != float('inf') and bounds['max_u'] > bounds['min_u']:
+            break
 
     if bounds['min_u'] != float('inf') and bounds['max_u'] > bounds['min_u']:
         len_ft = bounds['max_u'] - bounds['min_u']
