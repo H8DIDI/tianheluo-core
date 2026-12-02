@@ -2,6 +2,9 @@
 用法：python tools/pack.py   （先对每个插件执行 dotnet build -c Release）"""
 import json, pathlib, sys
 import detzip
+import sys as _sys
+# 控制台不是 UTF-8（如 Git Bash 的 cp1252）时，打印中文不要整段崩掉
+if hasattr(_sys.stdout, "reconfigure"): _sys.stdout.reconfigure(errors="replace")
 root = pathlib.Path(__file__).resolve().parent.parent
 dist = root / "dist"; dist.mkdir(exist_ok=True)
 for mf in sorted((root / "plugins").glob("*/plugin.json")):
