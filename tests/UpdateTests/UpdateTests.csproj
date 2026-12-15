@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="..\..\THL.Host\Store.cs" Link="Store.cs" />
     <Compile Include="..\..\THL.Host\Update.cs" Link="Update.cs" />
+    <Compile Include="..\..\THL.Host\PkgSig.cs" Link="PkgSig.cs" />
     <EmbeddedResource Include="..\..\THL.Host\apply-update.ps1" LogicalName="THL.Host.apply-update.ps1" Link="apply-update.ps1" />
   </ItemGroup>
 </Project>

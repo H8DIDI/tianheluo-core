@@ -12,7 +12,9 @@ namespace THLSetup
 {
     /// <summary>
     /// 天河落宿主安装程序。安装包里（嵌入资源 payload.zip）：
-    ///   builds/net472/...  Revit 2020        builds/net8/...  Revit 2026.0 ~ 2026.4        builds/net10/...  Revit 2026.5+
+    ///   builds/net472/...  Revit 2018 ~ 2024
+    ///   builds/net8/...    Revit 2025.0 ~ 2025.4、2026.0 ~ 2026.4（.NET 8）
+    ///   builds/net10/...   Revit 2025.5+、2026.5+（.NET 10）
     ///   lib/...            三套共用的 IronPython 标准库（只存一份，装的时候复制进每个 THL\lib）
     /// 只写当前用户的 %AppData%\Autodesk\Revit\Addins\&lt;年份&gt;，不需要管理员权限。
     /// </summary>
@@ -21,7 +23,7 @@ namespace THLSetup
         [STAThread]
         private static void Main(string[] args)
         {
-            // 命令行静默安装（测试 / 批量部署用）：THL-Setup.exe /S [/years=2020,2026] [/appdata=路径] [/minor=5]
+            // 命令行静默安装（测试 / 批量部署用）：THL-Setup.exe /S [/years=2018,2020,2026] [/appdata=路径] [/minor=5]
             if (args.Any(a => a.Equals("/S", StringComparison.OrdinalIgnoreCase)))
             {
                 Environment.Exit(Silent(args));
@@ -48,14 +50,14 @@ namespace THLSetup
                 if (years.Count == 0) years = found.Select(f => f.Year).ToList();
                 if (args.Any(a => a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)))
                 {
-                    foreach (var y in new[] { "2020", "2026" }) Installer.Uninstall(appData, y);
+                    foreach (var y in Installer.Years) Installer.Uninstall(appData, y);
                     return 0;
                 }
                 foreach (var y in years)
                 {
                     var t = found.FirstOrDefault(f => f.Year == y) ?? new RevitTarget { Year = y };
                     var minor = Arg(args, "minor");
-                    if (minor != null) t.Minor = int.Parse(minor);
+                    if (minor != null) { t.Minor = int.Parse(minor); t.Net10 = null; }
                     Installer.Install(appData, t, _ => { });
                 }
                 return 0;
@@ -72,9 +74,13 @@ namespace THLSetup
     {
         public string Year;
         public string ExePath;
-        public int Minor = -1;            // 2026 的小版本（FileVersion 第二段），决定 net8 / net10
-        public string Build => Year == "2020" ? "net472" : (Minor >= 5 || Minor < 0 ? "net10" : "net8");
-        public string Label => Year == "2020" ? "Revit 2020" : (Minor >= 0 ? $"Revit 2026（更新 {Minor}）" : "Revit 2026");
+        public int Minor = -1;            // 2025 / 2026 的小版本（FileVersion 第二段，如 25.5.10.17 → 5）
+        public bool? Net10;               // 从 Revit 目录的 *.runtimeconfig.json 读到的实际运行时（读不到 = null）
+        public int YearNum => int.Parse(Year);
+        /// <summary>2018~2024 是 .NET Framework；2025 / 2026 的 .0~.4 是 .NET 8，.5 起是 .NET 10。
+        /// 优先看 Revit 自己的 runtimeconfig（最准），其次看小版本号；都没有（手动勾选、没检测到）按最新更新 = .NET 10。</summary>
+        public string Build => YearNum <= 2024 ? "net472" : ((Net10 ?? (Minor >= 5 || Minor < 0)) ? "net10" : "net8");
+        public string Label => YearNum <= 2024 || Minor < 0 ? $"Revit {Year}" : $"Revit {Year}.{Minor}";
     }
 
     internal static class Installer
@@ -86,27 +92,49 @@ namespace THLSetup
             try { File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {m}\r\n"); } catch { }
         }
 
-        /// <summary>在常见安装位置找 Revit 2020 / 2026。</summary>
+        /// <summary>支持的 Revit 年份（新到旧）。</summary>
+        public static readonly string[] Years = { "2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019", "2018" };
+
+        /// <summary>在常见安装位置找 Revit 2018 ~ 2026。</summary>
         public static List<RevitTarget> Detect()
         {
             var res = new List<RevitTarget>();
             var pf = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"C:\Program Files", @"D:\Program Files", @"E:\Program Files" };
-            foreach (var year in new[] { "2026", "2020" })
+            foreach (var year in Years)
             {
                 foreach (var root in pf.Distinct())
                 {
                     var exe = Path.Combine(root, "Autodesk", "Revit " + year, "Revit.exe");
                     if (!File.Exists(exe)) continue;
                     var t = new RevitTarget { Year = year, ExePath = exe };
-                    if (year == "2026")
+                    if (t.YearNum >= 2025)
                     {
                         try { t.Minor = int.Parse(FileVersionInfo.GetVersionInfo(exe).FileVersion.Split('.')[1]); } catch { }
+                        t.Net10 = RuntimeIsNet10(Path.GetDirectoryName(exe));
                     }
                     res.Add(t);
                     break;
                 }
             }
             return res;
+        }
+
+        /// <summary>Revit 目录里的 *.runtimeconfig.json 写着它实际用的 .NET（"tfm": "net10.0"）。读不到返回 null。</summary>
+        public static bool? RuntimeIsNet10(string dir)
+        {
+            try
+            {
+                foreach (var name in new[] { "AddInJournalEngine.runtimeconfig.json", "APIUIAPI.runtimeconfig.json", "AdApplicationFrame.runtimeconfig.json" })
+                {
+                    var f = Path.Combine(dir, name);
+                    if (!File.Exists(f)) continue;
+                    var txt = File.ReadAllText(f);
+                    if (txt.Contains("\"net10")) return true;
+                    if (txt.Contains("\"net8")) return false;
+                }
+            }
+            catch { }
+            return null;
         }
 
         public static bool RevitRunning() => Process.GetProcessesByName("Revit").Length > 0;
@@ -175,39 +203,35 @@ namespace THLSetup
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(520, 370);
+            ClientSize = new Size(520, 430);
             BackColor = Color.White;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var head = new Panel { Dock = DockStyle.Top, Height = 84, BackColor = Color.FromArgb(11, 79, 196) };
             head.Controls.Add(new Label { Text = "天河落 THL", ForeColor = Color.White, Font = new Font("Microsoft YaHei UI", 16f, FontStyle.Bold), Location = new Point(22, 6), AutoSize = true });
-            head.Controls.Add(new Label { Text = "Revit 插件宿主 · 支持 Revit 2020 / 2026 · tianheluo.com", ForeColor = Color.FromArgb(220, 234, 255), Font = new Font("Microsoft YaHei UI", 9f), Location = new Point(24, 54), AutoSize = true });
+            head.Controls.Add(new Label { Text = "Revit 插件宿主 · 支持 Revit 2018 ~ 2026 · tianheluo.com", ForeColor = Color.FromArgb(220, 234, 255), Font = new Font("Microsoft YaHei UI", 9f), Location = new Point(24, 54), AutoSize = true });
             Controls.Add(head);
 
             var y = 100;
             Controls.Add(new Label { Text = "选择要安装到哪个 Revit（已自动检测）：", Location = new Point(24, y), AutoSize = true });
             y += 30;
-            var all = new List<RevitTarget>(_found);
-            foreach (var yr in new[] { "2026", "2020" })
-                if (!all.Any(t => t.Year == yr)) all.Add(new RevitTarget { Year = yr });
-            foreach (var t in all.OrderByDescending(t => t.Year))
+            // 两列：左列 2026~2022，右列 2021~2018。检测到的默认勾上；没检测到的灰字，确定装了可以手动勾
+            var all = Installer.Years.Select(yr => _found.FirstOrDefault(t => t.Year == yr) ?? new RevitTarget { Year = yr }).ToList();
+            for (int i = 0; i < all.Count; i++)
             {
+                var t = all[i];
                 bool det = _found.Contains(t);
                 var cb = new CheckBox
                 {
-                    Text = t.Label + (det ? "    ✓ 已检测到" : "    （没检测到，确定装了可以手动勾选）"),
-                    Checked = det, Tag = t, Location = new Point(40, y), AutoSize = true,
+                    Text = t.Label + (det ? "  ✓" : "（未检测到）"),
+                    Checked = det, Tag = t, AutoSize = true,
+                    Location = new Point(i < 5 ? 40 : 280, y + (i % 5) * 28),
+                    ForeColor = det ? Color.Black : Color.FromArgb(140, 140, 140),
                 };
                 _checks.Add(cb);
                 Controls.Add(cb);
-                y += 30;
             }
-            if (!_found.Any(t => t.Year == "2026"))
-            {
-                var cb26 = _checks.First(c => ((RevitTarget)c.Tag).Year == "2026");
-                cb26.Text = "Revit 2026（没检测到，手动勾选时按 2026.5+ 安装）";
-            }
-            y += 6;
+            y += 5 * 28 + 6;
             _status.Location = new Point(24, y);
             _status.Size = new Size(472, 70);
             _status.ForeColor = Color.FromArgb(90, 90, 90);
@@ -215,18 +239,18 @@ namespace THLSetup
 
             _install.Text = "安装";
             _install.Size = new Size(120, 36);
-            _install.Location = new Point(250, 314);
+            _install.Location = new Point(250, 374);
             _install.BackColor = Color.FromArgb(22, 104, 220);
             _install.ForeColor = Color.White;
             _install.FlatStyle = FlatStyle.Flat;
             _install.Click += (s, e) => DoInstall();
             _uninstall.Text = "卸载";
             _uninstall.Size = new Size(90, 36);
-            _uninstall.Location = new Point(24, 314);
+            _uninstall.Location = new Point(24, 374);
             _uninstall.Click += (s, e) => DoUninstall();
             _close.Text = "关闭";
             _close.Size = new Size(110, 36);
-            _close.Location = new Point(386, 314);
+            _close.Location = new Point(386, 374);
             _close.Click += (s, e) => Close();
             Controls.AddRange(new Control[] { _install, _uninstall, _close });
             AcceptButton = _install;
@@ -284,7 +308,7 @@ namespace THLSetup
         {
             if (Installer.RevitRunning()) { RefreshState(); return; }
             var years = _checks.Where(c => c.Checked).Select(c => ((RevitTarget)c.Tag).Year).ToList();
-            if (years.Count == 0) years = new List<string> { "2020", "2026" };
+            if (years.Count == 0) years = Installer.Years.ToList();
             if (MessageBox.Show(this, "将卸载 " + string.Join(" / ", years.Select(y => "Revit " + y)) + " 的天河落宿主。\n已安装的插件保留在 %AppData%\\Tianheluo。\n\n确定卸载？", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             Busy(true);
             try

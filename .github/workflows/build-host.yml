@@ -1,0 +1,97 @@
+name: build-host
+
+# 从公开源码自动构建宿主（Revit 2018~2026 三套）和 THL-Setup.exe。
+# - 推送到 main / 提交 PR：只构建，产物上传为 artifact（便于核对）。
+# - 推送形如 host-v0.2.8 的标签：构建后创建 GitHub Release，附上 THL-Host.zip 与 THL-Setup.exe。
+# - 代码签名（SignPath Foundation）：申请通过后，把下面「签名」两步的注释打开，并在仓库
+#   Settings → Secrets and variables 里添加 SIGNPATH_API_TOKEN（secret）与 SIGNPATH_ORGANIZATION_ID（variable）。
+
+on:
+  push:
+    branches: [main]
+    tags: ["host-v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write   # 仅标签构建时需要，用来创建 Release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 顺序有要求：彩蛋程序先编，宿主编译时会把它拷进输出目录
+      - name: Build Egg
+        run: dotnet build THL.Egg/THL.Egg.csproj -c Release -nologo
+
+      - name: Build host (Revit 2018-2024, net472)
+        run: dotnet build THL.Host2020/THL.Host2020.csproj -c Release -nologo
+
+      - name: Build host (Revit 2025/2026, net8 + net10)
+        run: dotnet build THL.Host/THL.Host.csproj -c Release -nologo -p:RevitAddinsDir=${{ runner.temp }}\addins
+
+      # StoreTests 需要先本地构建好插件包（tools/build_all.py），CI 里不跑；更新流程测试不依赖插件包
+      - name: Unit tests (host self-update)
+        run: dotnet run --project tests/UpdateTests -c Release
+
+      # ---- 签名（SignPath Foundation 通过后启用）----
+      # - uses: actions/upload-artifact@v4
+      #   id: unsigned-binaries
+      #   with:
+      #     name: unsigned-binaries
+      #     path: |
+      #       THL.Host/bin/Release/net8.0-windows/THL.Host.dll
+      #       THL.Host/bin/Release/net10.0-windows/THL.Host.dll
+      #       THL.Host2020/bin/Release/net472/THL.Host.dll
+      #       THL.Egg/bin/Release/net472/THL.Egg.exe
+      # - uses: signpath/github-action-submit-signing-request@v1
+      #   with:
+      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      #     organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      #     project-slug: tianheluo-core
+      #     signing-policy-slug: release-signing
+      #     github-artifact-id: ${{ steps.unsigned-binaries.outputs.artifact-id }}
+      #     wait-for-completion: true
+      #     output-artifact-directory: signed
+      #   然后把 signed/ 里的文件覆盖回上面各 bin 目录，再继续下面的打包；
+      #   THL-Setup.exe 本身也要再提交一次签名请求（artifact 里放 dist/THL-Setup.exe）。
+
+      - name: Package (THL-Host.zip + THL-Setup.exe)
+        shell: bash
+        run: |
+          mkdir -p dist
+          python tools/make_installer.py
+          PYTHONUTF8=1 python tools/make_setup_exe.py --local
+          sha256sum dist/THL-Host.zip dist/THL-Setup.exe | tee dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tianheluo-host
+          path: |
+            dist/THL-Host.zip
+            dist/THL-Setup.exe
+            dist/SHA256SUMS.txt
+
+      - name: Create Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/host-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/THL-Host.zip
+            dist/THL-Setup.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

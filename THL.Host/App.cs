@@ -10,14 +10,17 @@ public class App : IExternalApplication
     const string TabName = "天河落";
     public const int MaxSlots = Store.MaxSlots;
     static RibbonPanel? _panel;
+    static PulldownButton? _more;
     static string _asmPath = "";
-    static readonly Dictionary<int, PushButton> _buttons = new();
+    static readonly Dictionary<int, PushButton> _buttons = new();       // 1..DirectSlots 直显
+    static readonly Dictionary<int, PushButton> _moreButtons = new();   // DirectSlots+1..MaxSlots 在「更多 ▾」下拉
 
     public Result OnStartup(UIControlledApplication app)
     {
         try
         {
             var r = StartupCore(app);
+            try { Egg.ArmAutoTest(app); } catch { }
             Log($"启动成功 · Revit {app.ControlledApplication.VersionNumber} ({app.ControlledApplication.VersionBuild}) · .NET {Environment.Version} · 宿主 {typeof(App).Assembly.GetName().Version}");
             return r;
         }
@@ -83,12 +86,20 @@ public class App : IExternalApplication
         {
             try
             {
-                var name = new AssemblyName(args.Name).Name;
+                var want = new AssemblyName(args.Name);
+                var name = want.Name;
                 if (name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase)) return null;
                 var f = Path.Combine(dir, name + ".dll");
                 if (!File.Exists(f)) return null;
+                // 已加载的同名程序集只有「版本不低于要求」才复用：老版本 Revit 里 Dynamo / pyRevit 常常先加载了
+                // IronPython 2.7，按名字直接复用会把 2.7 当成 3.4 给我们，运行脚本时才炸。
                 foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
-                    if (string.Equals(a.GetName().Name, name, StringComparison.OrdinalIgnoreCase) && !a.IsDynamic) return a;
+                {
+                    if (a.IsDynamic) continue;
+                    var an = a.GetName();
+                    if (string.Equals(an.Name, name, StringComparison.OrdinalIgnoreCase)
+                        && (want.Version == null || (an.Version != null && an.Version >= want.Version))) return a;
+                }
                 return Assembly.LoadFrom(f);
             }
             catch { return null; }
@@ -103,7 +114,7 @@ public class App : IExternalApplication
         return Result.Succeeded;
     }
 
-    /// <summary>让功能区和磁盘上的已安装插件一致：新装的补按钮，卸载/停用的隐藏。</summary>
+    /// <summary>让功能区和磁盘上的已安装插件一致：前 18 个直显，其余进「更多 ▾」下拉；卸载/停用的隐藏。无需重启。</summary>
     public static void SyncRibbon()
     {
         if (_panel == null) return;
@@ -111,29 +122,56 @@ public class App : IExternalApplication
         {
             var installed = Store.List();
             Store.ReleaseMissingSlots(installed.Select(i => i.Manifest.Id));
-            var visible = new HashSet<int>();
+            // 槽位 → 插件（只排已启用的；Store 的 Slots 顺序就是用户在插件中心拖出来的顺序）
+            var bySlot = new Dictionary<int, Installed>();
             foreach (var p in installed.Where(i => i.Enabled))
             {
                 int slot = Store.AssignSlot(p.Manifest.Id);
-                if (slot == 0) continue;
-                visible.Add(slot);
-                if (!_buttons.TryGetValue(slot, out var btn))
+                if (slot >= 1 && slot <= Store.MaxSlots) bySlot[slot] = p;
+            }
+            bool needMore = bySlot.Keys.Any(s => s > Store.DirectSlots);
+            if (needMore) EnsureMore();
+
+            for (int slot = 1; slot <= Store.MaxSlots; slot++)
+            {
+                bool direct = slot <= Store.DirectSlots;
+                var map = direct ? _buttons : _moreButtons;
+                bySlot.TryGetValue(slot, out var p);
+                if (p == null) { if (map.TryGetValue(slot, out var hide)) hide.Visible = false; continue; }
+                if (!map.TryGetValue(slot, out var btn))
                 {
                     var data = new PushButtonData($"THL_Slot{slot:00}", p.Manifest.Name, _asmPath, $"THL.Host.Slot{slot:00}");
-                    btn = (PushButton)_panel.AddItem(data);
-                    _buttons[slot] = btn;
+                    btn = direct ? (PushButton)_panel!.AddItem(data) : _more!.AddPushButton(data);
+                    map[slot] = btn;
                 }
-                var name = Store.DisplayName(p.Manifest);
-                var pitch = Store.PitchOf(p.Manifest.Id);
-                btn.ItemText = name;
-                // 提示第一行就是一句话看懂；详细说明放到按住不放才出来的长说明里
-                btn.ToolTip = pitch?.Tip ?? (string.IsNullOrWhiteSpace(p.Manifest.Description) ? name : p.Manifest.Description);
-                if (pitch != null && !string.IsNullOrWhiteSpace(p.Manifest.Description)) btn.LongDescription = p.Manifest.Description;
-                try { btn.LargeImage = Icons.ForPlugin(p, 32); btn.Image = Icons.ForPlugin(p, 16); } catch { }
-                btn.Visible = true;
+                ConfigureButton(btn, p);
             }
-            foreach (var kv in _buttons) if (!visible.Contains(kv.Key)) kv.Value.Visible = false;
+            if (_more != null) try { _more.Visible = needMore; } catch { }
         }
         catch { /* 功能区同步失败不影响插件中心 */ }
+    }
+
+    /// <summary>第一次有插件溢出到第 19 位时，建一个「更多 ▾」下拉按钮。</summary>
+    static void EnsureMore()
+    {
+        if (_more != null || _panel == null) return;
+        var data = new PulldownButtonData("THL_More", "更多 ▾") { ToolTip = "更多已装插件（在插件中心拖动可调整哪些直显）" };
+        _more = (PulldownButton)_panel.AddItem(data);
+        try { _more.LargeImage = Icons.Logo(32); _more.Image = Icons.Logo(16); } catch { }
+    }
+
+    static void ConfigureButton(PushButton btn, Installed p)
+    {
+        var name = Store.DisplayName(p.Manifest);
+        var pitch = Store.PitchOf(p.Manifest.Id);
+        var author = Store.AuthorOf(p.Manifest);
+        btn.ItemText = name;
+        // 提示第一行就是一句话看懂；附上作者；详细说明放到按住不放才出来的长说明里
+        var tip = pitch?.Tip ?? (string.IsNullOrWhiteSpace(p.Manifest.Description) ? name : p.Manifest.Description);
+        if (!string.IsNullOrWhiteSpace(author)) tip += $"\n作者：{author}";
+        btn.ToolTip = tip;
+        if (pitch != null && !string.IsNullOrWhiteSpace(p.Manifest.Description)) btn.LongDescription = p.Manifest.Description;
+        try { btn.LargeImage = Icons.ForPlugin(p, 32); btn.Image = Icons.ForPlugin(p, 16); } catch { }
+        btn.Visible = true;
     }
 }

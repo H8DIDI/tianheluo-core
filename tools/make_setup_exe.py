@@ -1,6 +1,8 @@
-"""做一个 exe 安装程序 dist/THL-Setup.exe：内含 Revit 2020 / 2026 三套宿主，双击选版本安装。
+"""做一个 exe 安装程序 dist/THL-Setup.exe：内含三套宿主（net472 = Revit 2018~2024，net8 / net10 = Revit 2025 / 2026），双击选版本安装。
 来源：网站上的 dl/THL-Host.zip（net8 / net10 / net472 三套），IronPython 标准库三套完全一样，只存一份（省一半多体积）。
-用法：python tools/make_setup_exe.py [--site]   （--site：同时复制到网站 dl/THL-Setup.exe）"""
+用法：python tools/make_setup_exe.py [--site] [--local]
+  --site ：同时复制到网站 dl/THL-Setup.exe
+  --local：用本机刚编的 dist/THL-Host.zip（先跑 tools/make_installer.py），不用网站上的"""
 import pathlib
 import shutil
 import subprocess
@@ -10,7 +12,7 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = pathlib.Path(r"C:\KAIFA\tianheluo-web")
 EXE_DIR = ROOT / "setup" / "exe"
-src = zipfile.ZipFile(SITE / "dl" / "THL-Host.zip")
+src = zipfile.ZipFile(ROOT / "dist" / "THL-Host.zip" if "--local" in sys.argv else SITE / "dl" / "THL-Host.zip")
 payload = EXE_DIR / "payload.zip"
 
 libs = {}

@@ -121,6 +121,7 @@ public class OpenLauncher : IExternalCommand
         PyBridge.AttachToRevit(win);
         win.ShowDialog();
         App.SyncRibbon(); // 装/卸/停用后，功能区立刻跟上，不用重启
+        if (win.EggRequested) return Egg.Launch(data, ref message);   // 彩蛋：连点 Logo 5 次
         if (win.RunTarget is { } p) return HotLoader.Run(p, data, ref message, elements);
         return Result.Succeeded;
     }

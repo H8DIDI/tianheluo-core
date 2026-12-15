@@ -11,7 +11,7 @@ Directory.CreateDirectory(tmp);
 Console.WriteLine("Root = " + Store.Root);
 Check("Root 在测试目录下", Store.Root.StartsWith(tmp));
 
-var dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../dist"));
+var dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../dist"));
 var pkgs = Directory.GetFiles(dist, "*.thlp");
 Check("dist 里有插件包", pkgs.Length >= 4);
 
@@ -79,6 +79,55 @@ threw = false; try { await Store.InstallFromCatalogAsync(new CatalogItem { Id = 
 Check("SHA256 不符被拒绝", threw && !Directory.Exists(Path.Combine(Store.PluginsDir, goodId)));
 await Store.InstallFromCatalogAsync(new CatalogItem { Id = goodId, Download = new Uri(good).AbsoluteUri, Sha256 = goodHash.ToUpperInvariant() });
 Check("SHA256 正确可安装（大小写不敏感）", Directory.Exists(Path.Combine(Store.PluginsDir, goodId)));
+
+// 签名（tools/thl_sign.py 签，PkgSig 验）。dist 里的包要先签过：python tools/thl_sign.py sign dist/*.thlp
+Check("dist 的包是天河落签名", Store.InspectPackage(good).Level == SigLevel.Verified);
+var goodInst = Store.List().First(i => i.Manifest.Id == goodId);
+Check("已安装插件显示已认证", Store.SignatureOf(goodInst).Level == SigLevel.Verified);
+string Rewrite(string src, string name, Func<string, byte[], byte[]?> f)
+{
+    var dst = Path.Combine(tmp, name);
+    using var zin = ZipFile.OpenRead(src);
+    using var zout = ZipFile.Open(dst, ZipArchiveMode.Create);
+    foreach (var e in zin.Entries)
+    {
+        if (string.IsNullOrEmpty(e.Name)) continue;
+        using var ms = new MemoryStream(); using (var s = e.Open()) s.CopyTo(ms);
+        var data = f(e.FullName, ms.ToArray());
+        if (data == null) continue;
+        using var o = zout.CreateEntry(e.FullName).Open(); o.Write(data, 0, data.Length);
+    }
+    return dst;
+}
+var mainName = goodInst.MainFile.Replace('\\', '/');
+var tampered = Rewrite(good, "tampered.thlp", (n, d) => n == mainName ? d.Concat(new byte[] { 32 }).ToArray() : d);
+Check("被改过的包：检查结果是签名不符", Store.InspectPackage(tampered).Level == SigLevel.Bad);
+string msg = ""; threw = false; try { Store.InstallPackage(tampered); } catch (InvalidDataException ex) { threw = true; msg = ex.Message; }
+Check("被改过的包：本地安装也拒绝", threw && msg.Contains("签名校验失败"));
+var unsigned = Rewrite(good, "unsigned.thlp", (n, d) => n == "signature.json" ? null : d);
+Check("去掉签名的包：识别为未签名", Store.InspectPackage(unsigned).Level == SigLevel.Unsigned);
+threw = false; try { await Store.InstallFromCatalogAsync(new CatalogItem { Id = goodId, Download = new Uri(unsigned).AbsoluteUri }); } catch (InvalidDataException ex) { threw = true; msg = ex.Message; }
+Check("商店安装未签名的包被拒绝", threw && msg.Contains("没有天河落签名"));
+Store.InstallPackage(unsigned);
+Check("本地安装未签名的包可以（开放开发）", Store.SignatureOf(Store.List().First(i => i.Manifest.Id == goodId)).Level == SigLevel.Unsigned);
+Store.InstallPackage(good);
+goodInst = Store.List().First(i => i.Manifest.Id == goodId);
+File.WriteAllText(Path.Combine(goodInst.Dir, "run.log"), "日志");
+Check("插件目录多出日志文件不影响认证", Store.SignatureOf(goodInst).Level == SigLevel.Verified);
+File.WriteAllText(Path.Combine(goodInst.Dir, "extra.py"), "print(1)");
+Check("插件目录多出 .py 显示被改过", Store.SignatureOf(goodInst).Level == SigLevel.Bad);
+File.Delete(Path.Combine(goodInst.Dir, "extra.py"));
+File.AppendAllText(Path.Combine(goodInst.Dir, goodInst.MainFile), " ");
+Check("改了主文件显示被改过", Store.SignatureOf(goodInst).Level == SigLevel.Bad);
+
+// 功能区槽位：顺序、分配、紧凑
+Check("直显 18 / 可达 40", Store.DirectSlots == 18 && Store.MaxSlots == 40);
+Store.SetSlotOrder(new[] { "a", "b", "c" });
+Check("SetSlotOrder 决定顺序", Store.SlotOf("a") == 1 && Store.SlotOf("b") == 2 && Store.SlotOf("c") == 3);
+Check("AssignSlot 已有返回原槽", Store.AssignSlot("b") == 2);
+Check("AssignSlot 新插件排到末尾", Store.AssignSlot("d") == 4);
+Store.ReleaseMissingSlots(new[] { "a", "c", "d" }); // 移除 b
+Check("ReleaseMissingSlots 去洞紧凑重排", Store.SlotOf("a") == 1 && Store.SlotOf("c") == 2 && Store.SlotOf("d") == 3 && Store.SlotOf("b") == 0);
 
 Check("版本比较 0.2.0 > 0.1.0", Store.IsNewer("0.2.0", "0.1.0"));
 Check("版本比较 0.1.0 不大于 0.1.0", !Store.IsNewer("0.1.0", "0.1.0"));

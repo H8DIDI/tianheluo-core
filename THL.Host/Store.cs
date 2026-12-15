@@ -25,6 +25,8 @@ public sealed class Manifest
     /// <summary>图标上的一个字（可选）与主色（可选，如 #2F8CFF）；包里有 icon.png 时优先用图片</summary>
     [JsonPropertyName("glyph")] public string Glyph { get; set; } = "";
     [JsonPropertyName("color")] public string Color { get; set; } = "";
+    /// <summary>作者署名（可选）。显示在插件卡片和功能区按钮提示上。</summary>
+    [JsonPropertyName("author")] public string Author { get; set; } = "";
     /// <summary>type=python 时的脚本文件名</summary>
     [JsonPropertyName("script")] public string Script { get; set; } = "";
     public bool IsPython => string.Equals(Type, "python", StringComparison.OrdinalIgnoreCase);
@@ -88,15 +90,19 @@ public static class Store
     /// <summary>本宿主支持的插件接口版本。改动插件接口（破坏兼容）时加 1，并在发布说明里写明。</summary>
     public const int HostApiVersion = 1;
 
-    /// <summary>用户数据目录。可用环境变量 THL_HOME 覆盖（测试用）。</summary>
-    public static readonly string Root =
-        Environment.GetEnvironmentVariable("THL_HOME")
-#if NETFRAMEWORK
-        // Revit 2020 宿主用独立的数据目录：2026 版插件（.NET 8/10）不能在 2020 里运行，两边不能共用一份已装插件
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo", "Revit2020");
-#else
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo");
-#endif
+    /// <summary>用户数据目录。可用环境变量 THL_HOME 覆盖（测试用）。
+    /// Revit：2026 用 %AppData%\Tianheluo（老用户的数据位置不变），其它年份各用 %AppData%\Tianheluo\Revit&lt;年份&gt;——
+    /// 各版本的插件包（.NET Framework / .NET 8 / .NET 10、不同 API）不能混用，已装插件和配置必须分开。
+    /// 年份是运行时从 Revit 取的，所以 Root 要等第一次用到时才算（不能是静态字段初始化）。</summary>
+    public static string Root => _root ??= ComputeRoot();
+    static string? _root;
+    static string ComputeRoot()
+    {
+        var env = Environment.GetEnvironmentVariable("THL_HOME");
+        if (!string.IsNullOrEmpty(env)) return env!;
+        var baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo");
+        return HostRevitYear == 2026 ? baseDir : Path.Combine(baseDir, "Revit" + HostRevitYear);
+    }
     public static string PluginsDir => Path.Combine(Root, "plugins");
     static string ConfigPath => Path.Combine(Root, "config.json");
 
@@ -104,31 +110,57 @@ public static class Store
 
     public sealed class Config
     {
-#if NETFRAMEWORK
-        // Revit 2020 宿主：单独的商店清单和宿主更新地址（2026 的插件 / 宿主更新包不能用在 2020）
-        [JsonPropertyName("catalogUrl")] public string CatalogUrl { get; set; } = "https://tianheluo.com/plugins2020.json";
-#else
-        [JsonPropertyName("catalogUrl")] public string CatalogUrl { get; set; } = "https://tianheluo.com/plugins.json";
-#endif
+        // 商店清单按运行时分两份：.NET Framework（Revit 2018~2024）一份，.NET 8/10（Revit 2025、2026）一份；
+        // 清单里每个插件写了适用的 Revit 年份，宿主再按当前年份过滤，所以同一份清单可以给多个年份用。
+        [JsonPropertyName("catalogUrl")] public string CatalogUrl { get; set; } = DefaultCatalogUrl;
         /// <summary>宿主最新版本信息（可改成本地路径或内网地址，便于离线/测试）。</summary>
-#if NETFRAMEWORK
-        [JsonPropertyName("hostUpdateUrl")] public string HostUpdateUrl { get; set; } = "https://tianheluo.com/host2020.json";
-#else
-        [JsonPropertyName("hostUpdateUrl")] public string HostUpdateUrl { get; set; } = "https://tianheluo.com/host.json";
-#endif
+        [JsonPropertyName("hostUpdateUrl")] public string HostUpdateUrl { get; set; } = DefaultHostUpdateUrl;
         [JsonPropertyName("disabled")] public List<string> Disabled { get; set; } = new();
         /// <summary>功能区槽位 → 插件 id。装卸插件后槽位保持稳定，按钮不会串。</summary>
         [JsonPropertyName("slots")] public Dictionary<string, string> Slots { get; set; } = new();
+        /// <summary>服务端 API 根地址（反馈、将来的授权/云端插件都走它）。可改成内网或测试地址。</summary>
+        [JsonPropertyName("apiBase")] public string ApiBase { get; set; } = "https://tianheluo.com";
     }
 
-    public const int MaxSlots = 12;
+    /// <summary>服务端 API 根地址（去掉结尾斜杠）。</summary>
+    public static string ApiBase => LoadConfig().ApiBase.TrimEnd('/');
 
-    /// <summary>这个宿主跑在哪个 Revit 年份上：net472 版 = 2020，其余 = 2026。</summary>
+    /// <summary>功能区「直接显示」的按钮数；其余的进「更多 ▾」下拉。</summary>
+    public const int DirectSlots = 18;
+    /// <summary>功能区可达（直显 + 下拉）的插件总数，等于预置的 SlotNN 类数量。超出的只能在插件中心运行。</summary>
+    public const int MaxSlots = 40;
+
+    /// <summary>这个宿主跑在哪个 Revit 年份上（运行时取：RevitAPI.dll 的主版本号 18~26 → 2018~2026）。
+    /// net472 一套编译用于 2018~2024，net8 用于 2025 和 2026.0~2026.4，net10 用于 2026.5+，所以年份不能写死。
+    /// 不在 Revit 里（单元测试）时取环境变量 THL_REVIT_YEAR，再没有就按编译默认（net472=2020，其余=2026）。</summary>
+    public static int HostRevitYear => _year ??= DetectYear();
+    static int? _year;
+    static int DetectYear()
+    {
+        if (int.TryParse(Environment.GetEnvironmentVariable("THL_REVIT_YEAR"), out var y) && y >= 2000) return y;
+        try { var major = RevitApiMajor(); if (major >= 17 && major < 100) return 2000 + major; } catch { }
 #if NETFRAMEWORK
-    public const int HostRevitYear = 2020;
+        return 2020;
 #else
-    public const int HostRevitYear = 2026;
+        return 2026;
 #endif
+    }
+    /// <summary>进程里已加载的 RevitAPI 的主版本号（Revit 在加载外部应用之前就加载了它）；不在 Revit 里返回 0。
+    /// 按名字找而不是 typeof(…)：Store.cs 也被单元测试和 AutoCAD 宿主编译，那里没有 RevitAPI 引用。</summary>
+    static int RevitApiMajor()
+    {
+        foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var n = a.GetName();
+            if (n.Name == "RevitAPI") return n.Version?.Major ?? 0;
+        }
+        return 0;
+    }
+
+    /// <summary>.NET Framework 系（2018~2024）用 2020 那套清单；2025 / 2026 用主清单。</summary>
+    public static bool IsFrameworkYear => HostRevitYear <= 2024;
+    public static string DefaultCatalogUrl => IsFrameworkYear ? "https://tianheluo.com/plugins2020.json" : "https://tianheluo.com/plugins.json";
+    public static string DefaultHostUpdateUrl => IsFrameworkYear ? "https://tianheluo.com/host2020.json" : "https://tianheluo.com/host.json";
 
     /// <summary>版本说明（"2020"、"2020,2026"、"2020-2026"、"2024+"）是否包含当前宿主的 Revit 版本。空 = 只算 2026。</summary>
     public static bool SupportsRevit(string? spec, int year = 0)
@@ -145,13 +177,39 @@ public static class Store
         return false;
     }
 
-    /// <summary>给插件分配（或取回）一个功能区槽位；没有空位返回 0。</summary>
+    /// <summary>给插件分配（或取回）一个功能区槽位；新插件排到末尾，顺序稳定。超过上限返回 0。</summary>
     public static int AssignSlot(string id)
     {
         var cfg = LoadConfig();
         foreach (var kv in cfg.Slots) if (kv.Value == id && int.TryParse(kv.Key, out var n)) return n;
-        for (int i = 1; i <= MaxSlots; i++)
-            if (!cfg.Slots.ContainsKey(i.ToString())) { cfg.Slots[i.ToString()] = id; SaveConfig(cfg); return i; }
+        int next = 1;
+        foreach (var k in cfg.Slots.Keys) if (int.TryParse(k, out var v) && v >= next) next = v + 1;
+        if (next > MaxSlots) return 0;
+        cfg.Slots[next.ToString()] = id; SaveConfig(cfg); return next;
+    }
+
+    /// <summary>按给定顺序重排功能区槽位（插件中心拖动排序用）。只排传入的 id，1 号起连续编号。</summary>
+    public static void SetSlotOrder(IEnumerable<string> orderedIds)
+    {
+        var cfg = LoadConfig();
+        var slots = new Dictionary<string, string>();
+        int i = 1;
+        foreach (var id in orderedIds) if (!string.IsNullOrEmpty(id)) slots[(i++).ToString()] = id;
+        cfg.Slots = slots; SaveConfig(cfg);
+    }
+
+    /// <summary>插件作者署名：清单的 author 优先，其次商店目录，取不到为空。</summary>
+    public static string AuthorOf(Manifest m)
+    {
+        if (!string.IsNullOrWhiteSpace(m.Author)) return m.Author.Trim();
+        return Cached(m.Id)?.Author?.Trim() ?? "";
+    }
+
+    /// <summary>插件当前所在的功能区槽位（1 起）；没有返回 0。用于插件中心按功能区顺序排列。</summary>
+    public static int SlotOf(string id)
+    {
+        var cfg = LoadConfig();
+        foreach (var kv in cfg.Slots) if (kv.Value == id && int.TryParse(kv.Key, out var n)) return n;
         return 0;
     }
 
@@ -165,10 +223,15 @@ public static class Store
     public static void ReleaseMissingSlots(IEnumerable<string> installedIds)
     {
         var cfg = LoadConfig(); var keep = installedIds.ToHashSet();
-        var drop = cfg.Slots.Where(kv => !keep.Contains(kv.Value)).Select(kv => kv.Key).ToList();
-        if (drop.Count == 0) return;
-        foreach (var k in drop) cfg.Slots.Remove(k);
-        SaveConfig(cfg);
+        // 去掉已卸载的，并把剩下的紧凑重排成 1..N（避免卸载后留空洞导致编号越界）
+        var ordered = cfg.Slots.Where(kv => int.TryParse(kv.Key, out _))
+            .OrderBy(kv => int.Parse(kv.Key)).Select(kv => kv.Value)
+            .Where(id => keep.Contains(id)).Distinct().ToList();
+        var compact = new Dictionary<string, string>();
+        for (int i = 0; i < ordered.Count; i++) compact[(i + 1).ToString()] = ordered[i];
+        bool same = compact.Count == cfg.Slots.Count
+            && compact.All(kv => cfg.Slots.TryGetValue(kv.Key, out var v) && v == kv.Value);
+        if (!same) { cfg.Slots = compact; SaveConfig(cfg); }
     }
 
     public static Config LoadConfig()
@@ -217,10 +280,25 @@ public static class Store
     static bool ValidId(string id) =>
         id.Length is > 0 and <= 64 && id.All(c => (c < 128 && char.IsLetterOrDigit(c)) || c is '-' or '_');
 
-    /// <summary>从 .thlp（zip）安装；同 id 已存在则原地更新。返回安装后的清单。</summary>
-    public static Manifest InstallPackage(string thlpPath)
+    /// <summary>安装前查看插件包的签名状态（界面用来提示「未经天河落审核」）。</summary>
+    public static SigResult InspectPackage(string thlpPath)
     {
         using var zip = ZipFile.OpenRead(thlpPath);
+        return PkgSig.CheckZip(zip);
+    }
+
+    /// <summary>已安装插件的签名状态（有缓存，文件没变不重算）。</summary>
+    public static SigResult SignatureOf(Installed p) => PkgSig.CheckDir(p.Dir);
+
+    /// <summary>从 .thlp（zip）安装；同 id 已存在则原地更新。返回安装后的清单。
+    /// 签名不符（被改过）一律拒绝；requireSigned=true（商店安装）时还必须是天河落签名的包。</summary>
+    public static Manifest InstallPackage(string thlpPath, bool requireSigned = false)
+    {
+        using var zip = ZipFile.OpenRead(thlpPath);
+        var sig = PkgSig.CheckZip(zip);
+        if (sig.Level == SigLevel.Bad) throw new InvalidDataException("插件包签名校验失败：" + sig.Detail + "。可能被篡改，已拒绝安装。");
+        if (requireSigned && sig.Level != SigLevel.Verified)
+            throw new InvalidDataException("这个插件包没有天河落签名。商店里的插件必须经过天河落签名，已拒绝安装（可能来自非官方商店或被替换）。");
         var mfEntry = zip.GetEntry("plugin.json") ?? throw new InvalidDataException("插件包里没有 plugin.json");
         Manifest m;
         using (var s = mfEntry.Open()) m = JsonSerializer.Deserialize<Manifest>(s, Json) ?? throw new InvalidDataException("plugin.json 无法解析");
@@ -294,6 +372,72 @@ public static class Store
             try { using var c = NewClient(); c.DefaultRequestHeaders.UserAgent.ParseAdd("THL-Host/0.1"); return await op(c); }
             catch (Exception) when (attempt < 3) { await Task.Delay(700 * attempt); }
         }
+    }
+
+    /// <summary>把用户反馈 POST 到服务端（服务端转发到作者邮箱）。失败抛异常，由界面显示原因。</summary>
+    public static async Task SendFeedbackAsync(string email, string message, IDictionary<string, string>? meta = null)
+    {
+        var payload = new Dictionary<string, string>
+        {
+            ["email"] = email ?? "",
+            ["message"] = message ?? "",
+            ["revit"] = HostRevitYear.ToString(),
+        };
+        if (meta != null) foreach (var kv in meta) payload[kv.Key] = kv.Value;
+        var json = JsonSerializer.Serialize(payload);
+        var url = ApiBase + "/api/feedback";
+        await WithRetry(async c =>
+        {
+            using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            var resp = await c.PostAsync(url, content);
+            if (!resp.IsSuccessStatusCode) throw new Exception("服务器返回 " + (int)resp.StatusCode);
+            return 0;
+        });
+    }
+
+    /// <summary>把一个（未签名、用户自制）插件连同署名/使用说明打包发给作者审核上架。失败抛异常。</summary>
+    public static async Task SubmitPluginAsync(Installed p, string author, string notes, string email)
+    {
+        // 把插件目录打成 zip（内存）
+        byte[] zipBytes;
+        using (var ms = new MemoryStream())
+        {
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+            {
+                var dir = new DirectoryInfo(p.Dir);
+                foreach (var f in dir.GetFiles("*", SearchOption.AllDirectories))
+                {
+                    var rel = f.FullName.Substring(dir.FullName.Length).TrimStart('\\', '/').Replace('\\', '/');
+                    if (rel.Contains("__pycache__")) continue;
+                    zip.CreateEntryFromFile(f.FullName, rel);
+                }
+            }
+            zipBytes = ms.ToArray();
+        }
+        if (zipBytes.Length > 8 * 1024 * 1024)
+            throw new Exception("插件太大（" + (zipBytes.Length / 1024 / 1024) + "MB），请直接邮件 jj100kmyeyes@gmail.com");
+        var payload = new Dictionary<string, string>
+        {
+            ["id"] = p.Manifest.Id,
+            ["name"] = p.Manifest.Name,
+            ["author"] = author ?? "",
+            ["notes"] = notes ?? "",
+            ["email"] = email ?? "",
+            ["version"] = p.Manifest.Version ?? "",
+            ["type"] = p.Manifest.Type ?? "",
+            ["revit"] = HostRevitYear.ToString(),
+            ["filename"] = p.Manifest.Id + "_" + (p.Manifest.Version ?? "0") + ".zip",
+            ["fileB64"] = Convert.ToBase64String(zipBytes),
+        };
+        var json = JsonSerializer.Serialize(payload);
+        var url = ApiBase + "/api/submit";
+        await WithRetry(async c =>
+        {
+            using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            var resp = await c.PostAsync(url, content);
+            if (!resp.IsSuccessStatusCode) throw new Exception("服务器返回 " + (int)resp.StatusCode);
+            return 0;
+        });
     }
 
     /// <summary>把异常链里每一层的消息拼起来，界面上才能看到真实原因。</summary>
@@ -429,7 +573,7 @@ public static class Store
                     throw new InvalidDataException("下载的文件校验失败（SHA256 与商店清单不一致），已拒绝安装。请稍后重试；若反复出现请联系维护者。");
             }
             await WriteAllBytesAsyncC(tmp, bytes);
-            return InstallPackage(tmp);
+            return InstallPackage(tmp, requireSigned: true);
         }
         finally { try { File.Delete(tmp); } catch { } }
     }
