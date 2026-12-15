@@ -70,13 +70,55 @@ jobs:
       #   然后把 signed/ 里的文件覆盖回上面各 bin 目录，再继续下面的打包；
       #   THL-Setup.exe 本身也要再提交一次签名请求（artifact 里放 dist/THL-Setup.exe）。
 
-      - name: Package (THL-Host.zip + THL-Setup.exe)
+      - name: Package host zip and stage installer payload
         shell: bash
         run: |
           mkdir -p dist
           python tools/make_installer.py
-          PYTHONUTF8=1 python tools/make_setup_exe.py --local
-          sha256sum dist/THL-Host.zip dist/THL-Setup.exe | tee dist/SHA256SUMS.txt
+          python tools/stage_inno_payload.py
+
+      # THL-Setup.exe 用 Inno Setup 6 制作（GitHub 的 Windows 机器自带；没有就用 choco 装）
+      - name: Build THL-Setup.exe (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $c = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (Test-Path $c) { $iscc = $c } }
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          $ver = (Select-String -Path THL.Host/THL.Host.csproj -Pattern '<InformationalVersion>([\d.]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$ver" setup\inno\THL-Setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "iscc failed: $LASTEXITCODE" }
+          Get-Item dist\THL-Setup.exe | Select-Object Name, Length
+
+      # 在 CI 上真装一遍（装到临时目录，不需要 Revit），再卸载，检查文件
+      - name: Smoke test installer (install + uninstall)
+        shell: pwsh
+        run: |
+          $fake = Join-Path $env:RUNNER_TEMP "fakeappdata"
+          $p = Start-Process dist\THL-Setup.exe -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORUNNINGCHECK","/YEARS=2020,2025,2026","/MINOR=5","/APPDATA=$fake","/LOG=$env:RUNNER_TEMP\inst.log"
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\inst.log" -Tail 40; throw "install exit $($p.ExitCode)" }
+          foreach ($y in "2020","2025","2026") {
+            foreach ($f in "THL.addin","THL\THL.Host.dll","THL\IronPython.dll","THL\lib\os.py") {
+              if (-not (Test-Path "$fake\Autodesk\Revit\Addins\$y\$f")) { throw "missing $y\$f" }
+            }
+          }
+          if (Test-Path "$fake\Autodesk\Revit\Addins\2018") { throw "2018 should not be installed" }
+          $len20 = (Get-Item "$fake\Autodesk\Revit\Addins\2020\THL\THL.Host.dll").Length
+          if ($len20 -ne (Get-Item THL.Host2020\bin\Release\net472\THL.Host.dll).Length) { throw "2020 got wrong build" }
+          $len25 = (Get-Item "$fake\Autodesk\Revit\Addins\2025\THL\THL.Host.dll").Length
+          if ($len25 -ne (Get-Item THL.Host\bin\Release\net10.0-windows\THL.Host.dll).Length) { throw "2025 got wrong build" }
+          $un = Get-ChildItem "$fake\Tianheluo\Setup" -Filter "unins*.exe" | Select-Object -First 1
+          if (-not $un) { throw "uninstaller missing" }
+          $u = Start-Process $un.FullName -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/APPDATA=$fake"
+          Start-Sleep -Seconds 3
+          foreach ($y in "2020","2025","2026") {
+            if (Test-Path "$fake\Autodesk\Revit\Addins\$y\THL") { throw "uninstall left $y\THL" }
+            if (Test-Path "$fake\Autodesk\Revit\Addins\$y\THL.addin") { throw "uninstall left $y\THL.addin" }
+          }
+          "installer smoke test passed"
+
+      - name: Checksums
+        shell: bash
+        run: sha256sum dist/THL-Host.zip dist/THL-Setup.exe | tee dist/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
