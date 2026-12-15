@@ -12,12 +12,12 @@
     <AssemblyName>THL.Host</AssemblyName>
     <Company>didi</Company>
     <Authors>didi</Authors>
-    <Product>天河落 THL</Product>
+    <Product>Tianheluo THL</Product>
     <Copyright>© 2026 didi · tianheluo.com</Copyright>
     <Description>天河落 THL：Revit 插件宿主</Description>
-    <AssemblyVersion>0.2.7.0</AssemblyVersion>
-    <FileVersion>0.2.7.0</FileVersion>
-    <InformationalVersion>0.2.7</InformationalVersion>
+    <AssemblyVersion>0.2.8.0</AssemblyVersion>
+    <FileVersion>0.2.8.0</FileVersion>
+    <InformationalVersion>0.2.8</InformationalVersion>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
@@ -26,15 +26,19 @@
     <RevitAddinsDir>$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)</RevitAddinsDir>
   </PropertyGroup>
 
-  <!-- Revit 2026.5+ 运行在 .NET 10，2026.0 ~ 2026.4 运行在 .NET 8：各编译一份，安装脚本按 Revit 版本选择。
-       .NET 8 版本对着最早的 API（2026.0）编译，这样 2026.0~2026.4 都能加载（加载时只要求已加载的版本不低于引用版本）。 -->
-  <ItemGroup Condition="'$(TargetFramework)'=='net10.0-windows'">
+  <!-- 运行时：Revit 2025.0~2025.4、2026.0~2026.4 是 .NET 8；Revit 2025.5+、2026.5+ 是 .NET 10（Autodesk 在两个年份的 .5 更新里都换了 .NET 10）。
+       各编译一份，安装程序按 Revit 实际用的 .NET 选择。.NET Core 加载时只要求「已加载的 RevitAPI 版本 ≥ 引用版本」，所以都对着最早的那个编译：
+         net8  对着 2025.0（NuGet 包）→ 2025.0~2025.4 和 2026.0~2026.4 都能加载；
+         net10 同样对着 2025.0 的接口编译（接口向前兼容）→ 2025.5+ 和 2026.5+ 都能加载。
+       （.NET Framework 的 Revit 2018 ~ 2024 用 THL.Host2020 项目那一套。tools/check_host_years.py 对每个年份各编一遍核对接口。） -->
+  <!-- 核对用（tools/check_host_years.py）：THLCheckLocalApi=1 时两套都改成引用本机指定年份的 RevitAPI -->
+  <ItemGroup Condition="'$(THLCheckLocalApi)'=='1'">
     <Reference Include="RevitAPI"><HintPath>$(RevitInstallDir)\RevitAPI.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="RevitAPIUI"><HintPath>$(RevitInstallDir)\RevitAPIUI.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(TargetFramework)'=='net8.0-windows'">
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="2026.0.4" PrivateAssets="all" ExcludeAssets="runtime" />
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2026.0.4" PrivateAssets="all" ExcludeAssets="runtime" />
+  <ItemGroup Condition="'$(THLCheckLocalApi)'!='1'">
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="2025.0.2" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2025.0.2" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <ItemGroup>
@@ -50,10 +54,15 @@
     <None Update="THL.addin" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- 彩蛋「像素空战」（THL.Egg，独立 net472 exe，三套宿主共用）：先编 THL.Egg，这里只负责拷进输出目录 -->
+  <Target Name="CopyEgg" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\THL.Egg\bin\Release\net472\THL.Egg.exe" DestinationFolder="$(TargetDir)" Condition="Exists('$(MSBuildThisFileDirectory)..\THL.Egg\bin\Release\net472\THL.Egg.exe')" ContinueOnError="true" />
+  </Target>
+
   <!-- 构建后部署到 Revit 的用户插件目录。Revit 运行时会锁定 THL.Host.dll，请先关闭 Revit。 -->
-  <Target Name="DeployToRevit" AfterTargets="Build" Condition="'$(TargetFramework)'=='net10.0-windows'">
+  <Target Name="DeployToRevit" AfterTargets="Build" Condition="'$(TargetFramework)'=='net10.0-windows' And '$(THLCheckLocalApi)'!='1'">
     <ItemGroup>
-      <DeployFiles Include="$(TargetDir)*.dll;$(TargetDir)*.pdb;$(TargetDir)*.deps.json" />
+      <DeployFiles Include="$(TargetDir)*.dll;$(TargetDir)*.pdb;$(TargetDir)*.deps.json;$(TargetDir)THL.Egg.exe" />
     </ItemGroup>
     <Copy SourceFiles="$(TargetDir)THL.addin" DestinationFolder="$(RevitAddinsDir)" ContinueOnError="true" />
     <ItemGroup>

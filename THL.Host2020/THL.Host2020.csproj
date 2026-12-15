@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- 天河落宿主 · Revit 2020 版（.NET Framework 4.7.2）。源码与 THL.Host 共用（用 #if NETFRAMEWORK 区分），
+  <!-- 天河落宿主 · .NET Framework 版（net472），一套编译用于 Revit 2018 ~ 2024。
+       对着最老的 Revit 2018 API 编译：用到的接口 2018 都有，2019~2024 也都还在（tools/check_host_years.py 会对每个年份各编一遍核对）。
+       要对着别的年份核对：dotnet build -c Release -p:RevitVersion=2023 -o 别的目录。
+       （项目名沿用最早的 2020 版。）源码与 THL.Host 共用（用 #if NETFRAMEWORK 区分），
        这样两个宿主的功能区/商店/热加载/Python 兼容层永远是同一份逻辑。 -->
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
@@ -13,18 +16,18 @@
     <AssemblyName>THL.Host</AssemblyName>
     <Company>didi</Company>
     <Authors>didi</Authors>
-    <Product>天河落 THL</Product>
+    <Product>Tianheluo THL</Product>
     <Copyright>© 2026 didi · tianheluo.com</Copyright>
-    <Description>天河落 THL：Revit 2020 插件宿主</Description>
-    <AssemblyVersion>0.2.7.0</AssemblyVersion>
-    <FileVersion>0.2.7.0</FileVersion>
-    <InformationalVersion>0.2.7</InformationalVersion>
+    <Description>天河落 THL：Revit 2018-2024 插件宿主</Description>
+    <AssemblyVersion>0.2.8.0</AssemblyVersion>
+    <FileVersion>0.2.8.0</FileVersion>
+    <InformationalVersion>0.2.8</InformationalVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
 
-    <RevitVersion>2020</RevitVersion>
+    <RevitVersion Condition="'$(RevitVersion)'==''">2018</RevitVersion>
     <RevitInstallDir>C:\Program Files\Autodesk\Revit $(RevitVersion)</RevitInstallDir>
     <RevitAddinsDir>$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)</RevitAddinsDir>
   </PropertyGroup>
@@ -38,8 +41,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="RevitAPI"><HintPath>$(RevitInstallDir)\RevitAPI.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="RevitAPIUI"><HintPath>$(RevitInstallDir)\RevitAPIUI.dll</HintPath><Private>false</Private></Reference>
+    <!-- 本机装了 Revit 就引用本机接口；没装（如 GitHub Actions）就用 NuGet 的 2018 接口包（对着最早的接口编译，2018~2024 都能加载） -->
+    <Reference Condition="Exists('$(RevitInstallDir)\RevitAPI.dll')" Include="RevitAPI"><HintPath>$(RevitInstallDir)\RevitAPI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Condition="Exists('$(RevitInstallDir)\RevitAPIUI.dll')" Include="RevitAPIUI"><HintPath>$(RevitInstallDir)\RevitAPIUI.dll</HintPath><Private>false</Private></Reference>
+    <PackageReference Condition="!Exists('$(RevitInstallDir)\RevitAPI.dll')" Include="Nice3point.Revit.Api.RevitAPI" Version="2018.3.3" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Condition="!Exists('$(RevitInstallDir)\RevitAPIUI.dll')" Include="Nice3point.Revit.Api.RevitAPIUI" Version="2018.3.3" PrivateAssets="all" ExcludeAssets="runtime" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />
@@ -60,10 +66,15 @@
     <Using Include="System.Threading.Tasks" />
   </ItemGroup>
 
-  <!-- 构建后部署到 Revit 2020 的用户插件目录。Revit 运行时会锁定 THL.Host.dll，部署前请先关闭 Revit（或用 KaifaRun 卸载）。 -->
+  <!-- 彩蛋「像素空战」（THL.Egg，独立 net472 exe，三套宿主共用）：先编 THL.Egg，这里只负责拷进输出目录 -->
+  <Target Name="CopyEgg" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\THL.Egg\bin\Release\net472\THL.Egg.exe" DestinationFolder="$(TargetDir)" Condition="Exists('$(MSBuildThisFileDirectory)..\THL.Egg\bin\Release\net472\THL.Egg.exe')" ContinueOnError="true" />
+  </Target>
+
+  <!-- 构建后部署到 Revit $(RevitVersion) 的用户插件目录（-p:DeployRevit=1）。Revit 运行时会锁定 THL.Host.dll，部署前请先关闭 Revit（或用 KaifaRun 卸载）。 -->
   <Target Name="DeployToRevit" AfterTargets="Build" Condition="'$(DeployRevit)'=='1'">
     <ItemGroup>
-      <DeployFiles Include="$(TargetDir)*.dll;$(TargetDir)*.pdb" />
+      <DeployFiles Include="$(TargetDir)*.dll;$(TargetDir)*.pdb;$(TargetDir)THL.Egg.exe" />
       <PyLib Include="$(TargetDir)lib\**\*.*" />
     </ItemGroup>
     <Copy SourceFiles="$(TargetDir)THL.addin" DestinationFolder="$(RevitAddinsDir)" ContinueOnError="true" />

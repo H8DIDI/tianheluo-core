@@ -12,6 +12,8 @@ public sealed class LauncherWindow : Window
 {
     /// <summary>用户选择「运行」的插件；窗口关闭后由 OpenLauncher 执行。</summary>
     public Installed? RunTarget { get; private set; }
+    /// <summary>连点 Logo 5 次：关窗后由 OpenLauncher 启动彩蛋（需要 Revit API 上下文）。</summary>
+    public bool EggRequested { get; private set; }
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
     static readonly Brush Bg = B("#0B0B0E"), Card = B("#14141A"), Line = B("#26262F"), Fg = B("#F2F4F7"),
@@ -58,6 +60,9 @@ public sealed class LauncherWindow : Window
         var topRow = new DockPanel();
         DockPanel.SetDock(logo, Dock.Left);
         topRow.Children.Add(logo); topRow.Children.Add(searchGrid);
+#if !THL_ACAD
+        AttachEgg(logo);
+#endif
         top.Child = topRow;
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
 
@@ -103,12 +108,15 @@ public sealed class LauncherWindow : Window
         var install = MakeButton("安装插件包…", false);
         install.Click += (_, _) => InstallFromFile();
         DockPanel.SetDock(install, Dock.Right);
+        var feedback = MakeButton("反馈", false);
+        feedback.Click += (_, _) => ShowFeedbackDialog();
+        DockPanel.SetDock(feedback, Dock.Right);
         _checkBtn.Click += async (_, _) => await CheckAllAsync(false);
         _updateAll.Visibility = Visibility.Collapsed;
         _updateAll.Click += async (_, _) => await UpdateAllAsync();
         DockPanel.SetDock(_updateAll, Dock.Right); DockPanel.SetDock(_checkBtn, Dock.Right);
         _status.Foreground = Mute; _status.VerticalAlignment = VerticalAlignment.Center; _status.TextTrimming = TextTrimming.CharacterEllipsis;
-        bar.Children.Add(install); bar.Children.Add(_updateAll); bar.Children.Add(_checkBtn); bar.Children.Add(_status);
+        bar.Children.Add(install); bar.Children.Add(feedback); bar.Children.Add(_updateAll); bar.Children.Add(_checkBtn); bar.Children.Add(_status);
         bottom.Child = bar;
         DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
 
@@ -146,9 +154,16 @@ public sealed class LauncherWindow : Window
         if (_storeTab) RenderStore(); else RenderInstalled();
     }
 
+    /// <summary>已安装插件按功能区顺序（Store 的 slots）排列；没有槽位的排在后面。</summary>
+    List<Installed> InstalledInOrder() => Store.List()
+        .OrderBy(p => { int s = Store.SlotOf(p.Manifest.Id); return s == 0 ? int.MaxValue : s; })
+        .ThenBy(p => Store.DisplayName(p.Manifest), StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
     void RenderInstalled()
     {
-        var items = Filter(Store.List()).ToList();
+        var all = InstalledInOrder();
+        var items = Filter(all).ToList();
         if (items.Count == 0)
         {
             _list.Children.Add(Empty(Store.List().Count == 0
@@ -156,11 +171,23 @@ public sealed class LauncherWindow : Window
                 : "没有匹配的插件。"));
             return;
         }
+        var head = new DockPanel { Margin = new Thickness(4, 0, 0, 10), LastChildFill = false };
+        var sortBtn = MakeButton("排序", false);
+        sortBtn.Click += (_, _) => ShowSortDialog();
+        DockPanel.SetDock(sortBtn, Dock.Right);
+        head.Children.Add(sortBtn);
+        _list.Children.Add(head);
+
         foreach (var p in items)
         {
+            var pid = p.Manifest.Id;
             var run = MakeButton("运行", true); run.IsEnabled = p.Enabled; run.Click += (_, _) => Run(p);
             var toggle = MakeButton(p.Enabled ? "停用" : "启用", false);
+#if THL_ACAD
+            toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。"); App.SyncRibbon(); Render(); };
+#else
             toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。功能区按钮在重启 Revit 后更新。"); Render(); };
+#endif
             var del = MakeButton("卸载", false);
             del.Click += (_, _) =>
             {
@@ -169,6 +196,7 @@ public sealed class LauncherWindow : Window
                 Render();
             };
             var upd = UpdateFor(p);
+            var sig = Store.SignatureOf(p);
             var buttons = new List<Button>();
             if (upd != null)
             {
@@ -177,9 +205,202 @@ public sealed class LauncherWindow : Window
                 buttons.Add(ub);
             }
             buttons.AddRange(new[] { run, toggle, del });
+            if (sig.Level == SigLevel.Unsigned)
+            {
+                bool official = _catalog?.Any(c => c.Id == pid) == true || Store.Cached(pid) != null;
+                if (!official)
+                {
+                    // 商店里没有的未签名插件 = 用户自己做/导入的脚本：给「申请上架」入口
+                    var sub = MakeButton("申请上架", false);
+                    sub.ToolTip = "把这个脚本连同署名、使用说明发给天河落作者审核，通过后上架到商店";
+                    sub.Click += (_, _) => ShowSubmitDialog(p);
+                    buttons.Add(sub);
+                }
+            }
             var verText = upd != null ? $"v{p.Manifest.Version} → v{upd.Version}" : "v" + p.Manifest.Version;
-            _list.Children.Add(Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, p.Manifest.Category, p.Enabled, Store.PitchOf(p.Manifest.Id), buttons.ToArray()));
+            var rowEl = Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, p.Manifest.Category, p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), buttons.ToArray());
+            _list.Children.Add(rowEl);
         }
+    }
+
+    /// <summary>功能区排序设置：选中插件后置顶/上移/下移/置底（也可 Ctrl+↑/↓），保存后功能区立即按新顺序排列。</summary>
+    void ShowSortDialog()
+    {
+        var order = InstalledInOrder().Where(p => p.Enabled).ToList();
+        var disabled = InstalledInOrder().Where(p => !p.Enabled).ToList();
+        if (order.Count == 0) { Flash("没有启用的插件可以排序。"); return; }
+
+        var lb = new ListBox { Height = 400, FontSize = 14, Background = Card, Foreground = Fg, BorderBrush = Line, BorderThickness = new Thickness(1) };
+        void Refill(int sel)
+        {
+            lb.Items.Clear();
+            for (int i = 0; i < order.Count; i++)
+            {
+                var where = (i + 1).ToString().PadLeft(2) + ".";
+                lb.Items.Add(new ListBoxItem
+                {
+                    Content = where + "   " + Store.DisplayName(order[i].Manifest),
+                    Foreground = i < Store.DirectSlots ? Fg : Mute,
+                    Padding = new Thickness(6, 4, 6, 4),
+                    BorderBrush = Line,
+                    BorderThickness = new Thickness(0, 0, 0, i == Store.DirectSlots - 1 && order.Count > Store.DirectSlots ? 2 : 0),
+                });
+            }
+            if (sel >= 0 && sel < order.Count) { lb.SelectedIndex = sel; lb.ScrollIntoView(lb.Items[sel]); lb.Focus(); }
+        }
+        void Move(int to)
+        {
+            int i = lb.SelectedIndex; if (i < 0) return;
+            to = Math.Max(0, Math.Min(order.Count - 1, to)); if (to == i) return;
+            var it = order[i]; order.RemoveAt(i); order.Insert(to, it); Refill(to);
+        }
+        lb.PreviewKeyDown += (_, e) =>
+        {
+            if (Keyboard.Modifiers != ModifierKeys.Control) return;
+            if (e.Key == Key.Up) { Move(lb.SelectedIndex - 1); e.Handled = true; }
+            else if (e.Key == Key.Down) { Move(lb.SelectedIndex + 1); e.Handled = true; }
+        };
+
+        Button Side(string text, Action act) { var b = MakeButton(text, false); b.Margin = new Thickness(0, 0, 0, 8); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Click += (_, _) => act(); return b; }
+        var side = new StackPanel { Width = 110, Margin = new Thickness(12, 0, 0, 0) };
+        side.Children.Add(Side("置顶", () => Move(0)));
+        side.Children.Add(Side("上移", () => Move(lb.SelectedIndex - 1)));
+        side.Children.Add(Side("下移", () => Move(lb.SelectedIndex + 1)));
+        side.Children.Add(Side("置底", () => Move(order.Count - 1)));
+        side.Children.Add(Side("按名称排", () =>
+        {
+            order = order.OrderBy(p => Store.DisplayName(p.Manifest), StringComparer.CurrentCulture).ToList();
+            Refill(0);
+        }));
+
+        var body = new DockPanel();
+        DockPanel.SetDock(side, Dock.Right);
+        body.Children.Add(side); body.Children.Add(lb);
+
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(new TextBlock { Text = "排序", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 4) });
+        panel.Children.Add(body);
+        var save = MakeButton("保存", true);
+        var cancelBtn = MakeButton("取消", false); cancelBtn.Margin = new Thickness(0, 0, 8, 0);
+        var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        btnRow.Children.Add(cancelBtn); btnRow.Children.Add(save);
+        panel.Children.Add(btnRow);
+
+        var dlg = new Window { Title = "排序", Width = 520, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this, Background = Bg, Content = panel, ResizeMode = ResizeMode.NoResize };
+        cancelBtn.Click += (_, _) => dlg.Close();
+        save.Click += (_, _) =>
+        {
+            try
+            {
+                Store.SetSlotOrder(order.Select(p => p.Manifest.Id).Concat(disabled.Select(p => p.Manifest.Id)));
+                try { App.SyncRibbon(); } catch { }
+                Flash("排序已保存。");
+                dlg.Close(); Render();
+            }
+            catch (Exception ex) { Flash("保存排序失败：" + Store.Describe(ex)); }
+        };
+        Refill(0);
+        dlg.ShowDialog();
+    }
+
+    static TextBlock FieldLabel(string t) => new() { Text = t, Foreground = Mute, FontSize = 12, Margin = new Thickness(0, 0, 0, 3) };
+
+    /// <summary>反馈弹窗：填邮箱 + 意见 → 发到服务端（再转发到作者邮箱）。</summary>
+    void ShowFeedbackDialog()
+    {
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(new TextBlock { Text = "反馈给作者", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 4) });
+        panel.Children.Add(new TextBlock { Text = "问题、建议都欢迎。填了邮箱才能收到回复。", Foreground = Mute, FontSize = 12, Margin = new Thickness(0, 0, 0, 12), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(FieldLabel("你的邮箱（选填，用于回复）"));
+        var email = new TextBox { FontSize = 14, Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 0, 0, 10) };
+        panel.Children.Add(email);
+        panel.Children.Add(FieldLabel("反馈内容"));
+        var msg = new TextBox { FontSize = 14, Padding = new Thickness(8, 6, 8, 6), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 130, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        panel.Children.Add(msg);
+        var status = new TextBlock { Foreground = Mute, FontSize = 12, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };
+        var send = MakeButton("提交", true);
+        var cancelBtn = MakeButton("取消", false); cancelBtn.Margin = new Thickness(0, 0, 8, 0);
+        var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        btnRow.Children.Add(cancelBtn); btnRow.Children.Add(send);
+        panel.Children.Add(btnRow);
+        panel.Children.Add(status);
+        var dlg = new Window { Title = "反馈", Width = 460, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this, Background = Bg, Content = panel, ResizeMode = ResizeMode.NoResize };
+        cancelBtn.Click += (_, _) => dlg.Close();
+        send.Click += async (_, _) =>
+        {
+            var em = email.Text.Trim(); var m = msg.Text.Trim();
+            if (m.Length == 0) { status.Foreground = Warn; status.Text = "请先写点反馈内容。"; return; }
+            send.IsEnabled = false; cancelBtn.IsEnabled = false; status.Foreground = Mute; status.Text = "正在发送…";
+            try
+            {
+                var meta = new Dictionary<string, string>
+                {
+#if THL_ACAD
+                    ["product"] = "acad-host",
+#else
+                    ["product"] = "revit-host",
+#endif
+                    ["version"] = HostUpdater.Current.ToString(),
+                };
+                await Store.SendFeedbackAsync(em, m, meta);
+                status.Foreground = Ok; status.Text = "已发送，谢谢！作者会尽快回复你的邮箱。";
+                await Task.Delay(1300); dlg.Close();
+                Flash("反馈已发送成功，谢谢！" + (em.Length > 0 ? "作者会回复到 " + em + "。" : ""));
+            }
+            catch (Exception ex)
+            {
+                status.Foreground = Warn;
+                status.Text = "发送失败：" + Store.Describe(ex) + "\n也可直接邮件 jj100kmyeyes@gmail.com";
+                send.IsEnabled = true; cancelBtn.IsEnabled = true;
+            }
+        };
+        dlg.ShowDialog();
+    }
+
+    /// <summary>申请上架弹窗：填署名 + 使用说明 + 邮箱，把这个（未签名）脚本打包发给作者审核。</summary>
+    void ShowSubmitDialog(Installed p)
+    {
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(new TextBlock { Text = "申请上架：" + Store.DisplayName(p.Manifest), FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 4) });
+        panel.Children.Add(new TextBlock { Text = "提交后，脚本文件连同署名和使用说明会发到天河落作者邮箱；作者审核通过后上架到商店，并回复你。", Foreground = Mute, FontSize = 12, Margin = new Thickness(0, 0, 0, 12), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(FieldLabel("署名（上架后显示为插件作者）"));
+        var author = new TextBox { FontSize = 14, Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 0, 0, 10), Text = Store.AuthorOf(p.Manifest) };
+        panel.Children.Add(author);
+        panel.Children.Add(FieldLabel("使用说明（怎么用、注意事项）"));
+        var notes = new TextBox { FontSize = 14, Padding = new Thickness(8, 6, 8, 6), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Text = p.Manifest.Description ?? "" };
+        panel.Children.Add(notes);
+        panel.Children.Add(FieldLabel("你的邮箱（选填，方便作者回复）"));
+        var email = new TextBox { FontSize = 14, Padding = new Thickness(8, 6, 8, 6) };
+        panel.Children.Add(email);
+        var status = new TextBlock { Foreground = Mute, FontSize = 12, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };
+        var send = MakeButton("提交申请", true);
+        var cancelBtn = MakeButton("取消", false); cancelBtn.Margin = new Thickness(0, 0, 8, 0);
+        var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        btnRow.Children.Add(cancelBtn); btnRow.Children.Add(send);
+        panel.Children.Add(btnRow); panel.Children.Add(status);
+        var dlg = new Window { Title = "申请上架", Width = 480, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this, Background = Bg, Content = panel, ResizeMode = ResizeMode.NoResize };
+        cancelBtn.Click += (_, _) => dlg.Close();
+        send.Click += async (_, _) =>
+        {
+            var au = author.Text.Trim(); var nt = notes.Text.Trim(); var em = email.Text.Trim();
+            if (au.Length == 0) { status.Foreground = Warn; status.Text = "请先填署名。"; return; }
+            if (nt.Length == 0) { status.Foreground = Warn; status.Text = "请先填使用说明。"; return; }
+            send.IsEnabled = false; cancelBtn.IsEnabled = false; status.Foreground = Mute; status.Text = "正在打包并发送…";
+            try
+            {
+                await Store.SubmitPluginAsync(p, au, nt, em);
+                status.Foreground = Ok; status.Text = "已提交，谢谢！作者审核通过后会上架，并回复你的邮箱。";
+                await Task.Delay(1500); dlg.Close();
+                Flash("「" + Store.DisplayName(p.Manifest) + "」上架申请已提交成功，审核结果会回复你。");
+            }
+            catch (Exception ex)
+            {
+                status.Foreground = Warn;
+                status.Text = "提交失败：" + Store.Describe(ex) + "\n也可把插件文件直接发到 jj100kmyeyes@gmail.com";
+                send.IsEnabled = true; cancelBtn.IsEnabled = true;
+            }
+        };
+        dlg.ShowDialog();
     }
 
     void RenderStore()
@@ -207,7 +428,7 @@ public sealed class LauncherWindow : Window
                 catch (Exception ex) { Flash("安装失败：" + Store.Describe(ex)); }
                 Render();
             };
-            _list.Children.Add(Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, btn));
+            _list.Children.Add(Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, btn));
         }
     }
 
@@ -271,7 +492,11 @@ public sealed class LauncherWindow : Window
         var pending = HostUpdater.Pending();
         if (pending != null)
         {
+#if THL_ACAD
+            _bannerText.Text = $"宿主更新 v{pending.Version} 已下载，关闭 AutoCAD 后会自动安装（当前 v{HostUpdater.Current}）。";
+#else
             _bannerText.Text = $"宿主更新 v{pending.Version} 已下载，关闭 Revit 后会自动安装（当前 v{HostUpdater.Current}）。";
+#endif
             _bannerBtn.Visibility = Visibility.Collapsed; _banner.Visibility = Visibility.Visible; return;
         }
         if (_hostRelease != null && HostUpdater.IsNewer(_hostRelease.Version))
@@ -323,12 +548,64 @@ public sealed class LauncherWindow : Window
     {
         var dlg = new OpenFileDialog { Filter = "天河落插件包 (*.thlp)|*.thlp|所有文件|*.*", Title = "选择插件包" };
         if (dlg.ShowDialog(this) != true) return;
-        try { var m = Store.InstallPackage(dlg.FileName); Flash($"已安装「{m.Name}」v{m.Version}，现在就能用，无需重启。"); }
+        // 自己做的插件（WorkBuddy / AI 生成、没有天河落签名）直接安装，不再弹「未经审核」确认框，免得打断创作；
+        // 被改过的包（签名对不上）仍由 InstallPackage 拒绝，商店安装仍只收天河落签名的包。
+        SigLevel level;
+        try { level = Store.InspectPackage(dlg.FileName).Level; }
+        catch (Exception ex) { Flash("无法读取插件包：" + ex.Message); return; }
+        try
+        {
+            var m = Store.InstallPackage(dlg.FileName);
+            Flash(level == SigLevel.Unsigned
+                ? $"已安装「{m.Name}」v{m.Version}，现在就能用，无需重启。试用满意可以点卡片上的「申请上架」。"
+                : $"已安装「{m.Name}」v{m.Version}，现在就能用，无需重启。");
+        }
         catch (Exception ex) { Flash("安装失败：" + ex.Message); }
         _storeTab = false; Render();
     }
 
     void Flash(string text) => _status.Text = text;
+
+#if !THL_ACAD
+    // ---------- 彩蛋：连点 Logo 5 次进入「像素空战」（同时是跨版本 API 自检） ----------
+    const int EggClicks = 5;
+    int _eggCount;
+    DateTime _eggLast;
+    void AttachEgg(FrameworkElement logo)
+    {
+        logo.Cursor = Cursors.Hand;
+        var text = new TextBlock { Foreground = B("#0B0B0E"), FontSize = 13, FontWeight = FontWeights.Bold };
+        var bubble = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = logo, Placement = System.Windows.Controls.Primitives.PlacementMode.Right, HorizontalOffset = 8,
+            AllowsTransparency = true, StaysOpen = true, IsHitTestVisible = false,
+            Child = new Border { Background = Warn, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 5, 10, 5), Child = text },
+        };
+        var hide = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
+        hide.Tick += (_, _) => { hide.Stop(); bubble.IsOpen = false; _eggCount = 0; };
+        logo.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            var now = DateTime.Now;
+            if ((now - _eggLast).TotalSeconds > 1.5) _eggCount = 0;   // 停顿太久重新数
+            _eggLast = now;
+            _eggCount++;
+            hide.Stop();
+            if (_eggCount >= EggClicks)
+            {
+                text.Text = "✈ 起飞！";
+                bubble.IsOpen = true;
+                EggRequested = true;
+                Dispatcher.BeginInvoke(new Action(Close), System.Windows.Threading.DispatcherPriority.Background);
+                return;
+            }
+            text.Text = $"再点 {EggClicks - _eggCount} 次进入彩蛋";
+            bubble.IsOpen = true;
+            hide.Start();
+        };
+        Closed += (_, _) => bubble.IsOpen = false;
+    }
+#endif
 
     // ---------- 控件工厂 ----------
     void StyleTab(Button b, string text)
@@ -406,6 +683,19 @@ public sealed class LauncherWindow : Window
     }
 
     static UIElement Row(ImageSource icon, string name, string ver, string desc, string cat, bool enabled, Pitch? pitch, params Button[] buttons)
+        => Row(icon, name, ver, desc, cat, enabled, pitch, null, "", buttons);
+
+    /// <summary>签名标记：已认证（绿）/ 未审核（灰）/ 被改过（红）</summary>
+    static Border TrustChip(SigResult s) => s.Level switch
+    {
+        SigLevel.Verified => WithTip(Chip("✓ 天河落认证", Ok, Ok), "这个插件由天河落签名，文件与发布时一致。"),
+        SigLevel.Bad => WithTip(Chip("⚠ 文件被改过", B("#F87171"), B("#F87171")), s.Detail + "。如果不是你自己改的，建议卸载后从商店重新安装。"),
+        _ => WithTip(Chip("未审核", Mute, Line), "没有天河落签名：自己开发、或从别处获得的插件。"),
+    };
+
+    static Border WithTip(Border b, string tip) { b.ToolTip = tip; b.Margin = new Thickness(8, 1, 0, 0); return b; }
+
+    static UIElement Row(ImageSource icon, string name, string ver, string desc, string cat, bool enabled, Pitch? pitch, SigResult? sig, string author, params Button[] buttons)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -416,8 +706,11 @@ public sealed class LauncherWindow : Window
         var head = new StackPanel { Orientation = Orientation.Horizontal };
         head.Children.Add(new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Fg });
         head.Children.Add(new TextBlock { Text = ver, FontSize = 12, Foreground = Mute, Margin = new Thickness(8, 4, 0, 0) });
+        if (!string.IsNullOrWhiteSpace(author))
+            head.Children.Add(new TextBlock { Text = "· 作者 " + author, FontSize = 12, Foreground = Mute, Margin = new Thickness(6, 4, 0, 0) });
         if (!string.IsNullOrWhiteSpace(cat))
             head.Children.Add(new Border { Margin = new Thickness(8, 1, 0, 0), Padding = new Thickness(8, 1, 8, 1), CornerRadius = new CornerRadius(10), BorderBrush = Line, BorderThickness = new Thickness(1), Child = new TextBlock { Text = cat, FontSize = 11, Foreground = Mute } });
+        if (sig != null && sig.Level == SigLevel.Bad) head.Children.Add(TrustChip(sig));   // 只在文件被改过时提醒
         if (!enabled) head.Children.Add(new TextBlock { Text = "已停用", FontSize = 11, Foreground = Warn, Margin = new Thickness(8, 3, 0, 0) });
         left.Children.Add(head);
         if (pitch != null) left.Children.Add(PitchLine(pitch));

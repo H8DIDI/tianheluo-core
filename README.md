@@ -1,8 +1,8 @@
-# 天河落 THL · Tianheluo — Revit 2026 Plugin Host & Open Plugin Store
+# 天河落 THL · Tianheluo — Revit 2018~2026 Plugin Host & Open Plugin Store
 
 **Revit 插件宿主 + 开源共享插件商店。** 装一次宿主，之后在 Revit 里一键下载、热加载、更新各种插件，**不用重启 Revit**。免费、公开、非商业。
 
-> **EN:** An open-source **Revit 2026 add-in host** (plugin manager) with hot reload — like pyRevit's reload, but for a shared plugin store. Install once, then download, update and hot-reload small plugins from inside Revit, no restart. Runs **IronPython 3.4** scripts (pyRevit-compatible subset) and **C# (.NET 8)** plugins. Ships an **AI-readable plugin spec** so ChatGPT / Claude / Revit-MCP-style agent workflows can generate plugins that run on it. Non-commercial, MIT.
+> **EN:** An open-source **Revit 2018–2026 add-in host** (plugin manager) with hot reload — like pyRevit's reload, but for a shared plugin store. Install once, then download, update and hot-reload small plugins from inside Revit, no restart. Runs **IronPython 3.4** scripts (pyRevit-compatible subset) and **C#** plugins. Ships an **AI-readable plugin spec** so ChatGPT / Claude / Revit-MCP-style agent workflows can generate plugins that run on it. Non-commercial, MIT.
 
 🌐 官网 / Website：<https://tianheluo.com> · 插件商店 Store：<https://tianheluo.com/store>
 📦 网站源码 Site source：<https://github.com/H8DIDI/tianheluo-web>
@@ -19,10 +19,10 @@
 | **宿主自更新** | Revit 内检查新版本 → 下载并 SHA256 校验 → 关闭 Revit 时自动替换，失败自动回滚 |
 | **两种插件** | Python 脚本（内置 IronPython 3.4 + 极简 `pyrevit` 兼容层，可直接运行 pyRevit 脚本）；C#（.NET 8）插件 |
 | **单文件分发** | 一个插件 = 一个 `.thlp`（zip：`plugin.json` + 脚本/DLL），可单独下载 |
-| **功能区同步** | 安装后自动在 Revit 功能区出现按钮（最多 12 个，其余在插件中心启动） |
-| **下载榜** | 商店显示下载数、官网热门榜（下载时会记录访问 IP 与城市级地区，仅供站长分析，保留 180 天，不出售不分享） |
-| **安全校验** | 包 SHA256 校验、防路径穿越、`hostApi` 接口版本、社区插件安装前提示、投稿源码人工审核 |
-| **适配 Revit 2026 全系** | 同时编译 .NET 8（2026.0–2026.4）与 .NET 10（2026.5+），安装脚本自动选择 |
+| **功能区同步** | 安装后自动在 Revit 功能区出现按钮：前 18 个直接显示，其余收进「更多 ▾」，「排序」可自定义顺序 |
+| **下载榜** | 商店显示下载数、官网热门榜（网站记录下载时的 IP 与城市级地区，仅供站长分析，保留 180 天，不出售不分享；详见 [隐私说明](https://tianheluo.com/privacy)） |
+| **安全校验** | 包 SHA256 校验、商店包签名校验（ECDSA，公钥内置于宿主）、防路径穿越、`hostApi` 接口版本、社区插件安装前提示、投稿源码人工审核 |
+| **适配 Revit 2018 ~ 2026** | 三套编译：.NET Framework 4.7.2（Revit 2018~2024）、.NET 8（2025.0~2025.4、2026.0~2026.4）、.NET 10（2025.5+、2026.5+），安装程序自动选择 |
 
 ## 和 Revit MCP 的关系 / Relation to Revit MCP
 
@@ -33,7 +33,7 @@ Revit MCP 让 AI 直接操作模型；天河落让 AI 写好的脚本沉淀成�
 
 ## 快速开始 / Quick start
 
-**用户**：<https://tianheluo.com/install> 下载安装包 → 解压 → 双击 `install.bat` → 重启 Revit → 功能区「天河落」→ 插件中心。
+**用户**：<https://tianheluo.com/install> 下载安装包（`THL-Setup.exe`，或 zip 解压后双击 `install.bat`）→ 重启 Revit → 功能区「天河落」→ 插件中心。
 
 **想做插件**：
 1. 下载 AI 说明书 <https://tianheluo.com/tianheluo-ai-spec.txt>，交给你的 AI。
@@ -45,22 +45,37 @@ Revit MCP 让 AI 直接操作模型；天河落让 AI 写好的脚本沉淀成�
 
 ## 仓库结构
 
-- `THL.Host/`  宿主（同时编译 .NET 8 / .NET 10；Revit 2026.0~2026.4 用 .NET 8，2026.5+ 用 .NET 10）
+- `THL.Host/`  宿主（.NET 8 / .NET 10：Revit 2025/2026）· `THL.Host2020/`  宿主（.NET Framework 4.7.2：Revit 2018~2024，共用 `THL.Host` 源码）· `THL.Egg/`  彩蛋小游戏
 - `plugins/`   C# 插件源码（井深调整、明细表 Excel 互导）
 - `plugin-sources/`  **每个已上架插件发布出去的源码**（Python 脚本等，自动展开自发布包，[索引](plugin-sources/README.md)）
-- `setup/`     安装脚本（`install.bat` 纯 ASCII 外壳，真正逻辑在 `install.ps1`）
+- `setup/`     安装程序（`exe/` 为 THL-Setup.exe 源码）与安装脚本（`install.bat` 纯 ASCII 外壳，真正逻辑在 `install.ps1`）
 - `tools/`     打包与发布脚本（可复现构建；`publish.py` 一键发布）
 - `tests/`     离线测试（商店逻辑、更新逻辑、应用更新脚本、校验器、Excel 读写、兼容层）
 - `docs/`      [运营手册](docs/OPERATIONS.md) · [AI 插件规范源](docs/ai_spec.md)
 
 ## 构建
+宿主（不需要装 Revit，接口来自 NuGet）：
+```
+dotnet build THL.Egg/THL.Egg.csproj -c Release            # 先编彩蛋程序
+dotnet build THL.Host2020/THL.Host2020.csproj -c Release  # Revit 2018~2024
+dotnet build THL.Host/THL.Host.csproj -c Release          # Revit 2025/2026（net8 + net10）
+python tools/make_installer.py                            # dist/THL-Host.zip
+python tools/make_setup_exe.py --local                    # dist/THL-Setup.exe
+```
+插件与整站：
 ```
 python tools/build_all.py            # 编译 + 打包 + 生成安装包与商店清单
 python tools/build_all.py --deploy   # 同时部署到本机 Revit（先关闭 Revit）
 python tools/publish.py -m "说明"    # 一键发布：构建→测试→检查→推送→核对线上
 ```
-需要：.NET SDK 8 与 10、Python 3.10+、已安装 Revit 2026（编译 net10 版时引用其 DLL）。
-产物在 `dist/`，随后复制到网站仓库（`build_site.py` 自动完成）。用户数据目录：`%APPDATA%\Tianheluo`。
+需要：.NET SDK 8 与 10、Python 3.10+。产物在 `dist/`。用户数据目录：`%APPDATA%\Tianheluo`。
+GitHub Actions（`.github/workflows/build-host.yml`）会从源码自动构建宿主与安装程序；打 `host-v*` 标签会生成 Release。
+
+## 代码签名与隐私 / Code signing policy
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)（申请中，通过前发布的文件未签名）。
+- Committers and reviewers: [H8DIDI](https://github.com/H8DIDI)
+- Approvers: [H8DIDI](https://github.com/H8DIDI)
+- 隐私：宿主只读取商店清单/更新清单、在你点「安装 / 更新」时下载包；只有你主动点「反馈」「申请上架」才会发送你填写的内容。详见 <https://tianheluo.com/privacy>。
 
 ## 文档
 [运营手册](docs/OPERATIONS.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [AI 插件规范](docs/ai_spec.md)

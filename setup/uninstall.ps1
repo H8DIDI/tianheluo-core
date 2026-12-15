@@ -6,7 +6,7 @@ try {
         Write-Host "  [!] 请先关闭 Revit，再运行卸载。" -ForegroundColor Yellow
         exit 2
     }
-    foreach ($y in @("2026", "2020")) {
+    foreach ($y in @("2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019", "2018")) {
         $dest = Join-Path $AppData "Autodesk\Revit\Addins\$y"
         $a = Join-Path $dest "THL.addin"; $d = Join-Path $dest "THL"
         if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a -Force }

@@ -20,7 +20,7 @@ using (var s = host.GetManifestResourceStream("THL.Host.pyrevit_shim.py")!) usin
 var e = Python.CreateEngine();
 e.Runtime.LoadAssembly(typeof(Autodesk.Revit.DB.Document).Assembly);
 e.Runtime.LoadAssembly(host);
-e.SetSearchPaths(new[] { shimDir, @"C:\KAIFA\thl\tests\ShimTest\bin\Release\net10.0-windows\lib" });
+e.SetSearchPaths(new[] { shimDir, @"C:\KAIFA\thl\host\tests\ShimTest\bin\Release\net10.0-windows\lib" });
 string Run(string code) { try { e.Execute(code); return "ok"; } catch (Exception ex) { return ex.Message; } }
 
 Check("导入 pyrevit 兼容层", Run("from pyrevit import revit, DB, UI, forms") == "ok", Run("from pyrevit import revit, DB, UI, forms"));
