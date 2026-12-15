@@ -1,6 +1,7 @@
 """把本次构建好的宿主发布到网站目录（只写文件，不提交、不推送）。
 
-用法：python tools/release_host.py <网站仓库目录>
+用法：python tools/release_host.py <网站仓库目录> [--from-zip dist/THL-Host.zip]
+  --from-zip：更新包直接取自安装包 zip 里的三套文件（让网站上的更新包与 GitHub Release 里的安装包完全一致，用 CI 构建的 zip 时使用）
 前提：已编译 THL.Egg / THL.Host2020 / THL.Host（Release），并跑过 tools/make_installer.py 与 tools/make_setup_exe.py --local。
 生成：
   dl/host/THL-Host-net8_<v>.zip、THL-Host-net10_<v>.zip   （Revit 2025/2026 自更新包）
@@ -20,9 +21,20 @@ import sys
 import detzip
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-if len(sys.argv) != 2:
+args = [a for a in sys.argv[1:]]
+FROM_ZIP = None
+if "--from-zip" in args:
+    i = args.index("--from-zip")
+    FROM_ZIP = pathlib.Path(args[i + 1])
+    del args[i:i + 2]
+if len(args) != 1:
     raise SystemExit(__doc__)
-SITE = pathlib.Path(sys.argv[1])
+SITE = pathlib.Path(args[0])
+if FROM_ZIP:
+    import tempfile
+    import zipfile
+    _tmp = pathlib.Path(tempfile.mkdtemp(prefix="thl-release-"))
+    zipfile.ZipFile(FROM_ZIP).extractall(_tmp)
 
 version = re.search(r"<InformationalVersion>([\d.]+)</InformationalVersion>",
                     (ROOT / "THL.Host/THL.Host.csproj").read_text(encoding="utf-8")).group(1)
@@ -30,9 +42,16 @@ notes = (ROOT / "docs/host_notes.txt").read_text(encoding="utf-8").strip().split
 today = datetime.date.today().isoformat()
 
 
-def update_pkg(rel: pathlib.Path, dest: pathlib.Path):
+def src_dirs(key: str, local_rel: pathlib.Path):
+    """返回 (放 dll 和 lib 的目录, THL.addin 路径)：来自本机编译输出，或来自安装包 zip"""
+    if FROM_ZIP:
+        return _tmp / key / "THL", _tmp / key / "THL.addin"
+    return local_rel, local_rel / "THL.addin"
+
+
+def update_pkg(rel: pathlib.Path, dest: pathlib.Path, addin: pathlib.Path):
     with detzip.create(dest) as z:
-        detzip.write(z, rel / "THL.addin", "THL.addin")
+        detzip.write(z, addin, "THL.addin")
         for f in sorted(list(rel.glob("*.dll")) + list(rel.glob("THL.Egg.exe")) + list(rel.glob("*.deps.json"))):
             detzip.write(z, f, f"THL/{f.name}")
         lib = rel / "lib"
@@ -55,7 +74,8 @@ fresh(d)
 assets = {}
 for key, tfm in {"net8": "net8.0-windows", "net10": "net10.0-windows"}.items():
     name = f"THL-Host-{key}_{version}.zip"
-    sha, size = update_pkg(ROOT / "THL.Host/bin/Release" / tfm, d / name)
+    rel, addin = src_dirs(key, ROOT / "THL.Host/bin/Release" / tfm)
+    sha, size = update_pkg(rel, d / name, addin)
     assets[key] = {"url": f"/api/dl/host-{key}", "file": f"/dl/host/{name}", "sha256": sha, "size": size}
     print(name, size, sha[:16])
 
@@ -63,7 +83,8 @@ for key, tfm in {"net8": "net8.0-windows", "net10": "net10.0-windows"}.items():
 d2 = SITE / "dl" / "host2020"
 fresh(d2)
 name2 = f"THL-Host-net472_{version}.zip"
-sha2, size2 = update_pkg(ROOT / "THL.Host2020/bin/Release/net472", d2 / name2)
+rel2, addin2 = src_dirs("net472", ROOT / "THL.Host2020/bin/Release/net472")
+sha2, size2 = update_pkg(rel2, d2 / name2, addin2)
 print(name2, size2, sha2[:16])
 
 # ---- 安装包 ----
