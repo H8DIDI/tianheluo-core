@@ -15,7 +15,7 @@
     <Company>didi</Company>
     <Product>Tianheluo THL</Product>
     <Copyright>© 2026 didi · tianheluo.com</Copyright>
-    <Version>0.2.8</Version>
+    <Version>0.2.9</Version>
     <Deterministic>true</Deterministic>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>

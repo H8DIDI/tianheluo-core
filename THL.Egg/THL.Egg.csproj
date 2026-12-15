@@ -15,8 +15,8 @@
     <Company>didi</Company>
     <Product>Tianheluo THL</Product>
     <Description>天河落彩蛋：像素空战</Description>
-    <AssemblyVersion>0.2.8.0</AssemblyVersion>
-    <FileVersion>0.2.8.0</FileVersion><InformationalVersion>0.2.8</InformationalVersion>
+    <AssemblyVersion>0.2.9.0</AssemblyVersion>
+    <FileVersion>0.2.9.0</FileVersion><InformationalVersion>0.2.9</InformationalVersion>
     <Deterministic>true</Deterministic>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
