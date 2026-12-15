@@ -4,7 +4,8 @@
 ; 构建：python tools/stage_inno_payload.py && iscc /DAppVersion=0.2.9 setup\inno\THL-Setup.iss   → dist\THL-Setup.exe
 ;
 ; 命令行（测试 / 批量部署）：
-;   THL-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /YEARS=2020,2026 [/MINOR=5] [/APPDATA=目录] [/NORUNNINGCHECK]
+;   THL-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /YEARS=2020,2026 [/MINOR=5] [/APPDATA=目录] [/NOCLOSEAPPLICATIONS]
+;   Revit 正占着旧的宿主 DLL 时，安装程序用 Windows 自带的 Restart Manager 请 Revit 关闭；不想关就加 /NOCLOSEAPPLICATIONS。
 ;   不写 /YEARS 时，静默安装会装到检测到的所有 Revit。
 ;   /MINOR=5：强制把 2025/2026 当成 .5 及以上（.NET 10）；不写则看 Revit 自己的 runtimeconfig 与版本号。
 
@@ -40,7 +41,8 @@ VersionInfoProductName=Tianheluo THL
 VersionInfoProductVersion={#AppVersion}
 VersionInfoDescription=Tianheluo THL setup
 VersionInfoCopyright=(c) 2026 didi
-CloseApplications=no
+CloseApplications=yes
+CloseApplicationsFilter=*.dll
 RestartApplications=no
 
 [Languages]
@@ -112,9 +114,8 @@ chs.YearPageDesc=已自动检测到的 Revit 已勾选。装了几个就可以�
 chs.Detected=（已检测到）
 chs.NotDetected=（未检测到）
 chs.NoYear=请至少选择一个 Revit 版本。
-chs.RevitRunning=检测到 Revit 正在运行。请先关闭 Revit，再点「重试」继续安装；点「取消」退出。
 chs.Ask10=没能自动判断 Revit %1 的更新版本。%n%n你的 Revit %1 是 %1.5 或更高的版本吗？%n（是：.NET 10；否：%1.0 ~ %1.4，.NET 8）
-chs.FinishNote=安装完成。下一步：打开 Revit，顶部会出现「天河落」选项卡。%n%n首次打开时 Revit 会弹出加载项安全提示，请选「始终加载」。%n%n如果提示无法运行外部应用程序，请把 %APPDATA%\Tianheluo\Revit<年份>\logs\startup.log 发给供应商（Revit 2026 在 %APPDATA%\Tianheluo\logs）。
+chs.FinishNote=安装完成。下一步：打开 Revit，顶部会出现「天河落」选项卡。%n%n如果安装时 Revit 正开着，请重启 Revit 后再看。首次打开时 Revit 会弹出加载项安全提示，请选「始终加载」。%n%n如果提示无法运行外部应用程序，请把 %APPDATA%\Tianheluo\Revit<年份>\logs\startup.log 发给供应商（Revit 2026 在 %APPDATA%\Tianheluo\logs）。
 
 [Code]
 const
@@ -274,30 +275,6 @@ begin
       Result := 'net10'
     else
       Result := 'net8';
-  end;
-end;
-
-{ ---------- Revit 是否在运行 ---------- }
-function RevitIsRunning: Boolean;
-var rc: Integer;
-begin
-  Result := False;
-  if Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq Revit.exe" /NH | find /I "Revit.exe" >nul', '', SW_HIDE, ewWaitUntilTerminated, rc) then
-    Result := (rc = 0);
-end;
-
-function InitializeSetup: Boolean;
-begin
-  Result := True;
-  if ExpandConstant('{param:NORUNNINGCHECK|}') <> '' then Exit;
-  while RevitIsRunning do
-  begin
-    if WizardSilent then begin Result := False; Exit; end;
-    if MsgBox(CustomMessage('RevitRunning'), mbError, MB_RETRYCANCEL) = IDCANCEL then
-    begin
-      Result := False;
-      Exit;
-    end;
   end;
 end;
 

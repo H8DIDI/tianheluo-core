@@ -94,7 +94,7 @@ jobs:
         shell: pwsh
         run: |
           $fake = Join-Path $env:RUNNER_TEMP "fakeappdata"
-          $p = Start-Process dist\THL-Setup.exe -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORUNNINGCHECK","/YEARS=2020,2025,2026","/MINOR=5","/APPDATA=$fake","/LOG=$env:RUNNER_TEMP\inst.log"
+          $p = Start-Process dist\THL-Setup.exe -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NOCLOSEAPPLICATIONS","/YEARS=2020,2025,2026","/MINOR=5","/APPDATA=$fake","/LOG=$env:RUNNER_TEMP\inst.log"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\inst.log" -Tail 40; throw "install exit $($p.ExitCode)" }
           foreach ($y in "2020","2025","2026") {
             foreach ($f in "THL.addin","THL\THL.Host.dll","THL\IronPython.dll","THL\lib\os.py") {
