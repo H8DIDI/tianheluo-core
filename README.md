@@ -48,7 +48,7 @@ Revit MCP 让 AI 直接操作模型；天河落让 AI 写好的脚本沉淀成�
 - `THL.Host/`  宿主（.NET 8 / .NET 10：Revit 2025/2026）· `THL.Host2020/`  宿主（.NET Framework 4.7.2：Revit 2018~2024，共用 `THL.Host` 源码）· `THL.Egg/`  彩蛋小游戏
 - `plugins/`   C# 插件源码（井深调整、明细表 Excel 互导）
 - `plugin-sources/`  **每个已上架插件发布出去的源码**（Python 脚本等，自动展开自发布包，[索引](plugin-sources/README.md)）
-- `setup/`     安装程序（`exe/` 为 THL-Setup.exe 源码）与安装脚本（`install.bat` 纯 ASCII 外壳，真正逻辑在 `install.ps1`）
+- `setup/`     安装程序（`inno/` 为 THL-Setup.exe 的 Inno Setup 脚本）与 zip 方式用的安装脚本（`install.bat` 纯 ASCII 外壳，真正逻辑在 `install.ps1`）
 - `tools/`     打包与发布脚本（可复现构建；`publish.py` 一键发布）
 - `tests/`     离线测试（商店逻辑、更新逻辑、应用更新脚本、校验器、Excel 读写、兼容层）
 - `docs/`      [运营手册](docs/OPERATIONS.md) · [AI 插件规范源](docs/ai_spec.md)
@@ -60,7 +60,8 @@ dotnet build THL.Egg/THL.Egg.csproj -c Release            # 先编彩蛋程序
 dotnet build THL.Host2020/THL.Host2020.csproj -c Release  # Revit 2018~2024
 dotnet build THL.Host/THL.Host.csproj -c Release          # Revit 2025/2026（net8 + net10）
 python tools/make_installer.py                            # dist/THL-Host.zip
-python tools/make_setup_exe.py --local                    # dist/THL-Setup.exe
+python tools/stage_inno_payload.py                        # 把三套宿主摆好，供 Inno Setup 打包
+iscc /DAppVersion=1.0.0 setup\inno\THL-Setup.iss           # dist/THL-Setup.exe（需要 Inno Setup 6；GitHub Actions 自带）
 ```
 插件与整站：
 ```
