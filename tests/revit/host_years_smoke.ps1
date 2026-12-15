@@ -8,7 +8,7 @@ $setup = Join-Path $PSScriptRoot "..\..\..\dist\THL-Setup.exe"
 if (Get-Process -Name Revit -ErrorAction SilentlyContinue) { Write-Host "Revit 正在运行，请先关闭。" -ForegroundColor Yellow; exit 2 }
 if (-not $NoInstall) {
     Write-Host "安装到 Revit $($Years -join ', ') ..."
-    $p = Start-Process -FilePath $setup -ArgumentList "/S", ("/years=" + ($Years -join ",")) -Wait -PassThru
+    $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NOCLOSEAPPLICATIONS", ("/YEARS=" + ($Years -join ",")) -Wait -PassThru
     if ($p.ExitCode -ne 0) { Write-Host "安装失败，见 $env:TEMP\thl-install.log" -ForegroundColor Red; exit 1 }
     Get-Content (Join-Path $env:TEMP "thl-install.log") -Tail 20
 }
