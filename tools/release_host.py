@@ -56,7 +56,7 @@ def update_pkg(rel: pathlib.Path, dest: pathlib.Path, addin: pathlib.Path):
             detzip.write(z, f, f"THL/{f.name}")
         lib = rel / "lib"
         for f in sorted(lib.rglob("*")):
-            if f.is_file() and "__pycache__" not in f.parts:
+            if f.is_file() and "__pycache__" not in f.parts and "ensurepip" not in f.relative_to(lib).parts:
                 detzip.write(z, f, f"THL/lib/{f.relative_to(lib).as_posix()}")
     data = dest.read_bytes()
     return hashlib.sha256(data).hexdigest(), len(data)
