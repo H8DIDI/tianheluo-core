@@ -5,6 +5,7 @@
 ;
 ; 命令行（测试 / 批量部署）：
 ;   THL-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /YEARS=2020,2026 [/MINOR=5] [/APPDATA=目录] [/NOCLOSEAPPLICATIONS]
+;   卸载：THL-Setup.exe /UNINSTALL [/VERYSILENT]（旧版本装的也能卸；双击已安装的机器上的 THL-Setup.exe 也会问要不要卸载）
 ;   Revit 正占着旧的宿主 DLL 时，安装程序用 Windows 自带的 Restart Manager 请 Revit 关闭；不想关就加 /NOCLOSEAPPLICATIONS。
 ;   不写 /YEARS 时，静默安装会装到检测到的所有 Revit。
 ;   /MINOR=5：强制把 2025/2026 当成 .5 及以上（.NET 10）；不写则看 Revit 自己的 runtimeconfig 与版本号。
@@ -115,6 +116,9 @@ chs.Detected=（已检测到）
 chs.NotDetected=（未检测到）
 chs.NoYear=请至少选择一个 Revit 版本。
 chs.Ask10=没能自动判断 Revit %1 的更新版本。%n%n你的 Revit %1 是 %1.5 或更高的版本吗？%n（是：.NET 10；否：%1.0 ~ %1.4，.NET 8）
+chs.AlreadyInstalled=检测到这台电脑上已经安装了天河落 THL。%n%n点「是」：卸载（已安装的插件和数据会保留）%n点「否」：继续，覆盖安装 / 升级%n点「取消」：退出%n%n卸载前请先关闭 Revit。
+chs.UninstallDone=已卸载天河落 THL。已安装的插件和数据仍保留在 %APPDATA%\Tianheluo，不需要的话可以手动删除这个文件夹。
+chs.UninstallBusy=有文件正在被占用，没能删干净。请先关闭 Revit，然后再运行一次本程序选择卸载。
 chs.FinishNote=安装完成。下一步：打开 Revit，顶部会出现「天河落」选项卡。%n%n如果安装时 Revit 正开着，请重启 Revit 后再看。首次打开时 Revit 会弹出加载项安全提示，请选「始终加载」。%n%n如果提示无法运行外部应用程序，请把 %APPDATA%\Tianheluo\Revit<年份>\logs\startup.log 发给供应商（Revit 2026 在 %APPDATA%\Tianheluo\logs）。
 
 [Code]
@@ -275,6 +279,114 @@ begin
       Result := 'net10'
     else
       Result := 'net8';
+  end;
+end;
+
+{ ---------- 已安装检测 / 卸载（旧版本装的也能卸） ---------- }
+const
+  UninstKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{74985765-E768-41CC-8E56-7306C4F47B0B}_is1';
+
+function HasSwitch(Name: String): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 1 to ParamCount do
+    if CompareText(ParamStr(i), '/' + Name) = 0 then Result := True;
+end;
+
+function IsInstalled: Boolean;
+var
+  L: TStringList;
+  i: Integer;
+begin
+  Result := RegKeyExists(HKCU, UninstKey);
+  if Result then Exit;
+  L := TStringList.Create;
+  try
+    L.CommaText := AllYears;
+    for i := 0 to L.Count - 1 do
+      if FileExists(AddinsDir(L[i]) + '\THL.addin') or DirExists(AddinsDir(L[i]) + '\THL') then
+      begin
+        Result := True;
+        Exit;
+      end;
+  finally
+    L.Free;
+  end;
+end;
+
+{ 删掉各个 Revit 年份下的 THL 文件夹和 THL.addin（任何版本装的都是这个位置），返回是否全部删干净 }
+function RemoveHostFiles: Boolean;
+var
+  L: TStringList;
+  i: Integer;
+  Dir, Addin: String;
+begin
+  Result := True;
+  L := TStringList.Create;
+  try
+    L.CommaText := AllYears;
+    for i := 0 to L.Count - 1 do
+    begin
+      Dir := AddinsDir(L[i]) + '\THL';
+      Addin := AddinsDir(L[i]) + '\THL.addin';
+      if DirExists(Dir) then
+        if not DelTree(Dir, True, True, True) then Result := False;
+      if FileExists(Addin) then
+        if not DeleteFile(Addin) then Result := False;
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+{ 卸载：有本安装程序留下的卸载程序就先让它跑（清登记项），再把所有年份的文件清一遍；
+  旧版本（0.2.9 及以前）没有卸载程序，只靠第二步清文件。插件和数据（%APPDATA%\Tianheluo）保留。 }
+function DoUninstall(Silent: Boolean): Boolean;
+var
+  Cmd, Args: String;
+  rc: Integer;
+begin
+  if RegQueryStringValue(HKCU, UninstKey, 'UninstallString', Cmd) then
+  begin
+    Cmd := RemoveQuotes(Cmd);
+    if FileExists(Cmd) then
+    begin
+      if Silent then Args := '/VERYSILENT /SUPPRESSMSGBOXES' else Args := '/SILENT';
+      Exec(Cmd, Args + ' /APPDATA="' + AppDataDir('') + '"', '', SW_SHOW, ewWaitUntilTerminated, rc);
+    end else
+      RegDeleteKeyIncludingSubkeys(HKCU, UninstKey);
+  end;
+  Result := RemoveHostFiles;
+end;
+
+function InitializeSetup: Boolean;
+var
+  Silent: Boolean;
+  Ans: Integer;
+begin
+  Result := True;
+  Silent := HasSwitch('VERYSILENT') or HasSwitch('SILENT');
+  if HasSwitch('UNINSTALL') then
+  begin
+    { 命令行卸载：THL-Setup.exe /UNINSTALL [/VERYSILENT] }
+    if (not DoUninstall(Silent)) and (not Silent) then
+      MsgBox(CustomMessage('UninstallBusy'), mbError, MB_OK)
+    else if not Silent then
+      MsgBox(CustomMessage('UninstallDone'), mbInformation, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if (not Silent) and IsInstalled then
+  begin
+    Ans := MsgBox(CustomMessage('AlreadyInstalled'), mbConfirmation, MB_YESNOCANCEL);
+    if Ans = IDYES then
+    begin
+      if DoUninstall(False) then MsgBox(CustomMessage('UninstallDone'), mbInformation, MB_OK)
+      else MsgBox(CustomMessage('UninstallBusy'), mbError, MB_OK);
+      Result := False;
+    end
+    else if Ans = IDCANCEL then Result := False;
   end;
 end;
 
