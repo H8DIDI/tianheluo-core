@@ -146,16 +146,29 @@ namespace THL.Host.Mcp.Handlers
                 return new JObject
                 {
                     ["result"] = resToken,
-                    ["stdout"] = Encoding.UTF8.GetString(msOut.ToArray()),
-                    ["stderr"] = Encoding.UTF8.GetString(msErr.ToArray())
+                    ["stdout"] = Decode(msOut),
+                    ["stderr"] = Decode(msErr)
                 };
             }
             finally { PyRunner.UIApp = null; }
         }
 
+        /// <summary>IronPython 在 .NET 8/10 上把 print 输出按 UTF-16 写进流（.NET Framework 上是 UTF-8）：按内容判断后解码。</summary>
+        static string Decode(MemoryStream ms)
+        {
+            var b = ms.ToArray();
+            if (b.Length >= 2)
+            {
+                int zeros = 0, n = 0;
+                for (int i = 1; i < b.Length && n < 400; i += 2, n++) if (b[i] == 0) zeros++;
+                if (n > 0 && zeros * 10 >= n * 4) return Encoding.Unicode.GetString(b);
+            }
+            return Encoding.UTF8.GetString(b);
+        }
+
         static string Tail(MemoryStream o, MemoryStream e)
         {
-            var s = (Encoding.UTF8.GetString(o.ToArray()) + Encoding.UTF8.GetString(e.ToArray())).Trim();
+            var s = (Decode(o) + Decode(e)).Trim();
             if (s.Length == 0) return "";
             if (s.Length > 4000) s = "…" + s.Substring(s.Length - 4000);
             return "\n\n脚本输出：\n" + s;
