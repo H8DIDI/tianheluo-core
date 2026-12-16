@@ -21,13 +21,7 @@ internal static class PyRunner
     internal static ScriptEngine NewEngine(params string[] extraDirs)
     {
         WriteShim();
-        // Revit 是没有控制台的 GUI 进程：标准输入/输出句柄为空，IronPython 初始化 sys.stdin 时会抛
-        // ArgumentNullException("handle")。先建 ScriptRuntime、把三个标准流都重定向到内存，再取引擎。
-        var runtime = new ScriptRuntime(Python.CreateRuntimeSetup(null));
-        runtime.IO.SetInput(new MemoryStream(), System.Text.Encoding.UTF8);
-        runtime.IO.SetOutput(new MemoryStream(), System.Text.Encoding.UTF8);
-        runtime.IO.SetErrorOutput(new MemoryStream(), System.Text.Encoding.UTF8);
-        var engine = Python.GetEngine(runtime);
+        var engine = Python.CreateEngine();
         var paths = engine.GetSearchPaths().ToList();
         var hostDir = Path.GetDirectoryName(typeof(PyRunner).Assembly.Location)!;
         paths.Add(Path.Combine(hostDir, "lib")); // IronPython 标准库（随宿主一起部署）
