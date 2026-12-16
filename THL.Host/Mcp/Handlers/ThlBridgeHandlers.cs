@@ -94,7 +94,7 @@ namespace THL.Host.Mcp.Handlers
                 scope.SetVariable("uidoc", app.ActiveUIDocument);
                 scope.SetVariable("doc", doc);
                 scope.SetVariable("args_json", args.ToString());
-                scope.SetVariable("result", null);
+                scope.SetVariable("result", (object)null);   // 必须转成 object：直接传 null 会选中 SetVariable(string, ObjectHandle) 重载并抛 handle 为空
 
                 engine.Execute(
                     "import json as _thl_json\n" +
