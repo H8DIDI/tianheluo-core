@@ -94,6 +94,20 @@ jobs:
         shell: pwsh
         run: |
           $fake = Join-Path $env:RUNNER_TEMP "fakeappdata"
+          # 模拟旧版本（0.2.9 及以前）装的：只有 THL 目录和 THL.addin，没有卸载程序和登记项
+          $old = Join-Path $env:RUNNER_TEMP "legacyappdata"
+          foreach ($y in "2018","2022","2026") {
+            $d = "$old\Autodesk\Revit\Addins\$y"
+            New-Item -ItemType Directory -Force "$d\THL\lib" | Out-Null
+            Set-Content "$d\THL\THL.Host.dll" "old"; Set-Content "$d\THL.addin" "old"
+          }
+          Set-Content "$old\Autodesk\Revit\Addins\2022\Other.addin" "keep"
+          Start-Process dist\THL-Setup.exe -Wait -ArgumentList "/UNINSTALL","/VERYSILENT","/SUPPRESSMSGBOXES","/APPDATA=$old"
+          foreach ($y in "2018","2022","2026") {
+            if (Test-Path "$old\Autodesk\Revit\Addins\$y\THL") { throw "legacy uninstall left $y\THL" }
+            if (Test-Path "$old\Autodesk\Revit\Addins\$y\THL.addin") { throw "legacy uninstall left $y\THL.addin" }
+          }
+          if (-not (Test-Path "$old\Autodesk\Revit\Addins\2022\Other.addin")) { throw "legacy uninstall removed another add-in" }
           $p = Start-Process dist\THL-Setup.exe -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NOCLOSEAPPLICATIONS","/YEARS=2020,2025,2026","/MINOR=5","/APPDATA=$fake","/LOG=$env:RUNNER_TEMP\inst.log"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\inst.log" -Tail 40; throw "install exit $($p.ExitCode)" }
           foreach ($y in "2020","2025","2026") {
@@ -108,8 +122,19 @@ jobs:
           if ($len25 -ne (Get-Item THL.Host\bin\Release\net10.0-windows\THL.Host.dll).Length) { throw "2025 got wrong build" }
           $un = Get-ChildItem "$fake\Tianheluo\Setup" -Filter "unins*.exe" | Select-Object -First 1
           if (-not $un) { throw "uninstaller missing" }
-          $u = Start-Process $un.FullName -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/APPDATA=$fake"
+          $regKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{74985765-E768-41CC-8E56-7306C4F47B0B}_is1"
+          if (-not (Test-Path $regKey)) { throw "uninstall registry entry missing" }
+          # 旁边放一个别的插件和用户数据，卸载不能动它们
+          New-Item -ItemType Directory -Force "$fake\Autodesk\Revit\Addins\2025\THLViewer" | Out-Null
+          Set-Content "$fake\Autodesk\Revit\Addins\2025\THLViewer.addin" "x"
+          New-Item -ItemType Directory -Force "$fake\Tianheluo\plugins" | Out-Null
+          Set-Content "$fake\Tianheluo\plugins\keep.txt" "x"
+          # 用安装程序自己的 /UNINSTALL 卸载（已安装的机器上双击网站的 exe 也走这条）
+          Start-Process dist\THL-Setup.exe -Wait -ArgumentList "/UNINSTALL","/VERYSILENT","/SUPPRESSMSGBOXES","/APPDATA=$fake"
           Start-Sleep -Seconds 3
+          if (Test-Path $regKey) { throw "uninstall left registry entry" }
+          if (-not (Test-Path "$fake\Autodesk\Revit\Addins\2025\THLViewer.addin")) { throw "uninstall removed THLViewer.addin" }
+          if (-not (Test-Path "$fake\Tianheluo\plugins\keep.txt")) { throw "uninstall removed user data" }
           foreach ($y in "2020","2025","2026") {
             if (Test-Path "$fake\Autodesk\Revit\Addins\$y\THL") { throw "uninstall left $y\THL" }
             if (Test-Path "$fake\Autodesk\Revit\Addins\$y\THL.addin") { throw "uninstall left $y\THL.addin" }
