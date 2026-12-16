@@ -60,8 +60,16 @@ public class App : IExternalApplication
         InstallDependencyResolver();
 #endif
 
-        app.CreateRibbonTab(TabName);
-        var hub = app.CreateRibbonPanel(TabName, "天河落");
+        // Revit 对 API 新建的选项卡数量有上限（装了很多插件的机器会用完名额，CreateRibbonTab 抛 InvalidOperationException）。
+        // 建不出「天河落」选项卡时，退回 Revit 官方建议的做法：把面板放进「附加模块（Add-Ins）」选项卡。
+        string? tab = TabName;
+        try { app.CreateRibbonTab(TabName); }
+        catch (Exception ex)
+        {
+            tab = null;
+            Log($"无法新建「{TabName}」选项卡，改放到「附加模块」选项卡：{ex.GetType().Name}: {ex.Message}");
+        }
+        var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
         var open = (PushButton)hub.AddItem(new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName)
         {
             ToolTip = "搜索、运行、安装、更新、停用和卸载天河落插件",
@@ -69,7 +77,7 @@ public class App : IExternalApplication
         });
         try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
 
-        _panel = app.CreateRibbonPanel(TabName, "已装插件");
+        _panel = tab != null ? app.CreateRibbonPanel(tab, "已装插件") : app.CreateRibbonPanel("已装插件");
         SyncRibbon();
         return Result.Succeeded;
     }
