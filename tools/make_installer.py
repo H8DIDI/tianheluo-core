@@ -16,5 +16,10 @@ with detzip.create(out) as z:
         for f in sorted(lib.rglob("*")):
             if f.is_file() and "__pycache__" not in f.parts and "ensurepip" not in f.relative_to(lib).parts:
                 detzip.write(z, f, f"{key}/THL/lib/{f.relative_to(lib).as_posix()}")
+        # AI 端口（MCP）的 Python 服务端脚本，随宿主一起装到 THL\mcp-server
+        srv = rel / "mcp-server"
+        for f in sorted(srv.rglob("*")) if srv.exists() else []:
+            if f.is_file() and "__pycache__" not in f.parts:
+                detzip.write(z, f, f"{key}/THL/mcp-server/{f.relative_to(srv).as_posix()}")
     for n in ("install.bat", "install.ps1", "uninstall.bat", "uninstall.ps1", "README.txt"): detzip.write(z, root / "setup" / n, n)
 print(out.name, round(out.stat().st_size / 1024 / 1024, 1), "MB")

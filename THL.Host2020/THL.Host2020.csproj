@@ -34,6 +34,7 @@
 
   <ItemGroup>
     <Compile Include="..\THL.Host\*.cs" Exclude="..\THL.Host\KAIFAthl_deploytest\**" />
+    <Compile Include="..\THL.Host\Mcp\**\*.cs" />
     <Compile Include="Compat\*.cs" />
     <EmbeddedResource Include="..\THL.Host\pyrevit_shim.py" LogicalName="THL.Host.pyrevit_shim.py" />
     <EmbeddedResource Include="..\THL.Host\apply-update.ps1" LogicalName="THL.Host.apply-update.ps1" />
@@ -54,6 +55,9 @@
     <PackageReference Include="IronPython" Version="3.4.2" />
     <PackageReference Include="IronPython.StdLib" Version="3.4.2" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <!-- AI 端口（MCP）：Newtonsoft.Json 用于 JSON 桥接；Python 服务端脚本拷到输出目录的 mcp-server\ -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <None Include="..\THL.Host\Mcp\server\**\*.*" Exclude="..\THL.Host\Mcp\server\**\__pycache__\**" Link="mcp-server\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

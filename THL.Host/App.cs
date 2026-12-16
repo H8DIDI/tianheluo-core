@@ -62,12 +62,18 @@ public class App : IExternalApplication
 
         // Revit 对 API 新建的选项卡数量有上限（装了很多插件的机器会用完名额，CreateRibbonTab 抛 InvalidOperationException）。
         // 建不出「天河落」选项卡时，退回 Revit 官方建议的做法：把面板放进「附加模块（Add-Ins）」选项卡。
+        // 选项卡已存在（别的插件先建了同名「天河落」）也会抛异常：这种情况直接用已有的，不要退到附加模块。
         string? tab = TabName;
         try { app.CreateRibbonTab(TabName); }
         catch (Exception ex)
         {
-            tab = null;
-            Log($"无法新建「{TabName}」选项卡，改放到「附加模块」选项卡：{ex.GetType().Name}: {ex.Message}");
+            bool exists;
+            try { app.GetRibbonPanels(TabName); exists = true; } catch { exists = false; }
+            if (!exists)
+            {
+                tab = null;
+                Log($"无法新建「{TabName}」选项卡，改放到「附加模块」选项卡：{ex.GetType().Name}: {ex.Message}");
+            }
         }
         var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
         var open = (PushButton)hub.AddItem(new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName)
@@ -76,6 +82,18 @@ public class App : IExternalApplication
             LongDescription = "天河落 THL：Revit 插件宿主。",
         });
         try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
+
+        // AI 端口（MCP）：启动时只做准备，不开端口；出错不影响宿主其它功能
+        try
+        {
+            Mcp.McpHost.Init(app);
+            var ai = (PushButton)hub.AddItem(new PushButtonData("THL_AiPort", "AI 端口", _asmPath, typeof(Mcp.OpenAiPortCommand).FullName)
+            {
+                ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。默认关闭、默认只读，点开后手动启动。",
+            });
+            try { var m = new Manifest { Name = "AI 端口", Glyph = "AI", Color = "#0EA5E9" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
+        }
+        catch (Exception ex) { Log("AI 端口初始化失败（不影响插件中心）：" + ex); }
 
         _panel = tab != null ? app.CreateRibbonPanel(tab, "已装插件") : app.CreateRibbonPanel("已装插件");
         SyncRibbon();
@@ -119,6 +137,7 @@ public class App : IExternalApplication
 
     public Result OnShutdown(UIControlledApplication app)
     {
+        Mcp.McpHost.Shutdown();
         // 有已下载的宿主更新：Revit 退出后由独立脚本替换文件（运行中的 DLL 无法替换自己）
         if (HostUpdater.LaunchApplierIfPending()) Log("已启动宿主更新程序，Revit 退出后将自动安装更新。");
         return Result.Succeeded;
