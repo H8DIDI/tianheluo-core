@@ -12,7 +12,7 @@ namespace THL.Host.Mcp
 {
     /// <summary>
     /// 天河落 AI 端口（MCP 桥）：宿主启动时只做准备（建 ExternalEvent、挂文档事件），
-    /// 不开端口；用户在「AI 端口」窗口里点「启动」才在 127.0.0.1 上监听，默认只读，连接要带随机令牌。
+    /// 不开端口；用户在「AI 端口」窗口里点「启动」才在 127.0.0.1 上监听。默认全权限（用户可改只读并会被记住），连接要带随机令牌。
     /// </summary>
     internal static class McpHost
     {

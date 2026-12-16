@@ -87,7 +87,7 @@ public class App : IExternalApplication
             Mcp.McpHost.Init(app);
             var ai = (PushButton)hub.AddItem(new PushButtonData("THL_AiPort", "AI 端口", _asmPath, typeof(Mcp.OpenAiPortCommand).FullName)
             {
-                ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。默认关闭、默认只读，点开后手动启动。",
+                ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。点开后点「启动」即可；默认全权限，可在窗口里改成只读。",
             });
             try { var m = new Manifest { Name = "AI 端口", Glyph = "AI", Color = "#0EA5E9" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
         }

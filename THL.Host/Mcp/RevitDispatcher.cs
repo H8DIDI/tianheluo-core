@@ -29,7 +29,39 @@ namespace THL.Host.Mcp
     {
         private readonly ConcurrentQueue<McpRequestItem> _queue = new ConcurrentQueue<McpRequestItem>();
         private ExternalEvent _externalEvent;
-        public PermissionMode Permission { get; set; } = PermissionMode.ReadOnly;   // 默认只读，用户在面板里手动放开
+        /// <summary>默认全权限（开箱即用）；用户在 AI 端口窗口里改成只读/读写后会记住（%AppData%\Tianheluo\mcp-settings.json，所有 Revit 年份共用）。</summary>
+        public PermissionMode Permission
+        {
+            get => _permission;
+            set { _permission = value; SavePermission(value); }
+        }
+        private PermissionMode _permission = LoadPermission();
+
+        static string SettingsFile => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo", "mcp-settings.json");
+
+        static PermissionMode LoadPermission()
+        {
+            try
+            {
+                if (System.IO.File.Exists(SettingsFile))
+                {
+                    var s = JObject.Parse(System.IO.File.ReadAllText(SettingsFile)).Value<string>("permission");
+                    if (Enum.TryParse(s, out PermissionMode m) && Enum.IsDefined(typeof(PermissionMode), m)) return m;
+                }
+            }
+            catch { }
+            return PermissionMode.Full;
+        }
+
+        static void SavePermission(PermissionMode m)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsFile));
+                System.IO.File.WriteAllText(SettingsFile, new JObject { ["permission"] = m.ToString() }.ToString());
+            }
+            catch { }
+        }
         public long TotalRequests;
         public string LastCommand { get; private set; } = "等待连接";
 
