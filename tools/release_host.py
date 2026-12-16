@@ -58,6 +58,11 @@ def update_pkg(rel: pathlib.Path, dest: pathlib.Path, addin: pathlib.Path):
         for f in sorted(lib.rglob("*")):
             if f.is_file() and "__pycache__" not in f.parts and "ensurepip" not in f.relative_to(lib).parts:
                 detzip.write(z, f, f"THL/lib/{f.relative_to(lib).as_posix()}")
+        # AI 端口（MCP）的 Python 服务端脚本，随宿主一起装到 THL\mcp-server
+        srv = rel / "mcp-server"
+        for f in sorted(srv.rglob("*")) if srv.exists() else []:
+            if f.is_file() and "__pycache__" not in f.parts:
+                detzip.write(z, f, f"THL/mcp-server/{f.relative_to(srv).as_posix()}")
     data = dest.read_bytes()
     return hashlib.sha256(data).hexdigest(), len(data)
 

@@ -13,9 +13,39 @@ namespace THL.Host;
 internal static class PyRunner
 {
     /// <summary>当前正在运行的命令上下文，供 Python 兼容层读取。</summary>
-    public static UIApplication? UIApp { get; private set; }
+    public static UIApplication? UIApp { get; internal set; }
 
     static string ShimDir => Path.Combine(Store.Root, "pylib");
+
+    /// <summary>建一个与插件运行时完全相同的 IronPython 引擎（标准库、pyrevit 兼容层、Revit API 都已登记）。AI 端口也用它。</summary>
+    internal static ScriptEngine NewEngine(params string[] extraDirs)
+    {
+        WriteShim();
+        var engine = Python.CreateEngine();
+        var paths = engine.GetSearchPaths().ToList();
+        var hostDir = Path.GetDirectoryName(typeof(PyRunner).Assembly.Location)!;
+        paths.Add(Path.Combine(hostDir, "lib")); // IronPython 标准库（随宿主一起部署）
+        paths.Add(ShimDir);
+        foreach (var d in extraDirs) if (!string.IsNullOrEmpty(d)) paths.Add(d);
+        engine.SetSearchPaths(paths);
+        // 把已加载的 Revit API / 宿主程序集直接登记给 IronPython，clr.AddReference 才能按名字找到
+        engine.Runtime.LoadAssembly(typeof(Autodesk.Revit.DB.Document).Assembly);
+        engine.Runtime.LoadAssembly(typeof(Autodesk.Revit.UI.UIApplication).Assembly);
+        engine.Runtime.LoadAssembly(typeof(PyRunner).Assembly);
+        // pyRevit 自带运行环境会预先引用这些 .NET 组件；这里同样登记，否则
+        // `from System.ComponentModel import INotifyPropertyChanged` 之类的导入会失败
+        foreach (var t in new[]
+        {
+            typeof(System.ComponentModel.INotifyPropertyChanged),
+            typeof(System.Collections.ObjectModel.ObservableCollection<object>),
+            typeof(System.Data.DataTable), typeof(System.Xml.XmlDocument),
+            typeof(System.Linq.Enumerable), typeof(System.Diagnostics.Process),
+            typeof(System.Windows.Markup.XamlReader), typeof(System.Windows.Window),
+            typeof(System.Text.RegularExpressions.Regex), typeof(System.Threading.Tasks.Task),
+        })
+            engine.Runtime.LoadAssembly(t.Assembly);
+        return engine;
+    }
 
     public static Result Run(Installed p, ExternalCommandData data, ref string message)
     {
@@ -23,34 +53,11 @@ internal static class PyRunner
         if (!File.Exists(script)) { message = "找不到脚本 " + script; return Result.Failed; }
 
         UIApp = data.Application;
-        WriteShim();
 
         ScriptEngine? engine = null;
         try
         {
-            engine = Python.CreateEngine();
-            var paths = engine.GetSearchPaths().ToList();
-            var hostDir = Path.GetDirectoryName(typeof(PyRunner).Assembly.Location)!;
-            paths.Add(Path.Combine(hostDir, "lib")); // IronPython 标准库（随宿主一起部署）
-            paths.Add(ShimDir);
-            paths.Add(p.Dir);
-            engine.SetSearchPaths(paths);
-            // 把已加载的 Revit API / 宿主程序集直接登记给 IronPython，clr.AddReference 才能按名字找到
-            engine.Runtime.LoadAssembly(typeof(Autodesk.Revit.DB.Document).Assembly);
-            engine.Runtime.LoadAssembly(typeof(Autodesk.Revit.UI.UIApplication).Assembly);
-            engine.Runtime.LoadAssembly(typeof(PyRunner).Assembly);
-            // pyRevit 自带运行环境会预先引用这些 .NET 组件；这里同样登记，否则
-            // `from System.ComponentModel import INotifyPropertyChanged` 之类的导入会失败
-            foreach (var t in new[]
-            {
-                typeof(System.ComponentModel.INotifyPropertyChanged),
-                typeof(System.Collections.ObjectModel.ObservableCollection<object>),
-                typeof(System.Data.DataTable), typeof(System.Xml.XmlDocument),
-                typeof(System.Linq.Enumerable), typeof(System.Diagnostics.Process),
-                typeof(System.Windows.Markup.XamlReader), typeof(System.Windows.Window),
-                typeof(System.Text.RegularExpressions.Regex), typeof(System.Threading.Tasks.Task),
-            })
-                engine.Runtime.LoadAssembly(t.Assembly);
+            engine = NewEngine(p.Dir);
 
             var stream = new MemoryStream();
             engine.Runtime.IO.SetOutput(stream, System.Text.Encoding.UTF8);

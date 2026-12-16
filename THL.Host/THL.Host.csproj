@@ -43,6 +43,9 @@
 
   <ItemGroup>
     <PackageReference Include="IronPython" Version="3.4.2" />
+    <!-- AI 端口（MCP）：Newtonsoft.Json 用于 JSON 桥接；Python 服务端脚本拷到输出目录的 mcp-server\ -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <None Include="Mcp\server\**\*.*" Exclude="Mcp\server\**\__pycache__\**" Link="mcp-server\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="IronPython.StdLib" Version="3.4.2" />
     <EmbeddedResource Include="pyrevit_shim.py" LogicalName="THL.Host.pyrevit_shim.py" />
     <EmbeddedResource Include="apply-update.ps1" LogicalName="THL.Host.apply-update.ps1" />
@@ -70,6 +73,8 @@
     </ItemGroup>
     <Copy SourceFiles="@(DeployFiles)" DestinationFolder="$(RevitAddinsDir)\THL" ContinueOnError="true" />
     <Copy SourceFiles="@(PyLib)" DestinationFiles="@(PyLib->'$(RevitAddinsDir)\THL\lib\%(RecursiveDir)%(Filename)%(Extension)')" ContinueOnError="true" />
+    <ItemGroup><McpSrv Include="$(TargetDir)mcp-server\**\*.*" /></ItemGroup>
+    <Copy SourceFiles="@(McpSrv)" DestinationFiles="@(McpSrv->'$(RevitAddinsDir)\THL\mcp-server\%(RecursiveDir)%(Filename)%(Extension)')" ContinueOnError="true" />
     <Message Importance="high" Text="Deployed THL.Host to $(RevitAddinsDir)" />
   </Target>
 
