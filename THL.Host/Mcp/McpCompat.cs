@@ -254,6 +254,7 @@ namespace THL.Host.Mcp
             if (color != null)
             {
                 ogs.SetProjectionLineColor(color);
+                ogs.SetCutLineColor(color);   // 平面里墙/楼板是被剖切的，只改投影线看不出颜色
                 if (solidPatternId != null && solidPatternId != ElementId.InvalidElementId)
                 {
 #if NETFRAMEWORK
@@ -262,9 +263,15 @@ namespace THL.Host.Mcp
                     var mCol = t.GetMethod("SetSurfaceForegroundPatternColor") ?? t.GetMethod("SetProjectionFillColor");
                     mId?.Invoke(ogs, new object[] { solidPatternId });
                     mCol?.Invoke(ogs, new object[] { color });
+                    var cId = t.GetMethod("SetCutForegroundPatternId") ?? t.GetMethod("SetCutFillPatternId");
+                    var cCol = t.GetMethod("SetCutForegroundPatternColor") ?? t.GetMethod("SetCutFillColor");
+                    cId?.Invoke(ogs, new object[] { solidPatternId });
+                    cCol?.Invoke(ogs, new object[] { color });
 #else
                     ogs.SetSurfaceForegroundPatternId(solidPatternId);
                     ogs.SetSurfaceForegroundPatternColor(color);
+                    ogs.SetCutForegroundPatternId(solidPatternId);
+                    ogs.SetCutForegroundPatternColor(color);
 #endif
                 }
             }
@@ -295,6 +302,27 @@ namespace THL.Host.Mcp
             if (!n.StartsWith("OST_", StringComparison.OrdinalIgnoreCase) &&
                 Enum.TryParse<BuiltInCategory>("OST_" + n, true, out var parsed2))
                 return parsed2;
+
+            // 英文显示名（AI 常这么传，中文版 Revit 的类别名却是中文）："Structural Framing" → OST_StructuralFraming，
+            // 复数去 s："Generic Models" → OST_GenericModel；再补几个名字和枚举对不上的
+            string compact = n.Replace(" ", "").Replace("_", "").Replace("-", "");
+            var enMap = new Dictionary<string, BuiltInCategory>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Pipes"] = BuiltInCategory.OST_PipeCurves,
+                ["Pipe"] = BuiltInCategory.OST_PipeCurves,
+                ["Ducts"] = BuiltInCategory.OST_DuctCurves,
+                ["Duct"] = BuiltInCategory.OST_DuctCurves,
+                ["CableTrays"] = BuiltInCategory.OST_CableTray,
+                ["Conduits"] = BuiltInCategory.OST_Conduit,
+                ["Beams"] = BuiltInCategory.OST_StructuralFraming,
+                ["Railings"] = BuiltInCategory.OST_StairsRailing,
+                ["Topography"] = BuiltInCategory.OST_Topography,
+            };
+            if (enMap.TryGetValue(compact, out var en)) return en;
+            if (Enum.TryParse<BuiltInCategory>("OST_" + compact, true, out var parsed3)) return parsed3;
+            if (compact.EndsWith("s", StringComparison.OrdinalIgnoreCase) &&
+                Enum.TryParse<BuiltInCategory>("OST_" + compact.Substring(0, compact.Length - 1), true, out var parsed4))
+                return parsed4;
 
             var cnMap = new Dictionary<string, BuiltInCategory>(StringComparer.OrdinalIgnoreCase)
             {

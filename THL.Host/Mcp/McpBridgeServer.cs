@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -137,6 +138,7 @@ namespace THL.Host.Mcp
                         var id = req["id"];
                         string method = req.Value<string>("method") ?? "";
                         var prms = req["params"] as JObject ?? new JObject();
+                        StripNulls(prms);   // Python 端可选参数传 None 会变成 JSON null：去掉，等同于没传
 
                         if (!TokenMatches(req.Value<string>("token")))
                         {
@@ -187,7 +189,23 @@ namespace THL.Host.Mcp
             }
         }
 
-        bool TokenMatches(string given)
+        static void StripNulls(JToken tok)
+        {
+            if (tok is JObject o)
+            {
+                foreach (var prop in o.Properties().ToList())
+                {
+                    if (prop.Value.Type == JTokenType.Null) prop.Remove();
+                    else StripNulls(prop.Value);
+                }
+            }
+            else if (tok is JArray a)
+            {
+                foreach (var it in a) StripNulls(it);
+            }
+        }
+
+                bool TokenMatches(string given)
         {
             if (string.IsNullOrEmpty(Token) || given == null || given.Length != Token.Length) return false;
             int diff = 0;

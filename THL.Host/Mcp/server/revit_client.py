@@ -143,7 +143,9 @@ class RevitBridgeClient:
 
     def call(self, method: str, params: Optional[Dict[str, Any]] = None, timeout: float = 120.0) -> Any:
         port = self._resolve_port()
-        resp = self._raw_call(port, method, params or {}, timeout=timeout)
+        # 可选参数为 None 时不发送（等同于没传），避免 Revit 端把 JSON null 当成数值解析出错
+        params = {k: v for k, v in (params or {}).items() if v is not None}
+        resp = self._raw_call(port, method, params, timeout=timeout)
         if not resp.get("ok"):
             err = resp.get("error") or {}
             raise RuntimeError(f"Revit 执行失败 [{err.get('code', -1)}]: {err.get('message', 'Unknown error')}")
