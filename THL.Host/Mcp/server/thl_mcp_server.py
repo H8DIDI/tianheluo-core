@@ -33,6 +33,38 @@ mcp = _BaseMcpServer(
 
 revit = RevitBridgeClient()
 
+# 工具出错时把原因原文交给 AI：mcp 2.x 对普通异常只返回「Error executing tool xxx」，原因被藏在服务端日志里
+try:
+    from mcp.server.mcpserver.exceptions import ToolError as _ToolError
+except ImportError:
+    try:
+        from mcp.server.fastmcp.exceptions import ToolError as _ToolError
+    except ImportError:
+        _ToolError = RuntimeError
+
+import functools as _functools
+
+_orig_tool = mcp.tool
+
+
+def _safe_tool(*dargs, **dkw):
+    deco = _orig_tool(*dargs, **dkw)
+
+    def wrap(fn):
+        @_functools.wraps(fn)
+        def inner(*a, **k):
+            try:
+                return fn(*a, **k)
+            except _ToolError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                raise _ToolError(str(e)) from e
+        return deco(inner)
+    return wrap
+
+
+mcp.tool = _safe_tool
+
 
 def _j(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False, indent=2)

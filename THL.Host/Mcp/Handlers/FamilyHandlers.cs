@@ -31,13 +31,20 @@ namespace THL.Host.Mcp.Handlers
             string nameContains = p.Value<string>("nameContains");
             int limit = Math.Max(1, Math.Min(1000, p.Value<int?>("limit") ?? 200));
 
+            BuiltInCategory? bicFilter = Compat.ResolveBuiltInCategory(category);
             var arr = new JArray();
             int total = 0;
             foreach (Family fam in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>().OrderBy(f => f.Name))
             {
                 string catName = fam.FamilyCategory?.Name ?? "";
-                if (!string.IsNullOrWhiteSpace(category) && catName.IndexOf(category, StringComparison.OrdinalIgnoreCase) < 0)
-                    continue;
+                if (!string.IsNullOrWhiteSpace(category))
+                {
+                    // 支持中文名、英文名、OST_ 枚举名
+                    bool hit = bicFilter.HasValue
+                        ? fam.FamilyCategory != null && Compat.IdVal(fam.FamilyCategory.Id) == (long)bicFilter.Value
+                        : catName.IndexOf(category, StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!hit) continue;
+                }
                 if (!string.IsNullOrWhiteSpace(nameContains) && fam.Name.IndexOf(nameContains, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
                 total++;

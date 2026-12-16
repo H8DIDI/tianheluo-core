@@ -352,12 +352,14 @@ namespace THL.Host.Mcp.Handlers
         {
             if (e.Location is LocationPoint lp && lp.Point != null)
             {
-                return new JObject
+                var o = new JObject
                 {
                     ["kind"] = "point",
                     ["point_mm"] = Compat.XyzToMmJson(lp.Point),
-                    ["rotation_deg"] = Math.Round(lp.Rotation * 180.0 / Math.PI, 3)
                 };
+                // 房间、空间等的定位点不支持 Rotation，读取会抛异常
+                try { o["rotation_deg"] = Math.Round(lp.Rotation * 180.0 / Math.PI, 3); } catch { }
+                return o;
             }
             if (e.Location is LocationCurve lc && lc.Curve != null)
             {
