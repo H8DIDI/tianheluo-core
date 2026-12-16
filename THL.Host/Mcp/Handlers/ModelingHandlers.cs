@@ -149,15 +149,16 @@ namespace THL.Host.Mcp.Handlers
                                 if (wt == null)
                                 {
                                     wt = baseBasicType.Duplicate(newName) as WallType;
+                                    allWallTypes.Add(wt);
+                                    // 改成单层（厚度=目标厚度，材质沿用原结构层）：把其它层宽度设成 0 会报「层宽度无效」
                                     var cs = wt.GetCompoundStructure();
                                     if (cs != null && cs.LayerCount > 0)
                                     {
                                         var layers = cs.GetLayers();
-                                        for (int li = 0; li < layers.Count; li++)
-                                            cs.SetLayerWidth(li, li == 0 ? targetFt : 0.0);
-                                        wt.SetCompoundStructure(cs);
+                                        var core = layers.FirstOrDefault(l => l.Function == MaterialFunctionAssignment.Structure) ?? layers[0];
+                                        var single = CompoundStructure.CreateSingleLayerCompoundStructure(MaterialFunctionAssignment.Structure, targetFt, core.MaterialId);
+                                        wt.SetCompoundStructure(single);
                                     }
-                                    allWallTypes.Add(wt);
                                 }
                             }
                         }
