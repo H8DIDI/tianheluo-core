@@ -25,6 +25,13 @@
     "select-by-value",
     "dup-instances",
     "room-tag-place",
-    "crop-fit"
+    "crop-fit",
+    "news-nook",
+    "desk-pulse",
+    "desk-cat",
+    "task-hud",
+    "word-float",
+    "clip-hub",
+    "view-snap"
   ]
 }

@@ -44,6 +44,9 @@ def build_pkg(pid, out_dir):
     desc = pack_2020.doc_of(text) or name
     mf = {"id": pid, "name": name, "version": ver, "description": desc, "category": cat,
           "revit": revit, "hostApi": 1, "type": "python", "script": "script.py", "glyph": glyph}
+    sf = ROOT / "python-src" / pid / "store.json"
+    if sf.exists() and json.loads(sf.read_text(encoding="utf-8")).get("network"):
+        mf["network"] = True     # 要联网的插件在 plugin.json 里如实声明（见 docs/ai_spec.md 第 9 节）
     pkg = out_dir / f"{pid}_{ver}.thlp"
     with detzip.create(pkg) as z:
         detzip.writestr(z, "plugin.json", json.dumps(mf, ensure_ascii=False, indent=2))
