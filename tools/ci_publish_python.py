@@ -1,0 +1,151 @@
+"""自动上架 Python 插件（给 GitHub Actions 用，也能在本机跑）：不编译 C#、不动宿主，只处理 tools/auto_publish.json 里列出的插件。
+
+对每个插件：
+  python-src/<id>/script.py 展开 `# @include` → 打成 .thlp（plugin.json + script.py，可复现）→ 用天河落私钥签名并验签
+  → 网站上还没有这个版本才上架：复制到 dl/ 和 dl/r2020/（删掉同 id 的旧版本文件），写进 plugins.json 和 plugins2020.json，
+    python-src/<id>/store.json 里有商店文案就生成 content/plugins/<id>.json（已有的不覆盖，手改过的文案保留）。
+  → 版本没变就跳过（不会重复上架，也不会因为重新签名改掉线上包）。
+最后运行网站的 tools/build_seo.py 和 tools/check_site.py。
+
+环境变量：THL_SITE_DIR 网站仓库目录（必需）；THL_SIGN_KEY 签名私钥 PEM 文件路径（见 thl_sign.py）。
+签名用的密钥必须和宿主内置的公钥一致（THL.Host/PkgSig.cs 的 Kid），否则直接停止，防止上架用户装不上的包。
+用法：python tools/ci_publish_python.py [--dry-run]"""
+import datetime
+import hashlib
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+TOOLS = pathlib.Path(__file__).resolve().parent
+ROOT = TOOLS.parent
+sys.path.insert(0, str(TOOLS))
+import detzip       # noqa: E402
+import thl_sign     # noqa: E402
+import pack_2020    # noqa: E402  (只用它的 PLUGINS 表和 expand/doc_of，不执行打包)
+
+SITE = pathlib.Path(os.environ.get("THL_SITE_DIR", ""))
+PMAP = json.loads((TOOLS / "plugin_map.json").read_text(encoding="utf-8"))["plugins"]
+TODAY = datetime.date.today().isoformat()
+CONTENT_KEYS = ("pitch", "seoTitle", "summary", "problem", "steps", "notes", "image")
+
+
+def host_kid():
+    m = re.search(r'const string Kid = "([0-9a-f]+)"', (ROOT / "THL.Host" / "PkgSig.cs").read_text(encoding="utf-8"))
+    return m.group(1) if m else None
+
+
+def build_pkg(pid, out_dir):
+    name, cat, ver, glyph, revit = pack_2020.PLUGINS[pid]
+    text = pack_2020.expand((ROOT / "python-src" / pid / "script.py").read_text(encoding="utf-8"))
+    compile(text, pid, "exec")
+    desc = pack_2020.doc_of(text) or name
+    mf = {"id": pid, "name": name, "version": ver, "description": desc, "category": cat,
+          "revit": revit, "hostApi": 1, "type": "python", "script": "script.py", "glyph": glyph}
+    pkg = out_dir / f"{pid}_{ver}.thlp"
+    with detzip.create(pkg) as z:
+        detzip.writestr(z, "plugin.json", json.dumps(mf, ensure_ascii=False, indent=2))
+        detzip.writestr(z, "script.py", text)
+    thl_sign.sign_thlp(pkg)
+    st, why = thl_sign.verify_thlp(pkg)
+    if st != "ok":
+        raise SystemExit(f"{pid}: 验签失败：{why}")
+    return mf, pkg
+
+
+def ver_tuple(v):
+    return tuple(int(x) for x in v.split("."))
+
+
+def entry(mf, pkg, store, r2020):
+    pid, size = mf["id"], pkg.stat().st_size
+    maturity = PMAP.get(pid, {}).get("status", "beta")
+    first = [l.strip() for l in mf["description"].splitlines() if l.strip()][0]
+    return {
+        "id": pid, "name": mf["name"], "en": pid, "category": PMAP.get(pid, {}).get("group", mf["category"]),
+        "summary": store.get("summary") or first, "description": mf["description"],
+        "features": store.get("features", []), "version": mf["version"], "revit": mf["revit"],
+        "size": f"{max(1, round(size / 1024))} KB", "status": maturity,
+        "sha256": hashlib.sha256(pkg.read_bytes()).hexdigest(), "hostApi": 1, "date": TODAY,
+        "maturity": maturity, "glyph": mf["glyph"], "color": "", "tier": "official",
+        "author": "", "license": "", "homepage": "",
+        "download": f"/api/dl/r2020-{pid}" if r2020 else f"/api/dl/{pid}",
+        "file": f"/dl/r2020/{pkg.name}" if r2020 else f"/dl/{pkg.name}",
+        **({"pitch": store["pitch"]} if store.get("pitch") else {}),
+    }
+
+
+def upsert(catalog_path, new_entry):
+    raw = catalog_path.read_text(encoding="utf-8")
+    data = json.loads(raw)
+    ps = data["plugins"]
+    for i, p in enumerate(ps):
+        if p["id"] == new_entry["id"]:
+            ps[i] = new_entry
+            break
+    else:
+        ps.append(new_entry)
+    catalog_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + ("\n" if raw.endswith("\n") else ""), encoding="utf-8")
+
+
+def live_version(catalog_path, pid):
+    for p in json.loads(catalog_path.read_text(encoding="utf-8"))["plugins"]:
+        if p["id"] == pid:
+            return p["version"]
+    return None
+
+
+def main():
+    dry = "--dry-run" in sys.argv
+    if not SITE.is_dir() or not (SITE / "plugins.json").exists():
+        raise SystemExit("THL_SITE_DIR 没指向网站仓库（找不到 plugins.json）")
+    kid = host_kid()
+    signer = thl_sign.kid_of(thl_sign.load_private().public_key())
+    if signer != kid:
+        raise SystemExit(f"签名私钥不对：私钥 kid={signer}，宿主内置 kid={kid}。用户装不上这样签的包，已停止。")
+    ids = json.loads((TOOLS / "auto_publish.json").read_text(encoding="utf-8"))["plugins"]
+    tmp = ROOT / "dist_auto"
+    tmp.mkdir(exist_ok=True)
+    published = []
+    for pid in ids:
+        if pid not in pack_2020.PLUGINS:
+            raise SystemExit(f"{pid} 不在 tools/pack_2020.py 的 PLUGINS 表里")
+        mf, pkg = build_pkg(pid, tmp)
+        cur = [v for v in (live_version(SITE / "plugins.json", pid), live_version(SITE / "plugins2020.json", pid)) if v]
+        if cur and all(ver_tuple(v) >= ver_tuple(mf["version"]) for v in cur) and len(cur) == 2:
+            print(f"跳过 {pid} {mf['version']}（线上已是这个版本）")
+            continue
+        print(f"上架 {pid} {mf['version']}（线上：{cur or '无'}）")
+        published.append(f"{pid} {mf['version']}")
+        if dry:
+            continue
+        sf = ROOT / "python-src" / pid / "store.json"
+        store = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else {}
+        for sub, r2020 in (("dl", False), ("dl/r2020", True)):
+            d = SITE / sub
+            d.mkdir(parents=True, exist_ok=True)
+            for old in d.glob(f"{pid}_*.thlp"):
+                old.unlink()
+            (d / pkg.name).write_bytes(pkg.read_bytes())
+            upsert(SITE / ("plugins2020.json" if r2020 else "plugins.json"), entry(mf, d / pkg.name, store, r2020))
+        cf = SITE / "content" / "plugins" / f"{pid}.json"
+        content = {k: store[k] for k in CONTENT_KEYS if k in store}
+        if content and not cf.exists():
+            cf.parent.mkdir(parents=True, exist_ok=True)
+            cf.write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if published and not dry:
+        for t in ("build_seo.py", "check_site.py"):
+            r = subprocess.run([sys.executable, str(SITE / "tools" / t)], cwd=SITE)
+            if r.returncode != 0:
+                raise SystemExit(f"网站 {t} 未通过")
+    print("本次上架：" + ("、".join(published) if published else "无"))
+    gh_out = os.environ.get("GITHUB_OUTPUT")
+    if gh_out:
+        with open(gh_out, "a", encoding="utf-8") as f:
+            f.write("published=" + "、".join(published) + "\n")
+
+
+if __name__ == "__main__":
+    main()
