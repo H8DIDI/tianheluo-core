@@ -370,6 +370,11 @@
     "vt-transfer": {"group": "图纸视图", "status": "beta"},
     "unhide-all": {"group": "图纸视图", "status": "beta"},
     "pipe-slope": {"group": "管线调整", "status": "beta"},
-    "cost-estimate": {"group": "结构与算量", "status": "beta"}
+    "cost-estimate": {"group": "结构与算量", "status": "beta"},
+    "level-change": {"group": "图纸视图", "status": "beta"},
+    "where-visible": {"group": "图纸视图", "status": "beta"},
+    "section-box-fit": {"group": "图纸视图", "status": "beta"},
+    "crop-copy": {"group": "图纸视图", "status": "beta"},
+    "filter-audit": {"group": "图纸视图", "status": "beta"}
   }
 }
