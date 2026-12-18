@@ -85,6 +85,11 @@ PLUGINS = {
     "模型网页预览漫游": ("web-preview", "导出", "网"),
     "围护结构能耗粗评": ("energy-score", "模型维护", "能"),
     "模型巡检视点": ("model-patrol", "模型维护", "巡"),
+    "净高与覆土检查": ("clearance-check", "管线调整", "净"),
+    "常用族库一键载入": ("family-lib", "模型维护", "族"),
+    "共享参数批量添加": ("param-bind", "模型维护", "参"),
+    "管网纵断面图": ("pipe-profile", "井与管线", "纵"),
+    "测量点生成地形": ("survey-topo", "井与管线", "地"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

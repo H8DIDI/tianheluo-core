@@ -347,6 +347,11 @@
     "sheet-qr": {"group": "图纸视图", "status": "beta"},
     "web-preview": {"group": "导出", "status": "beta"},
     "energy-score": {"group": "模型维护", "status": "beta"},
-    "model-patrol": {"group": "模型维护", "status": "beta"}
+    "model-patrol": {"group": "模型维护", "status": "beta"},
+    "clearance-check": {"group": "管线调整", "status": "beta"},
+    "family-lib": {"group": "模型维护", "status": "beta"},
+    "param-bind": {"group": "模型维护", "status": "beta"},
+    "pipe-profile": {"group": "井与管线", "status": "beta"},
+    "survey-topo": {"group": "井与管线", "status": "beta"}
   }
 }
