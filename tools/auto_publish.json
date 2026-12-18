@@ -62,7 +62,14 @@
     "zone-sheets",
     "sheet-manager",
     "view-manager",
-    "issue-manager"
+    "issue-manager",
+    "news-nook",
+    "desk-pulse",
+    "desk-cat",
+    "task-hud",
+    "word-float",
+    "clip-hub",
+    "view-snap"
   ],
   "dotnet": [
     "bank-break",

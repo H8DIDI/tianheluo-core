@@ -179,5 +179,83 @@ boxes = [((i, i), (i + 1, i + 1)) for i in range(99)] + [((1000, 1000), (1001, 1
 check("crop 剔除离群", ns["union_box"](ns["trim_outliers"](boxes))[1][0] < 1000)
 check("crop 少量不剔除", len(ns["trim_outliers"](boxes[:10])) == 10)
 
+# ---- 工位小工具（常驻面板）----
+import datetime as _dt
+ns = load("desk-pulse")
+st = ns["default_settings"]()
+check("pulse 默认全开", all(v["on"] for v in st["items"].values()))
+last = {r[0]: 0.0 for r in ns["REMINDERS"]}
+check("pulse 20 分钟只到护眼", ns["due_ids"](last, st, 20 * 60) == ["eyes"], ns["due_ids"](last, st, 20 * 60))
+st["items"]["eyes"]["on"] = False
+check("pulse 关掉不提醒", ns["due_ids"](last, st, 20 * 60) == [])
+q = ns["parse_quiet"]("12:00-13:30，23:00-1:00, 乱写")
+check("pulse 解析不打扰", q == [(720, 810), (1380, 60)], q)
+check("pulse 午休内", ns["in_quiet"](750, q) and not ns["in_quiet"](900, q))
+check("pulse 跨午夜", ns["in_quiet"](30, q) and ns["in_quiet"](1400, q))
+check("pulse 提肛 20 步", len(ns["steps_for"]("kegel")) == 20)
+check("pulse mmss", ns["mmss"](125) == "2:05" and ns["mmss"](-3) == "0:00")
+
+ns = load("desk-cat")
+dx, dy = ns["pupil_offset"](0, 0, 400, 0)
+check("cat 瞳孔最多 3", abs(dx - 3.0) < 1e-9 and dy == 0)
+check("cat 按住只算一次", ns["edges"]({1, 2}, {1, 2, 3}) == 1 and ns["edges"]({1}, {1}) == 0)
+check("cat 睡觉", ns["mood"](0, 0, 31 * 60) == "sleep" and ns["mood"](10, 0, 5) == "awake")
+check("cat 里程碑", ns["milestone_hit"](99, 101) == 100 and ns["milestone_hit"](101, 102) is None)
+
+ns = load("task-hud")
+td = _dt.date(2026, 12, 18)   # 周五
+check("hud 剩几天", ns["due_status"]("2026-12-21", td) == ("剩 3 天", "ok"))
+check("hud 今天", ns["due_status"]("2026-12-18", td)[1] == "today")
+check("hud 逾期", ns["due_status"]("2026-12-15", td) == ("逾期 3 天", "late"))
+tasks = [{"due": "2026-12-15"}, {"due": "2026-12-10", "done": True}, {"due": "2026-12-17"}]
+check("hud 拖延债", ns["debt_days"](tasks, td) == 4)
+check("hud 周五是今天", ns["quick_due"]("周五", td) == "2026-12-18")
+check("hud 下周一", ns["quick_due"]("下周一", td) == "2026-12-21")
+check("hud 久未处理", len(ns["stale_tasks"]([{"due": "2026-12-01"}, {"due": "2026-12-17"}], td)) == 1)
+check("hud 静音无台词", ns["pick_line"]("静音", "add", 3) == "")
+check("hud 台词填数", "5" in ns["pick_line"]("毒舌监理", "overdue", 0, n=5))
+
+ns = load("news-nook")
+h = "<p>你好&nbsp;世界</p><script>x</script><br/>第二行 &amp; &#26631;"
+check("news 去 HTML", ns["strip_html"](h) == "你好 世界\n\n第二行 & 标", repr(ns["strip_html"](h)))
+check("news 摘要到句号", ns["summarize"]("一句话。" * 60, 30).endswith("。"))
+check("news RSS 时间", ns["parse_time"]("Fri, 18 Dec 2026 08:05:00 +0800") == "2026-12-18 08:05")
+check("news Atom 时间", ns["parse_time"]("2026-12-18T08:05:00Z") == "2026-12-18 08:05")
+m = ns["merge_items"]([{"link": "a", "time": "1"}], [{"link": "a", "time": "3"}, {"link": "b", "time": "2"}])
+check("news 去重排序", [x["link"] for x in m] == ["a", "b"] and m[0]["time"] == "3", m)
+check("news 地址校验", ns["valid_feed_url"]("https://sspai.com/feed") and not ns["valid_feed_url"]("ftp://x"))
+check("news 默认订阅地址都合法", all(ns["valid_feed_url"](u) for g, n, u in ns["DEFAULT_FEEDS"]))
+
+ns = load("view-snap")
+pts = ns["arrow_head"](0, 0, 10, 0, 2)
+check("snap 箭头尖在终点", pts[0] == (10, 0) and all(p[0] < 10 for p in pts[1:]))
+check("snap 线宽", ns["stroke_for"](1920) == 4.0 and ns["stroke_for"](100) == 2.0)
+check("snap 矩形", ns["rect_norm"](5, 6, 1, 2) == (1, 2, 4, 4))
+check("snap 文件名", ns["safe_filename"]('项目:A/B*1') == "项目_A_B_1")
+check("snap 裁到屏幕", ns["clamp_rect"](-10, -10, 100, 100, 0, 0, 50, 50) == (0, 0, 50, 50))
+check("snap 屏幕外为空", ns["clamp_rect"](100, 100, 200, 200, 0, 0, 50, 50) is None)
+
+ns = load("word-float")
+c = ns["review"]({}, True, td)
+check("word 答对进一盒", c["box"] == 1 and c["due"] == "2026-12-19")
+c = ns["review"]({"box": 4}, False, td)
+check("word 答错回零", c["box"] == 0 and c["due"] == "2026-12-18")
+ws = [("a", "甲"), ("b", "乙"), ("c", "丙")]
+cards = {"B|b": {"box": 2, "due": "2026-12-17"}}
+check("word 先复习到期", ns["pick_next"](ws, cards, td, "B") == ("b", "乙"))
+check("word 再学新词", ns["pick_next"](ws, {}, td, "B", avoid="a") == ("b", "乙"))
+check("word 新词限量", ns["pick_next"](ws, {}, td, "B", new_today=20) is None)
+check("word 词表解析", ns["parse_wordlist"]("# 注释\nbeam,梁\ncolumn\t柱\n\nbad") == [("beam", "梁"), ("column", "柱")])
+check("word 进度", ns["progress"](ws, {"B|a": {"box": 5}, "B|b": {"box": 1}}, "B") == (2, 1, 3))
+check("word 词书各 40 个且不重复", all(len(v) == 40 and len(set(w for w, m in v)) == 40 for v in ns["BOOKS"].values()))
+
+ns = load("clip-hub")
+hh = ns["add_history"](["a", "b"], "b")
+check("clip 重复挪前", hh == ["b", "a"])
+check("clip 空白忽略", ns["add_history"](["a"], "  ") == ["a"])
+check("clip 上限", len(ns["add_history"]([str(i) for i in range(100)], "x")) == 100)
+check("clip 变量", ns["expand_vars"]("{date} {date_cn}", _dt.datetime(2026, 12, 18, 9, 5)) == "2026-12-18 2026年12月18日")
+check("clip 搜索", ns["matches"]("图纸 说明 A", "说明 图") and not ns["matches"]("abc", "x"))
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
