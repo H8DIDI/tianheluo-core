@@ -133,6 +133,7 @@
     "well-depth"
   ],
   "acad": [
-    "dwg-audit"
+    "dwg-audit",
+    "well-extract"
   ]
 }
