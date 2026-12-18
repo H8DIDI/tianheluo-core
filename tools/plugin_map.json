@@ -4,42 +4,57 @@
     {
       "name": "井大样出图",
       "color": "#818CF8",
-      "desc": "从一口井到一张报审图：配置、展开图、标注、排版、规格表、图号。"
+      "desc": "做井大样报审图的整条流水线：项目配置 → 展开图 → 标注 → 排版 → 规格表 → 图号。按顺序用。"
     },
     {
       "name": "井与管线",
       "color": "#3FA9FF",
-      "desc": "井和排管的建模整理：编号、井深、排管贴井、分区、参数、族、垫层、控制点，以及井表核对、工程量、RFI 取证。"
+      "desc": "井和排管建模整理：编号、井深、排管贴井、分区、族、垫层、控制点、纵断面、地形，以及井表核对和 RFI 取证。"
     },
     {
       "name": "管线调整",
       "color": "#14B8A6",
-      "desc": "水管、风管、桥架、线管的小工具：翻弯、绕行、并线、打断、还原、碰撞和连续性检查。每个工具只做一件事，各自独立。"
+      "desc": "水管、风管、桥架、线管改线：翻弯、绕行、并线、打断、还原、对齐标高，以及碰撞、坡度、连续性检查。"
     },
     {
       "name": "结构与算量",
       "color": "#10B981",
-      "desc": "柱和基础配筋、钢筋三维查看、框选提量。"
+      "desc": "配筋、钢筋显示、楼板马凳筋、批量连接，以及框选提量、分层汇总、单价估算。"
     },
     {
-      "name": "图纸视图",
+      "name": "图纸与导出",
       "color": "#06B6D4",
-      "desc": "任何项目通用的图纸、视图、明细表和标注管理。"
+      "desc": "出图收尾：图纸批量改号、排版上图、分区出图、预览校核、签发、二维码验版，导出 DWG / NWC / 网页。"
     },
     {
-      "name": "导出",
-      "color": "#F59E0B",
-      "desc": "批量导出 DWG / PDF / NWC，以及能在手机上看的模型网页。"
+      "name": "视图与显示",
+      "color": "#38BDF8",
+      "desc": "视图批量建、裁剪、过滤器、样板、隐藏恢复、着色高亮、截图，让模型在视图里看得清。"
     },
     {
-      "name": "模型维护",
+      "name": "标注与标记",
+      "color": "#E879F9",
+      "desc": "自动打标记、标尺寸、建图例、对齐整理标记、查漏标、批量改文字。"
+    },
+    {
+      "name": "参数与族",
+      "color": "#FB923C",
+      "desc": "批量填参数、按值筛选、明细表 Excel 互导、共享参数、族库载入、族改名、构件信息导出。"
+    },
+    {
+      "name": "模型检查与清理",
       "color": "#A78BFA",
-      "desc": "整个模型的巡检，以及方案阶段的能耗粗评。"
+      "desc": "交图前体检：规则质检、规范校核、重复构件和类型、工作集、模型对比、清理瘦身、能耗粗评。"
     },
     {
       "name": "协同联结",
       "color": "#84CC16",
-      "desc": "让 Revit 和外面连起来：Power BI / Excel 数据、Navisworks 碰撞、局域网手机扫码、项目文件夹、报审记录。"
+      "desc": "让 Revit 和外面连起来：Power BI / Excel、Navisworks 碰撞、CAD 对位、局域网扫码、项目文件夹、报审记录。"
+    },
+    {
+      "name": "工位小工具",
+      "color": "#F472B6",
+      "desc": "不碰模型的常驻小窗：资讯、久坐提醒、待办、背单词、剪贴板历史、工位猫。只读，随开随关。"
     }
   ],
   "status": {
@@ -196,39 +211,39 @@
       "status": "tested"
     },
     "sheet-manager": {
-      "group": "图纸视图",
+      "group": "图纸与导出",
       "status": "beta"
     },
     "view-manager": {
-      "group": "图纸视图",
+      "group": "视图与显示",
       "status": "beta"
     },
     "issue-manager": {
-      "group": "图纸视图",
+      "group": "图纸与导出",
       "status": "beta"
     },
     "plan-batch": {
-      "group": "图纸视图",
+      "group": "视图与显示",
       "status": "beta"
     },
     "sheet-preview": {
-      "group": "图纸视图",
+      "group": "图纸与导出",
       "status": "tested"
     },
     "tag-check": {
-      "group": "图纸视图",
+      "group": "标注与标记",
       "status": "beta"
     },
     "schedule-excel": {
-      "group": "图纸视图",
+      "group": "参数与族",
       "status": "tested"
     },
     "export-dwg": {
-      "group": "导出",
+      "group": "图纸与导出",
       "status": "proven"
     },
     "export-nwc": {
-      "group": "导出",
+      "group": "图纸与导出",
       "status": "tested"
     },
     "well-sync": {
@@ -314,48 +329,48 @@
       "status": "beta"
     },
     "tag-tidy": {
-      "group": "图纸视图",
+      "group": "标注与标记",
       "status": "beta"
     },
-    "tag-align": {"group": "图纸视图", "status": "beta"},
+    "tag-align": {"group": "标注与标记", "status": "beta"},
     "snap-to-face": {"group": "管线调整", "status": "beta"},
-    "family-rename": {"group": "图纸视图", "status": "beta"},
-    "model-lint": {"group": "图纸视图", "status": "beta"},
+    "family-rename": {"group": "参数与族", "status": "beta"},
+    "model-lint": {"group": "模型检查与清理", "status": "beta"},
     "slab-chairs": {"group": "结构与算量", "status": "beta"},
     "join-batch": {"group": "结构与算量", "status": "beta"},
-    "dup-types": {"group": "图纸视图", "status": "beta"},
+    "dup-types": {"group": "模型检查与清理", "status": "beta"},
     "pipe-merge": {"group": "管线调整", "status": "beta"},
     "qty-summary": {"group": "结构与算量", "status": "beta"},
-    "sheet-pack": {"group": "图纸视图", "status": "beta"},
-    "view-maker": {"group": "图纸视图", "status": "beta"},
-    "tag-auto": {"group": "图纸视图", "status": "beta"},
-    "dim-auto": {"group": "图纸视图", "status": "beta"},
-    "legend-maker": {"group": "图纸视图", "status": "beta"},
-    "assembly-sheets": {"group": "图纸视图", "status": "beta"},
-    "section-check": {"group": "图纸视图", "status": "beta"},
-    "zone-sheets": {"group": "图纸视图", "status": "beta"},
-    "color-by-param": {"group": "图纸视图", "status": "beta"},
-    "model-diff": {"group": "图纸视图", "status": "beta"},
-    "param-combine": {"group": "图纸视图", "status": "beta"},
-    "param-lookup": {"group": "图纸视图", "status": "beta"},
-    "select-by-value": {"group": "图纸视图", "status": "beta"},
-    "dup-instances": {"group": "图纸视图", "status": "beta"},
-    "room-tag-place": {"group": "图纸视图", "status": "beta"},
-    "crop-fit": {"group": "图纸视图", "status": "beta"},
+    "sheet-pack": {"group": "图纸与导出", "status": "beta"},
+    "view-maker": {"group": "视图与显示", "status": "beta"},
+    "tag-auto": {"group": "标注与标记", "status": "beta"},
+    "dim-auto": {"group": "标注与标记", "status": "beta"},
+    "legend-maker": {"group": "标注与标记", "status": "beta"},
+    "assembly-sheets": {"group": "图纸与导出", "status": "beta"},
+    "section-check": {"group": "图纸与导出", "status": "beta"},
+    "zone-sheets": {"group": "图纸与导出", "status": "beta"},
+    "color-by-param": {"group": "视图与显示", "status": "beta"},
+    "model-diff": {"group": "模型检查与清理", "status": "beta"},
+    "param-combine": {"group": "参数与族", "status": "beta"},
+    "param-lookup": {"group": "参数与族", "status": "beta"},
+    "select-by-value": {"group": "参数与族", "status": "beta"},
+    "dup-instances": {"group": "模型检查与清理", "status": "beta"},
+    "room-tag-place": {"group": "标注与标记", "status": "beta"},
+    "crop-fit": {"group": "视图与显示", "status": "beta"},
     "news-nook": {"group": "工位小工具", "status": "beta"},
     "desk-pulse": {"group": "工位小工具", "status": "beta"},
     "desk-cat": {"group": "工位小工具", "status": "beta"},
     "task-hud": {"group": "工位小工具", "status": "beta"},
     "word-float": {"group": "工位小工具", "status": "beta"},
     "clip-hub": {"group": "工位小工具", "status": "beta"},
-    "view-snap": {"group": "图纸视图", "status": "beta"},
-    "sheet-qr": {"group": "图纸视图", "status": "beta"},
-    "web-preview": {"group": "导出", "status": "beta"},
-    "energy-score": {"group": "模型维护", "status": "beta"},
-    "model-patrol": {"group": "模型维护", "status": "beta"},
+    "view-snap": {"group": "视图与显示", "status": "beta"},
+    "sheet-qr": {"group": "图纸与导出", "status": "beta"},
+    "web-preview": {"group": "图纸与导出", "status": "beta"},
+    "energy-score": {"group": "模型检查与清理", "status": "beta"},
+    "model-patrol": {"group": "模型检查与清理", "status": "beta"},
     "clearance-check": {"group": "管线调整", "status": "beta"},
-    "family-lib": {"group": "模型维护", "status": "beta"},
-    "param-bind": {"group": "模型维护", "status": "beta"},
+    "family-lib": {"group": "参数与族", "status": "beta"},
+    "param-bind": {"group": "参数与族", "status": "beta"},
     "pipe-profile": {"group": "井与管线", "status": "beta"},
     "survey-topo": {"group": "井与管线", "status": "beta"},
     "bi-feed": {"group": "协同联结", "status": "beta"},
@@ -363,31 +378,31 @@
     "lan-view": {"group": "协同联结", "status": "beta"},
     "proj-vault": {"group": "协同联结", "status": "beta"},
     "submit-log": {"group": "协同联结", "status": "beta"},
-    "code-check": {"group": "模型维护", "status": "beta"},
-    "model-health": {"group": "模型维护", "status": "beta"},
-    "text-replace": {"group": "图纸视图", "status": "beta"},
-    "filter-copy": {"group": "图纸视图", "status": "beta"},
-    "vt-transfer": {"group": "图纸视图", "status": "beta"},
-    "unhide-all": {"group": "图纸视图", "status": "beta"},
+    "code-check": {"group": "模型检查与清理", "status": "beta"},
+    "model-health": {"group": "模型检查与清理", "status": "beta"},
+    "text-replace": {"group": "标注与标记", "status": "beta"},
+    "filter-copy": {"group": "视图与显示", "status": "beta"},
+    "vt-transfer": {"group": "视图与显示", "status": "beta"},
+    "unhide-all": {"group": "视图与显示", "status": "beta"},
     "pipe-slope": {"group": "管线调整", "status": "beta"},
     "cost-estimate": {"group": "结构与算量", "status": "beta"},
-    "level-change": {"group": "图纸视图", "status": "beta"},
-    "where-visible": {"group": "图纸视图", "status": "beta"},
-    "section-box-fit": {"group": "图纸视图", "status": "beta"},
-    "crop-copy": {"group": "图纸视图", "status": "beta"},
-    "filter-audit": {"group": "图纸视图", "status": "beta"},
-    "room-mass": {"group": "图纸视图", "status": "beta"},
+    "level-change": {"group": "参数与族", "status": "beta"},
+    "where-visible": {"group": "图纸与导出", "status": "beta"},
+    "section-box-fit": {"group": "视图与显示", "status": "beta"},
+    "crop-copy": {"group": "视图与显示", "status": "beta"},
+    "filter-audit": {"group": "视图与显示", "status": "beta"},
+    "room-mass": {"group": "视图与显示", "status": "beta"},
     "lpd-calc": {"group": "管线调整", "status": "beta"},
-    "workset-check": {"group": "图纸视图", "status": "beta"},
+    "workset-check": {"group": "模型检查与清理", "status": "beta"},
     "space-from-rooms": {"group": "管线调整", "status": "beta"},
-    "door-swing": {"group": "图纸视图", "status": "beta"},
-    "datum-tidy": {"group": "图纸视图", "status": "beta"},
-    "graphics-reset": {"group": "图纸视图", "status": "beta"},
-    "filter-by-value": {"group": "图纸视图", "status": "beta"},
+    "door-swing": {"group": "参数与族", "status": "beta"},
+    "datum-tidy": {"group": "视图与显示", "status": "beta"},
+    "graphics-reset": {"group": "视图与显示", "status": "beta"},
+    "filter-by-value": {"group": "视图与显示", "status": "beta"},
     "match-elevation": {"group": "管线调整", "status": "beta"},
-    "views-by-workset": {"group": "图纸视图", "status": "beta"},
-    "highlight-sel": {"group": "图纸视图", "status": "beta"},
+    "views-by-workset": {"group": "视图与显示", "status": "beta"},
+    "highlight-sel": {"group": "视图与显示", "status": "beta"},
     "sel-sum": {"group": "结构与算量", "status": "beta"},
-    "element-inspect": {"group": "模型维护", "status": "beta"}
+    "element-inspect": {"group": "参数与族", "status": "beta"}
   }
 }
