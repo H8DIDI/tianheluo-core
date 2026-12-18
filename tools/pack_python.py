@@ -108,6 +108,11 @@ PLUGINS = {
     "三维剖切框框住所选": ("section-box-fit", "图纸视图", "框"),
     "裁剪区域复制到视图": ("crop-copy", "图纸视图", "范"),
     "视图过滤器使用情况": ("filter-audit", "图纸视图", "查"),
+    "房间生成体块": ("room-mass", "图纸视图", "块"),
+    "照明功率密度计算": ("lpd-calc", "管线调整", "照"),
+    "工作集归属检查": ("workset-check", "图纸视图", "集"),
+    "按链接房间建空间": ("space-from-rooms", "管线调整", "间"),
+    "门开启方向填写": ("door-swing", "图纸视图", "门"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
