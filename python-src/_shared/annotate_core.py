@@ -2106,7 +2106,7 @@ def _prune_unused_traces(view):
                 continue
         for cid in list(_TRACE_CREATED):
             try:
-                if int(cid.Value) not in used:
+                if (thl_eid(cid)) not in used:
                     doc.Delete(cid)
             except:
                 pass
@@ -2431,7 +2431,7 @@ def _load_sheet_caches():
             v = doc.GetElement(vp.ViewId)
             if v is None or v.IsTemplate:
                 continue
-            names.setdefault(int(vp.SheetId.Value), []).append(v.Name or u'')
+            names.setdefault((thl_eid(vp.SheetId)), []).append(v.Name or u'')
         except:
             continue
     _SHEET_VIEWNAMES[0] = names

@@ -1,10 +1,10 @@
 {
   "id": "mep-break",
   "name": "管线打断",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "和 Revit 的 SL（拆分图元）一样用：直接在水管、风管、桥架或线管上点要断开的位置，连续点、Esc 结束，平面、剖面、三维视图都能点（立管也行）。两段之间自动接接头件（风管类型没配活接头、桥架和线管没有接头件时直接对接），系统、保温层和风管内衬都保持。",
   "category": "管线调整",
-  "revit": "2026",
+  "revit": "2018-2026",
   "hostApi": 1,
   "dll": "MepBreak.dll",
   "entry": "KaifaTools.Commands.MepBreakCommand",

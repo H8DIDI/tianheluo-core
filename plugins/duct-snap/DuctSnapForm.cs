@@ -143,7 +143,7 @@ public sealed class DuctSnapForm : Form
         _into.Increment = 10;
         _into.Width = 64;
         _into.Margin = new Padding(3, 5, 3, 3);
-        _into.Value = (decimal)Math.Clamp(DuctSnapRules.Load(out _).IntoWallMm, 0, 1000);
+        _into.Value = (decimal)Math.Max(0, Math.Min(DuctSnapRules.Load(out _).IntoWallMm, 1000));
         buttons.Controls.Add(_into);
         buttons.Controls.Add(new Label { AutoSize = true, Text = "mm（0=贴平内壁）", Padding = new Padding(0, 8, 12, 0) });
         buttons.Controls.Add(Btn("重新检查", () => { SaveInto(); Requested?.Invoke(new DuctSnapRequest(DuctSnapRequestKind.Recheck)); }));

@@ -169,6 +169,29 @@ public static class ScheduleService
         return plan;
     }
 
+#if NETFRAMEWORK
+    /// <summary>同一个 net472 DLL 要在 2018~2024 都能跑：2021 及以前用 Definition.UnitType，2022 起改成 GetDataType()（ForgeTypeId），
+    /// UnitFormatUtils.TryParse 的重载也跟着变。这里用反射按「在不在」挑，不在编译期绑死某一种。</summary>
+    static bool TryParseUnits(Units units, Definition def, string text, out double value)
+    {
+        value = 0;
+        object? spec = def.GetType().GetMethod("GetDataType", Type.EmptyTypes)?.Invoke(def, null)
+                    ?? def.GetType().GetMethod("GetSpecTypeId", Type.EmptyTypes)?.Invoke(def, null)
+                    ?? def.GetType().GetProperty("UnitType")?.GetValue(def);
+        if (spec == null) return false;
+        foreach (var m in typeof(UnitFormatUtils).GetMethods())
+        {
+            if (m.Name != "TryParse") continue;
+            var ps = m.GetParameters();
+            if (ps.Length != 4 || !ps[1].ParameterType.IsInstanceOfType(spec) || ps[2].ParameterType != typeof(string)) continue;
+            var args = new object?[] { units, spec, text, 0.0 };
+            if (m.Invoke(null, args) is bool ok && ok) { value = (double)args[3]!; return true; }
+            return false;
+        }
+        return false;
+    }
+#endif
+
     /// <summary>数值参数按数值比较：Excel 里的「2400」「2400.0」「2,400」和 Revit 的 2400 mm 是同一个值，不算改动。</summary>
     static bool SameNumber(Document doc, Parameter p, string cell)
     {
@@ -178,7 +201,7 @@ public static class ScheduleService
                 return int.TryParse(cell.Replace(",", ""), out var i) && i == p.AsInteger();
             if (p.StorageType != StorageType.Double) return false;
 #if NETFRAMEWORK
-            if (!UnitFormatUtils.TryParse(doc.GetUnits(), p.Definition.UnitType, cell.Replace(",", ""), out double v)) return false;
+            if (!TryParseUnits(doc.GetUnits(), p.Definition, cell.Replace(",", ""), out double v)) return false;
 #else
             if (!UnitFormatUtils.TryParse(doc.GetUnits(), p.Definition.GetDataType(), cell.Replace(",", ""), out double v)) return false;
 #endif

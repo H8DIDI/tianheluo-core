@@ -301,7 +301,7 @@ def _lc_main():
             sd.FileName = u'井表核对_%s.xlsx' % time.strftime(u'%Y%m%d_%H%M')
             if sd.ShowDialog() == WF.DialogResult.OK:
                 data = [[u'问题', u'井号', u'模型类型', u'说明', u'清单位置', u'构件ID']] + \
-                       [[r[0], r[1], r[2], r[3], r[4], r[5].Value if r[5] is not None else u''] for r in rows]
+                       [[r[0], r[1], r[2], r[3], r[4], thl_eid(r[5]) if r[5] is not None else u''] for r in rows]
                 xlsx_write(sd.FileName, [(u'核对结果', data, {'widths': [18, 12, 34, 56, 20, 12], 'header_rows': 1})])
                 try:
                     System.Diagnostics.Process.Start(u'explorer.exe', u'/select,"%s"' % sd.FileName)
@@ -355,16 +355,16 @@ def main():
             dlg.FileName = u'井大样体检_%s.xlsx' % time.strftime('%Y%m%d_%H%M')
             if dlg.ShowDialog() == WF.DialogResult.OK:
                 data = [[u'级别', u'类别', u'井号', u'图纸号', u'问题', u'建议', u'构件ID']] + \
-                       [[r[0], r[1], r[2], r[3], r[4], r[5], r[6].Value if r[6] is not None else u''] for r in rows]
+                       [[r[0], r[1], r[2], r[3], r[4], r[5], thl_eid(r[6]) if r[6] is not None else u''] for r in rows]
                 xlsx_write(dlg.FileName, [(u'问题清单', data, {'widths': [8, 14, 12, 12, 70, 36, 12], 'header_rows': 1})])
                 try:
                     System.Diagnostics.Process.Start(u'explorer.exe', u'/select,"%s"' % dlg.FileName)
                 except Exception:
                     pass
         ids = [r[6] for r in rows if r[6] is not None]
-        if ids and forms.alert(u'要在模型里选中这 %d 口有问题的井吗？（方便框选后隔离、查看）' % len(set(i.Value for i in ids)), title=TITLE, ok=False, yes=True, no=True):
+        if ids and forms.alert(u'要在模型里选中这 %d 口有问题的井吗？（方便框选后隔离、查看）' % len(set(thl_eid(i) for i in ids)), title=TITLE, ok=False, yes=True, no=True):
             from System.Collections.Generic import List
-            uidoc.Selection.SetElementIds(List[DB.ElementId](list(dict((i.Value, i) for i in ids).values())))
+            uidoc.Selection.SetElementIds(List[DB.ElementId](list(dict((thl_eid(i), i) for i in ids).values())))
     except Exception:
         forms.alert(u'出错了：\n' + traceback.format_exc(), title=TITLE)
 

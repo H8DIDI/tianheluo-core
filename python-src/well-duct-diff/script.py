@@ -365,7 +365,7 @@ def ensure_params(cfg):
         for n, ty in need:
             cats = app.Create.NewCategorySet()
             cats.Insert(doc.Settings.Categories.get_Item(GEN))
-            doc.ParameterBindings.Insert(grp.Definitions.get_Item(n), app.Create.NewInstanceBinding(cats), DB.GroupTypeId.Data)
+            thl_bind(doc, grp.Definitions.get_Item(n), app.Create.NewInstanceBinding(cats), 'Data')
         t.Commit()
     except Exception:
         if t.HasStarted() and not t.HasEnded():
@@ -461,7 +461,7 @@ def make_schedule(cfg):
     t = DB.Transaction(doc, '建井接入排管高差明细表')
     t.Start()
     try:
-        vs = DB.ViewSchedule.CreateSchedule(doc, DB.ElementId(GEN))
+        vs = DB.ViewSchedule.CreateSchedule(doc, thl_make_eid(GEN))
         vs.Name = name
         sd = vs.Definition
         avail = {}
@@ -494,7 +494,10 @@ def make_schedule(cfg):
         try:
             fo = DB.FormatOptions()
             fo.UseDefault = False
-            fo.SetUnitTypeId(DB.UnitTypeId.Millimeters)
+            if hasattr(fo, 'SetUnitTypeId'):                    # 2021+
+                fo.SetUnitTypeId(DB.UnitTypeId.Millimeters)
+            else:
+                fo.DisplayUnits = DB.DisplayUnitType.DUT_MILLIMETERS
             fo.Accuracy = 1.0
             diff.SetFormatOptions(fo)
         except Exception:

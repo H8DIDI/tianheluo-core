@@ -25,6 +25,7 @@ sys.path.insert(0, str(TOOLS))
 import detzip       # noqa: E402
 import thl_sign     # noqa: E402
 import pack_2020    # noqa: E402  (只用它的 PLUGINS 表和 expand/doc_of，不执行打包)
+import pack_sendit  # noqa: E402  (Sendit 三个工具：多文件包，按它自己的打法)
 
 SITE = pathlib.Path(os.environ.get("THL_SITE_DIR", ""))
 PMAP = json.loads((TOOLS / "plugin_map.json").read_text(encoding="utf-8"))["plugins"]
@@ -38,6 +39,13 @@ def host_kid():
 
 
 def build_pkg(pid, out_dir):
+    if pid in pack_sendit.IDS:
+        mf, pkg = pack_sendit.build(pid, out_dir)
+        thl_sign.sign_thlp(pkg)
+        st, why = thl_sign.verify_thlp(pkg)
+        if st != "ok":
+            raise SystemExit(f"{pid}: 验签失败：{why}")
+        return mf, pkg
     name, cat, ver, glyph, revit = pack_2020.PLUGINS[pid]
     text = pack_2020.expand((ROOT / "python-src" / pid / "script.py").read_text(encoding="utf-8"))
     compile(text, pid, "exec")
@@ -48,6 +56,9 @@ def build_pkg(pid, out_dir):
     with detzip.create(pkg) as z:
         detzip.writestr(z, "plugin.json", json.dumps(mf, ensure_ascii=False, indent=2))
         detzip.writestr(z, "script.py", text)
+        icon = ROOT / "python-src" / pid / "icon.png"      # 有自带按钮图标就一起打进去（没有的宿主按 glyph 自动生成）
+        if icon.exists():
+            detzip.write(z, icon, "icon.png")
     thl_sign.sign_thlp(pkg)
     st, why = thl_sign.verify_thlp(pkg)
     if st != "ok":
@@ -70,24 +81,51 @@ def entry(mf, pkg, store, r2020):
         "size": f"{max(1, round(size / 1024))} KB", "status": maturity,
         "sha256": hashlib.sha256(pkg.read_bytes()).hexdigest(), "hostApi": 1, "date": TODAY,
         "maturity": maturity, "glyph": mf["glyph"], "color": "", "tier": "official",
-        "author": "", "license": "", "homepage": "",
+        "author": mf.get("author", ""), "license": mf.get("license", ""), "homepage": mf.get("homepage", ""),
         "download": f"/api/dl/r2020-{pid}" if r2020 else f"/api/dl/{pid}",
         "file": f"/dl/r2020/{pkg.name}" if r2020 else f"/dl/{pkg.name}",
         **({"pitch": store["pitch"]} if store.get("pitch") else {}),
     }
 
 
-def upsert(catalog_path, new_entry):
+# 商店里手工调过的展示字段：线上已有就保留，不被打包脚本的默认值（空串 / 空列表 / 首行描述）盖掉
+KEEP_IF_SET = ("name", "summary", "features", "color", "author", "license", "homepage", "pitch", "en", "source", "status", "maturity")
+
+
+def merge_entry(old, new):
+    """新条目以 new 为准（版本、包、哈希、适用 Revit 等），展示字段线上有就沿用 old 的。"""
+    if not old:
+        return new
+    out = dict(old)
+    out.update({k: v for k, v in new.items() if v not in ("", [], None)})
+    for k in KEEP_IF_SET:
+        if old.get(k) not in (None, "", []):
+            out[k] = old[k]
+    return out
+
+
+def upsert(catalog_path, new_entry, fallback=None):
+    """写进商店清单。这份清单里还没有这个插件时，展示字段从 fallback（另一份清单里的同 id 条目）沿用。"""
     raw = catalog_path.read_text(encoding="utf-8")
     data = json.loads(raw)
     ps = data["plugins"]
     for i, p in enumerate(ps):
         if p["id"] == new_entry["id"]:
-            ps[i] = new_entry
+            ps[i] = merge_entry(p, new_entry)
             break
     else:
-        ps.append(new_entry)
+        ps.append(merge_entry(fallback, new_entry) if fallback else new_entry)
     catalog_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + ("\n" if raw.endswith("\n") else ""), encoding="utf-8")
+
+
+def find(catalog_path, pid):
+    for p in json.loads(catalog_path.read_text(encoding="utf-8"))["plugins"]:
+        if p["id"] == pid:
+            p = dict(p)
+            for k in ("download", "file", "sha256", "size", "version", "revit", "date"):
+                p.pop(k, None)
+            return p
+    return None
 
 
 def live_version(catalog_path, pid):
@@ -110,7 +148,7 @@ def main():
     tmp.mkdir(exist_ok=True)
     published = []
     for pid in ids:
-        if pid not in pack_2020.PLUGINS:
+        if pid not in pack_2020.PLUGINS and pid not in pack_sendit.IDS:
             raise SystemExit(f"{pid} 不在 tools/pack_2020.py 的 PLUGINS 表里")
         mf, pkg = build_pkg(pid, tmp)
         cur = [v for v in (live_version(SITE / "plugins.json", pid), live_version(SITE / "plugins2020.json", pid)) if v]
@@ -129,7 +167,8 @@ def main():
             for old in d.glob(f"{pid}_*.thlp"):
                 old.unlink()
             (d / pkg.name).write_bytes(pkg.read_bytes())
-            upsert(SITE / ("plugins2020.json" if r2020 else "plugins.json"), entry(mf, d / pkg.name, store, r2020))
+            other = find(SITE / ("plugins.json" if r2020 else "plugins2020.json"), pid)
+            upsert(SITE / ("plugins2020.json" if r2020 else "plugins.json"), entry(mf, d / pkg.name, store, r2020), other)
         cf = SITE / "content" / "plugins" / f"{pid}.json"
         content = {k: store[k] for k in CONTENT_KEYS if k in store}
         if content and not cf.exists():

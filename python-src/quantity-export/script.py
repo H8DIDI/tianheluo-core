@@ -847,7 +847,7 @@ def _make_schedules():
                 continue
             if not _has_elements(bic):
                 continue
-            sch = DB.ViewSchedule.CreateSchedule(doc, DB.ElementId(bic))
+            sch = DB.ViewSchedule.CreateSchedule(doc, thl_make_eid(bic))
             sch.Name = name
             defn = sch.Definition
             for names in field_names:
@@ -950,7 +950,7 @@ def _show_window(tables, summary, src_txt, res):
             if not ids:
                 forms.alert(u'没有深度 ≥ %g m 的井。' % (deep_mm / 1000.0), title=TITLE)
                 return
-            uidoc.Selection.SetElementIds(List[DB.ElementId]([DB.ElementId(i) for i in ids]))
+            uidoc.Selection.SetElementIds(List[DB.ElementId]([thl_make_eid(i) for i in ids]))
             forms.alert(u'已在模型里选中 %d 口深井（≥ %g m）。' % (len(ids), deep_mm / 1000.0), title=TITLE)
         except Exception as ex:
             forms.alert(u'选中失败：\n%s' % ex, title=TITLE)

@@ -56,3 +56,9 @@ namespace System.Runtime.CompilerServices
         }
     }
 }
+
+/// <summary>.NET Framework 没有 string.Contains(string, StringComparison)，补一个等价的扩展方法（.NET 8 下不编进来）。</summary>
+internal static class StringCompat
+{
+    public static bool Contains(this string s, string value, System.StringComparison comparison) => s.IndexOf(value, comparison) >= 0;
+}

@@ -179,7 +179,8 @@ def main():
             o.Coordinates = DB.NavisworksCoordinates.Shared if s['shared'] else DB.NavisworksCoordinates.Internal
             o.ExportLinks = bool(s['links'])
             o.ConvertElementProperties = bool(s.get('props', True))
-            o.ConvertLinkedCADFormats = bool(s.get('cad', False))
+            if hasattr(o, 'ConvertLinkedCADFormats'):      # 2020+ 才有这个选项
+                o.ConvertLinkedCADFormats = bool(s.get('cad', False))
             name = base if v is None else '%s_%s' % (base, safe(v.Name))
             t0 = time.time()
             try:

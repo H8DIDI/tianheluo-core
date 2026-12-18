@@ -126,7 +126,7 @@ class _Fail(DB.IFailuresPreprocessor):
             rb = True
             try:
                 for i in f.GetFailingElementIds():
-                    self.ids.add(int(i.Value))
+                    self.ids.add((thl_eid(i)))
             except Exception:
                 pass
         return DB.FailureProcessingResult.ProceedWithRollBack if rb else DB.FailureProcessingResult.Continue
