@@ -1,0 +1,30 @@
+{
+  "pitch": {
+    "verb": "导出",
+    "obj": "构件全部信息",
+    "result": "Markdown + JSON，发同事或给 AI 分析",
+    "how": "先选中",
+    "safe": "只读"
+  },
+  "seoTitle": "Revit 构件信息导出插件（参数、位置、主体导出 Markdown/JSON）| 天河落 THL",
+  "summary": "选中构件，导出它们的完整信息：类别、族类型、标高、位置、主体、所在房间、工作集，以及全部实例参数和类型参数（含参数是否只读、存储类型）。",
+  "features": [
+    "实例参数和类型参数全部导出",
+    "标高、位置、主体、房间、工作集",
+    "Markdown 表格 + JSON",
+    "适合贴给 AI 助手"
+  ],
+  "problem": [
+    "排查问题时要把构件参数一项项截图发给别人。"
+  ],
+  "steps": [
+    "选中构件，运行插件。",
+    "选保存位置。",
+    "得到 Markdown 和 JSON 两个文件。"
+  ],
+  "notes": [
+    "试用阶段：还没在真实项目里用过，请先在模型副本上试，有问题把弹窗或 %APPDATA%\\Tianheluo\\logs\\element-inspect.log 发回来。",
+    "不修改模型。",
+    "功能思路参考 GitHub 开源项目 RevitParameterInspector（MIT），代码是天河落独立重写的。"
+  ]
+}
