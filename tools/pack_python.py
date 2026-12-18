@@ -66,6 +66,14 @@ PLUGINS = {
     "按类别建图例": ("legend-maker", "出图打印", "例"),
     "装配体一键出图": ("assembly-sheets", "出图打印", "装"),
     "剖面一致性校核": ("section-check", "出图打印", "剖"),
+    "按参数值着色": ("color-by-param", "图纸视图", "色"),
+    "模型变化对比": ("model-diff", "图纸视图", "变"),
+    "参数组合填写": ("param-combine", "图纸视图", "组"),
+    "对照表填参数": ("param-lookup", "图纸视图", "对"),
+    "按参数值筛选选择": ("select-by-value", "图纸视图", "筛"),
+    "重叠重复构件清理": ("dup-instances", "图纸视图", "叠"),
+    "房间标记归位": ("room-tag-place", "图纸视图", "房"),
+    "裁剪框贴合构件": ("crop-fit", "图纸视图", "裁"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

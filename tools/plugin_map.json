@@ -323,6 +323,14 @@
     "legend-maker": {"group": "图纸视图", "status": "beta"},
     "assembly-sheets": {"group": "图纸视图", "status": "beta"},
     "section-check": {"group": "图纸视图", "status": "beta"},
-    "zone-sheets": {"group": "图纸视图", "status": "beta"}
+    "zone-sheets": {"group": "图纸视图", "status": "beta"},
+    "color-by-param": {"group": "图纸视图", "status": "beta"},
+    "model-diff": {"group": "图纸视图", "status": "beta"},
+    "param-combine": {"group": "图纸视图", "status": "beta"},
+    "param-lookup": {"group": "图纸视图", "status": "beta"},
+    "select-by-value": {"group": "图纸视图", "status": "beta"},
+    "dup-instances": {"group": "图纸视图", "status": "beta"},
+    "room-tag-place": {"group": "图纸视图", "status": "beta"},
+    "crop-fit": {"group": "图纸视图", "status": "beta"}
   }
 }

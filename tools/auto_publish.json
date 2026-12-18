@@ -17,6 +17,14 @@
     "legend-maker",
     "assembly-sheets",
     "section-check",
-    "zone-sheets"
+    "zone-sheets",
+    "color-by-param",
+    "model-diff",
+    "param-combine",
+    "param-lookup",
+    "select-by-value",
+    "dup-instances",
+    "room-tag-place",
+    "crop-fit"
   ]
 }
