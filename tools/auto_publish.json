@@ -91,7 +91,12 @@
     "vt-transfer",
     "unhide-all",
     "pipe-slope",
-    "cost-estimate"
+    "cost-estimate",
+    "level-change",
+    "where-visible",
+    "section-box-fit",
+    "crop-copy",
+    "filter-audit"
   ],
   "dotnet": [
     "bank-break",

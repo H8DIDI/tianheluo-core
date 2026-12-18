@@ -103,6 +103,11 @@ PLUGINS = {
     "显示视图隐藏构件": ("unhide-all", "图纸视图", "显"),
     "管道坡度检查": ("pipe-slope", "管线调整", "坡"),
     "单价表造价估算": ("cost-estimate", "结构与算量", "价"),
+    "构件换标高（位置不动）": ("level-change", "图纸视图", "层"),
+    "构件出现在哪些图纸": ("where-visible", "图纸视图", "哪"),
+    "三维剖切框框住所选": ("section-box-fit", "图纸视图", "框"),
+    "裁剪区域复制到视图": ("crop-copy", "图纸视图", "范"),
+    "视图过滤器使用情况": ("filter-audit", "图纸视图", "查"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
