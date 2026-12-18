@@ -85,7 +85,13 @@
     "proj-vault",
     "submit-log",
     "code-check",
-    "model-health"
+    "model-health",
+    "text-replace",
+    "filter-copy",
+    "vt-transfer",
+    "unhide-all",
+    "pipe-slope",
+    "cost-estimate"
   ],
   "dotnet": [
     "bank-break",

@@ -556,5 +556,41 @@ many = [("p%d" % i, i, i, 10.0 + 0.1 * (i % 3)) for i in range(20)] + [("bad", 5
 check("地形 高程离群", ns["z_outliers"](many) == ["bad"], ns["z_outliers"](many))
 check("地形 范围", ns["bounds"](grid) == (0.1, 1.5, 0.1, 0.5, 1, 1))
 
+# ---- 第三批 ----
+ns = load("text-replace")
+r = ns["replace_text"]
+check("text 不区分大小写", r("Project ABC abc", "abc", "XYZ") == ("Project XYZ XYZ", 2))
+check("text 区分大小写", r("abc ABC", "abc", "x", case=True) == ("x ABC", 1))
+check("text 整段", r("1F", "1f", "一层", whole=True) == ("一层", 1) and r("1F 2F", "1F", "x", whole=True)[1] == 0)
+check("text 特殊字符按字面", r("a.b+c", ".b+", "-") == ("a-c", 1))
+check("text 替换文本里的反斜杠不转义", r("a", "a", "\\1") == ("\\1", 1))
+
+ns = load("filter-copy")
+check("filter 覆盖", ns["plan_copy"]([1, 2, 3], {2}, True) == ([1, 3], [2], []))
+check("filter 跳过", ns["plan_copy"]([1, 2, 3], {2}, False) == ([1, 3], [], [2]))
+
+ns = load("vt-transfer")
+check("vt 不占用原名", ns["free_name"]("A", {"B"}) == "A")
+check("vt 依次加后缀", ns["free_name"]("A", {"A", "A_旧"}) == "A_旧2")
+
+ns = load("unhide-all")
+check("unhide 统计", ns["count_by"]([(1, "墙"), (2, "门"), (3, "墙")]) == [("墙", 2), ("门", 1)])
+
+ns = load("pipe-slope")
+dz, run, s = ns["slope_of"]((0, 0, 0), (3, 4, -0.05))
+check("slope 计算", abs(run - 5) < 1e-9 and abs(s - 0.01) < 1e-9)
+check("slope 立管", ns["slope_of"]((0, 0, 0), (0, 0, 3))[2] is None)
+c = ns["classify"]
+check("slope 分类", c(0.003, 0.5, 0) == "偏小" and c(0.005, 0.5, 0) == "" and c(0.06, 0.5, 5) == "偏大" and c(None, 0.5, 0) == "立管")
+check("slope 格式", ns["fmt_slope"](0.01).startswith("1.00% / 10.0‰"))
+
+ns = load("cost-estimate")
+u = ns["unit_for"]
+check("cost 单位", u("墙") == "m2" and u("管道") == "m" and u("门") == "个" and u("结构柱", True) == "m3" and u("结构柱") == "个")
+pr = ns["price_index"]([["类别", "族类型", "单位", "工程量", "单价"], ["墙", "W200", "m2", "10", "1,200"], ["门", "M1", "个", "2", ""]])
+check("cost 读单价", pr == {("墙", "W200", "m2"): 1200.0}, pr)
+rows, tot, miss = ns["estimate"]({("墙", "W200", "m2"): 10.0, ("门", "M1", "个"): 2.0}, pr)
+check("cost 合计", abs(tot - 12000) < 1e-6 and miss == [("门", "M1", "个")] and rows[1][4] is None, (rows, tot, miss))
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

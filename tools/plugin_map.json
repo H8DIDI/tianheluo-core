@@ -364,6 +364,12 @@
     "proj-vault": {"group": "协同联结", "status": "beta"},
     "submit-log": {"group": "协同联结", "status": "beta"},
     "code-check": {"group": "模型维护", "status": "beta"},
-    "model-health": {"group": "模型维护", "status": "beta"}
+    "model-health": {"group": "模型维护", "status": "beta"},
+    "text-replace": {"group": "图纸视图", "status": "beta"},
+    "filter-copy": {"group": "图纸视图", "status": "beta"},
+    "vt-transfer": {"group": "图纸视图", "status": "beta"},
+    "unhide-all": {"group": "图纸视图", "status": "beta"},
+    "pipe-slope": {"group": "管线调整", "status": "beta"},
+    "cost-estimate": {"group": "结构与算量", "status": "beta"}
   }
 }

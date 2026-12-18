@@ -97,6 +97,12 @@ PLUGINS = {
     "共享参数批量添加": ("param-bind", "模型维护", "参"),
     "管网纵断面图": ("pipe-profile", "井与管线", "纵"),
     "测量点生成地形": ("survey-topo", "井与管线", "地"),
+    "文字批量查找替换": ("text-replace", "图纸视图", "替"),
+    "视图过滤器复制": ("filter-copy", "图纸视图", "滤"),
+    "视图样板跨项目传递": ("vt-transfer", "图纸视图", "样"),
+    "显示视图隐藏构件": ("unhide-all", "图纸视图", "显"),
+    "管道坡度检查": ("pipe-slope", "管线调整", "坡"),
+    "单价表造价估算": ("cost-estimate", "结构与算量", "价"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
