@@ -1,0 +1,38 @@
+using System;
+using System.Linq;
+using Thl.Acad.Audit;
+
+int fail = 0;
+void Check(string name, bool ok, object extra = null) { Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (ok ? "" : "  " + extra)); if (!ok) fail++; }
+var o = new AuditOptions();
+var r = Rules.Check("FM1021", o);
+Check("防火门缺等级", r.Count == 1 && r[0].Level == Level.Data && r[0].Rule == "防火门等级", string.Join(";", r));
+r = Rules.Check("FM甲0821 FM乙1021 FM丙0618", o);
+Check("甲级窄门提示、丙级不查宽", r.Count == 1 && r[0].Rule == "疏散门净宽" && r[0].Measured.Contains("800mm") && r[0].Level == Level.Hint, string.Join(";", r));
+r = Rules.Check("ＦＭ乙１０２１", o);
+Check("全角也认", r.Count == 0, string.Join(";", r));
+r = Rules.Check("踏步 180×250", o);
+Check("踏步高宽", r.Count == 2 && r.Any(x => x.Rule == "踏步高度" && x.Measured == "180mm") && r.Any(x => x.Rule == "踏步宽度" && x.Required == "≥260mm"), string.Join(";", r));
+o.ApplyProfile("住宅套内楼梯");
+Check("楼梯类别", Rules.Check("踏步 180x250", o).Count == 0);
+o = new AuditOptions();
+r = Rules.Check("车道净高2.10m", o);
+Check("净高米", r.Count == 0);
+r = Rules.Check("走道净高 1900", o);
+Check("净高毫米", r.Count == 1 && r[0].Measured == "1.90m" && r[0].Clause.Contains("6.3.2"), string.Join(";", r));
+r = Rules.Check("阳台栏杆高度900", o);
+Check("栏杆", r.Count == 1 && r[0].Measured == "900mm", string.Join(";", r));
+Check("栏杆米", Rules.Check("护栏高1.10m", o).Count == 0);
+r = Rules.Check("执行《建筑设计防火规范》GB 50016-2006 及 GB50045-95，《民用建筑设计统一标准》GB 50352-2019", o);
+Check("作废规范", r.Count == 2 && r.All(x => x.Rule == "引用已作废规范"), string.Join(";", r));
+Check("现行规范不报", Rules.Check("GB 50016-2014（2018年版）", o).Count == 0);
+Check("两位年份", Rules.FullYear("95") == 1995 && Rules.FullYear("06") == 2006 && Rules.FullYear("2014") == 2014);
+Check("缺 55037 提示", Rules.DrawingLevel(new[] { "GB 50016-2014" }) != null && Rules.DrawingLevel(new[] { "GB 50016-2014", "GB 55037-2022" }) == null);
+var o2 = AuditOptions.Load(new AuditOptions { Railing = false, DoorMinMm = 1000, StairProfile = "小学校" }.Save());
+Check("设置往返", !o2.Railing && o2.DoorMinMm == 1000 && o2.StairProfile == "其他建筑楼梯" || o2.StairProfile == "小学校");
+var o3 = new AuditOptions(); o3.ApplyProfile("小学校");
+var o4 = AuditOptions.Load(o3.Save());
+Check("设置往返楼梯", o4.StairProfile == "小学校" && o4.RiserMaxMm == 150);
+Check("JSON 转义", Rules.JsonStr("a\"b\\\n") == "\"a\\\"b\\\\\\n\"");
+Console.WriteLine(fail == 0 ? "\n全部通过" : $"\n{fail} 项失败");
+return fail == 0 ? 0 : 1;
