@@ -323,5 +323,103 @@ check("巡检 名字", ns["stop_name"](0, st[0], "机房").startswith("THL巡检
 check("巡检 视图名去非法字", ns["safe_view_name"]("a{b}:c") == "a b  c")
 check("巡检 构件去重", ns["dedupe_ids"](iss[:2]) == [1, 2])
 
+# ---- 协同联结（2026-12）----
+ns = load("bi-feed")
+check("BI CSV 转义", ns["csv_text"]([["a,b", 'x"y', 1.50, None, True]]) == '"a,b","x""y",1.5,,1\r\n')
+check("BI 浮点", ns["csv_cell"](0.0) == "0" and ns["csv_cell"](2.123456) == "2.1235")
+sm = ns["summarize"]([{"类别": "墙", "体积m3": 1.0, "面积m2": None, "长度m": 2.0}, {"类别": "墙", "体积m3": 2.0},
+                      {"类别": "门"}])
+check("BI 类别汇总", sm == [["墙", 2, 3.0, 0.0, 2.0], ["门", 1, 0.0, 0.0, 0.0]], sm)
+mq = ns["m_query"]("D:\\数据\\构件.csv", ["体积m3"])
+check("BI M 公式", 'File.Contents("D:\\数据\\构件.csv")' in mq and '{"体积m3", type number}' in mq and mq.endswith("    Typed"), mq)
+check("BI 无数字列", ns["m_query"]("a.csv", []).endswith("    Promoted"))
+pb = __import__("json").loads(ns["pbids"]("D:\\x"))
+check("BI pbids", pb["connections"][0]["details"] == {"protocol": "folder", "address": {"path": "D:\\x"}})
+h, cr = ns["history_rows"]("t", "m", {"构件数": 5, "警告数": 2}, [("墙", 3)])
+check("BI 历史", h[:4] == ["t", "m", 5, 0] and h[4] == 2 and cr == [["t", "m", "墙", 3]], h)
+check("BI 文件名", ns["safe_name"]("a/b:c") == "a_b_c")
+
+ns = load("clash-back")
+XML = b"""<?xml version="1.0" encoding="UTF-8"?>
+<exchange><batchtest name="b" units="m"><clashtests>
+<clashtest name="\xe7\xbb\x99\xe6\xb0\xb4 vs \xe7\xbb\x93\xe6\x9e\x84"><clashresults>
+<clashresult name="Clash1" guid="g1" status="new" distance="-0.120"><description>Hard</description>
+<clashpoint><pos3f x="1" y="2" z="3"/></clashpoint><gridlocation>A-1 : F1</gridlocation>
+<clashobjects>
+<clashobject><objectattribute><name>Element ID</name><value>12345</value></objectattribute><layer>F1</layer>
+<pathlink><node>File</node><node>Proj_MEP.nwc</node><node>F1</node></pathlink>
+<smarttags><smarttag><name>Item Name</name><value>Pipe</value></smarttag></smarttags></clashobject>
+<clashobject><objectattribute><name>\xe5\x85\x83\xe7\xb4\xa0 ID</name><value>678</value></objectattribute>
+<pathlink><node>Other.nwc</node></pathlink></clashobject>
+</clashobjects></clashresult>
+<clashgroup name="g"><clashresults><clashresult name="Clash2" status="resolved" distance="-0.01"><clashobjects/></clashresult></clashresults></clashgroup>
+</clashresults></clashtest></clashtests></batchtest></exchange>"""
+cl = ns["parse_report"](XML)
+check("碰撞 解析数量", len(cl) == 2, len(cl))
+c0 = cl[0]
+check("碰撞 字段", c0["test"] == "给水 vs 结构" and c0["status"] == "新建" and c0["distance"] == -0.12 and c0["point"] == (1.0, 2.0, 3.0)
+      and c0["grid"] == "A-1 : F1", c0)
+check("碰撞 构件", [o["id"] for o in c0["objs"]] == [12345, 678] and c0["objs"][0]["file"] == "Proj_MEP.nwc"
+      and c0["objs"][0]["name"] == "Pipe", c0["objs"])
+check("碰撞 分组里的结果", cl[1]["name"] == "Clash2" and cl[1]["status"] == "已解决")
+check("碰撞 同模型判断", ns["same_model"]("Proj_MEP_F1.nwc", "Proj_MEP") and ns["same_model"]("Proj_MEP.rvt", "Proj_MEP")
+      and not ns["same_model"]("Other.nwc", "Proj_MEP") and ns["same_model"]("", "x"))
+check("碰撞 汇总", ns["summary"](cl) == {"给水 vs 结构": {"新建": 1, "已解决": 1}})
+check("碰撞 视图名", ns["view_name"](c0) == "THL碰撞 给水 vs 结构 · Clash1 · A-1   F1", ns["view_name"](c0))
+check("碰撞 范围", ns["union_box"]([(0, 0, 0, 1, 1, 1), None, (2, -1, 0, 3, 0, 5)], 1) == (-1, -2, -1, 4, 2, 6))
+
+ns = load("lan-view")
+tk = ns["make_token"]()
+check("局域网 访问码", len(tk) == 6 and all(c in "abcdefghjkmnpqrstuvwxyz23456789" for c in tk), tk)
+check("局域网 URL 往返", ns["url_unquote"](ns["url_quote"]("图纸/A 1.pdf")) == "图纸/A 1.pdf" and ns["url_quote"]("a b") == "a%20b")
+check("局域网 坏转义", ns["url_unquote"]("%zz%4") == "%zz%4")
+r = ns["parse_request"]("GET /f/%E5%9B%BE.pdf?k=abc&x=1 HTTP/1.1\r\nHost: x\r\n\r\n")
+check("局域网 请求解析", r == ("GET", "/f/图.pdf", {"k": "abc", "x": "1"}), r)
+check("局域网 坏请求", ns["parse_request"]("") is None)
+check("局域网 路径越界", ns["safe_parts"]("a/../b") is None and ns["safe_parts"]("C:/x") is None and ns["safe_parts"]("a//b/") == ["a", "b"])
+check("局域网 MIME", ns["mime_of"]("A.PDF") == "application/pdf" and ns["mime_of"]("x.dwg") == "application/octet-stream")
+check("局域网 选 IP", ns["pick_ip"](["169.254.1.1", "10.0.0.5", "192.168.1.9", "127.0.0.1"]) == "192.168.1.9"
+      and ns["pick_ip"](["172.20.1.1", "8.8.8.8"]) == "172.20.1.1" and ns["pick_ip"](["127.0.0.1"]) is None)
+pg = ns["render_page"]("项目<1>", True, ["图纸"], [("A.pdf", False, 2048), ("子", True, 0)], "tk")
+check("局域网 页面", "项目&lt;1&gt;" in pg and "/f/%E5%9B%BE%E7%BA%B8/%E5%AD%90/?k=tk" in pg and "2 KB" in pg and "上一级" in pg
+      and "/model" not in pg, pg)
+check("局域网 首页有模型", "/model?k=tk" in ns["render_page"]("t", True, [], None, "tk"))
+hd = ns["http_head"](404, "text/plain", 3)
+check("局域网 响应头", hd.startswith(b"HTTP/1.1 404 Not Found\r\n") and b"Content-Length: 3" in hd and hd.endswith(b"\r\n\r\n"))
+
+ns = load("proj-vault")
+check("文件柜 模板清理", ns["clean_template"](["a\\b", "a/b", "", "../x", "C:/y/z", " c "]) == ["a/b", "x", "y/z", "c"])
+check("文件柜 缺的目录", ns["missing_dirs"](["01/A", "02"], {"01/a"}) == ["02"])
+check("文件柜 归档目录", ns["archive_folder"](ns["DEFAULT_TEMPLATE"]) == "07_成果归档" and ns["archive_folder"](["x"]) == "07_成果归档")
+check("文件柜 归档名", ns["archive_name"]("20261218", "施工图/第1版") == "20261218_施工图_第1版")
+pi = ns["path_issue"]
+check("文件柜 路径问题", pi("", False, None) == "没有路径" and pi("D:\\p\\a.dwg", False, "D:\\p") == "文件找不到"
+      and "桌面" in pi("C:\\Users\\yu\\Desktop\\a.dwg", True, "D:\\p") and pi("D:\\p\\a.dwg", True, "D:\\P\\") == ""
+      and pi("D:\\q\\a.dwg", True, "D:\\p") == "不在项目文件夹里" and "共享盘" in pi("\\\\nas\\a.dwg", True, "D:\\p")
+      and pi("D:\\q\\a.dwg", True, None) == "")
+mr = ns["manifest_rows"]([("a.pdf", 10, "ff", "D:\\a.pdf")], "m", "u", "t")
+check("文件柜 清单", mr[1] == ["a.pdf", 10, "ff", "D:\\a.pdf", "m", "u", "t"])
+
+ns = load("submit-log")
+check("报审 批次号", ns["next_batch_id"]([]) == "B001" and ns["next_batch_id"]([{"id": "B009"}, {"id": "x"}]) == "B010")
+rows = [["某某项目审查意见"], ["序号", "图 号", "审查意见", "设计回复", "状态"], [1, "A-101", "梁高不足", "", ""],
+        [2, "A-102", "补充说明", "已补", "已关闭"], ["", "", "", "", ""]]
+cs = ns["parse_comments"](rows)
+check("报审 意见解析", len(cs) == 2 and cs[0] == {"no": "1", "sheet": "A-101", "text": "梁高不足", "reply": "", "state": "待回复"}
+      and cs[1]["state"] == "已关闭", cs)
+check("报审 认不出表头", ns["parse_comments"]([["a", "b"]]) is None)
+check("报审 未关闭", ns["is_open"]({"state": "待回复"}) and not ns["is_open"]({"state": "已关闭"}) and ns["is_open"]({}))
+bs = [{"id": "B001", "name": "一次", "date": "2026-11-01", "status": "已通过", "sheets": [{"no": "A-101", "rev": "1"}], "comments": []},
+      {"id": "B002", "name": "二次", "date": "2026-12-01", "status": "有意见待回复", "sheets": [{"no": "A-101", "rev": "2"}],
+       "comments": [{"sheet": "A-101", "state": "待回复"}]}]
+ov = ns["sheet_overview"](bs, [("A-101", "平面", "2"), ("A-102", "立面", "")])
+check("报审 总览", ov[0] == ["A-101", "平面", "2", 2, "二次", "2026-12-01", "有意见待回复", 1] and ov[1][6] == "从未报审", ov)
+check("报审 升版提示", ns["rev_changed"](bs[0], {"A-101": "2"}) == [("A-101", "1", "2")] and ns["rev_changed"](bs[1], {"A-101": "2"}) == [])
+check("报审 目录", ns["catalog_rows"](bs[0])[1] == [1, "A-101", "", "1", "2026-11-01"])
+check("报审 空意见表", len(ns["comment_rows"](bs[0], 3)) == 4)
+al = dict(ns["acad_ledger"](bs[1]))
+check("报审 AutoCAD 台账", al["图纸"][0] == ["系统", "出", "布局", "图号", "图名", "新版本"] and al["图纸"][1][:4] == ["二次", 1, "A-101", "A-101"]
+      and al["系统"][1][0] == "二次" and al["系统"][1][4] == "B002", al)
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

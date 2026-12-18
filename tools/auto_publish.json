@@ -73,7 +73,12 @@
     "sheet-qr",
     "web-preview",
     "energy-score",
-    "model-patrol"
+    "model-patrol",
+    "bi-feed",
+    "clash-back",
+    "lan-view",
+    "proj-vault",
+    "submit-log"
   ],
   "dotnet": [
     "bank-break",
