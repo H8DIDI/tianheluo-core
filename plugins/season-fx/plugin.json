@@ -1,0 +1,15 @@
+{
+  "id": "season-fx",
+  "name": "项目场景",
+  "version": "1.0.6",
+  "description": "给项目配上真实的周边场景：输入地名或在地图上点选，导入周边 Esri 卫星影像当底图（只在三维视图显示，不写进模型）；并按所选位置的实时天气自动下雨下雪，也可手动选春夏秋冬。雨雪分远中近多层、带薄雾，三维视图里构件顶面盖雪或变湿、雨雪落到构件上。默认只读、不改模型；需要时可把导入的地图一键放成项目里的真构件（贴了卫星图的薄板，三维视图里能看到，可选中、移动、旋转、删除），那一步会修改项目。",
+  "category": "图纸视图",
+  "revit": "2026",
+  "hostApi": 1,
+  "dll": "SeasonFx.dll",
+  "entry": "KaifaTools.Commands.SeasonFxCommand",
+  "glyph": "景",
+  "color": "#38BDF8",
+  "author": "didi",
+  "license": "MIT"
+}

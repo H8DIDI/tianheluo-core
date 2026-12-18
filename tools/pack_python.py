@@ -10,10 +10,10 @@ VERSION = "0.1.0"
 # 单独升级过的插件（其余仍用上面的 VERSION）
 VERSION_OVERRIDE = {"control-points": "0.1.1", "export-dwg": "0.7.0", "export-nwc": "0.3.0", "family-param-dim": "0.1.2",
                     "pile-cushion": "0.5.1", "quantity-export": "0.4.2", "rebar-3d-view": "0.2.0", "rebar-cage": "0.3.0",
-                    "sheet-organize": "0.6.6", "sheet-preview": "0.1.1", "well-annotate": "0.3.41", "well-audit": "0.2.2", "well-sync": "0.1.2",
+                    "sheet-organize": "0.6.6", "sheet-preview": "0.1.1", "well-annotate": "0.3.41", "well-audit": "0.2.2", "section-check": "0.1.0", "well-sync": "0.1.2",
                     "well-config": "0.1.1", "well-family-guard": "0.1.2", "well-number": "0.3.0",
                     "well-param-sync": "0.1.2", "well-sheet-fit": "0.1.4", "well-sheet-no": "0.1.7", "well-sheets": "0.5.15",
-                    "well-spec-table": "0.1.5", "well-zone": "0.1.6", "duct-elev": "0.2.2", "well-gap-dim": "0.2.3", "tag-tidy": "0.1.8", "pipe-support": "0.1.2", "well-duct-diff": "0.1.0"}
+                    "well-spec-table": "0.1.5", "well-zone": "0.1.6", "duct-elev": "0.2.2", "well-gap-dim": "0.2.3", "tag-tidy": "0.1.8", "pipe-support": "0.1.2", "zone-sheets": "0.1.0", "sheet-pack": "0.1.0", "view-maker": "0.1.0", "tag-auto": "0.1.0", "dim-auto": "0.1.0", "legend-maker": "0.1.0", "assembly-sheets": "0.1.0", "well-duct-diff": "0.1.0"}
 # 商店里显示的名字改过的插件（文件夹名不变，图标照旧从原文件夹取）
 NAME_OVERRIDE = {"quantity-export": "框选提量导出Excel", "well-number": "一键编号 / 清除标记", "export-dwg": "一键导出图纸DWG/PDF", "tag-tidy": "构件标记一键整理"}
 OUT.mkdir(exist_ok=True)
@@ -58,6 +58,14 @@ PLUGINS = {
     "重复类型查找合并": ("dup-types", "图纸视图", "重"),
     "直管段合并": ("pipe-merge", "管线调整", "并"),
     "分层分类工程量汇总": ("qty-summary", "结构与算量", "汇"),
+    "分区出图与图纸信息": ("zone-sheets", "出图打印", "分"),
+    "视图自动排版上图": ("sheet-pack", "出图打印", "排"),
+    "批量建视图": ("view-maker", "出图打印", "建"),
+    "按类别自动标记": ("tag-auto", "出图打印", "标"),
+    "按类别自动标尺寸": ("dim-auto", "出图打印", "尺"),
+    "按类别建图例": ("legend-maker", "出图打印", "例"),
+    "装配体一键出图": ("assembly-sheets", "出图打印", "装"),
+    "剖面一致性校核": ("section-check", "出图打印", "剖"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

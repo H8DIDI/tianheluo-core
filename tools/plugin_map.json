@@ -315,6 +315,14 @@
     "join-batch": {"group": "结构与算量", "status": "beta"},
     "dup-types": {"group": "图纸视图", "status": "beta"},
     "pipe-merge": {"group": "管线调整", "status": "beta"},
-    "qty-summary": {"group": "结构与算量", "status": "beta"}
+    "qty-summary": {"group": "结构与算量", "status": "beta"},
+    "sheet-pack": {"group": "图纸视图", "status": "beta"},
+    "view-maker": {"group": "图纸视图", "status": "beta"},
+    "tag-auto": {"group": "图纸视图", "status": "beta"},
+    "dim-auto": {"group": "图纸视图", "status": "beta"},
+    "legend-maker": {"group": "图纸视图", "status": "beta"},
+    "assembly-sheets": {"group": "图纸视图", "status": "beta"},
+    "section-check": {"group": "图纸视图", "status": "beta"},
+    "zone-sheets": {"group": "图纸视图", "status": "beta"}
   }
 }
