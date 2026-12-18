@@ -482,6 +482,79 @@ check("体检等级", ns["cr_grade"](95)[0] == "优" and ns["cr_grade"](10)[0] =
 html = ns["cr_html_report"]("体检<x>", [("模型", "a&b")], s, ded, [("墙", 10), ("门", 3)], [r, hint], [("防火门", 1)])
 check("体检报告转义", "体检&lt;x&gt;" in html and "a&amp;b" in html and "<script" not in html and r["guid"] in html)
 check("JSON 结果", '"eid": 102' in ns["cr_json_dump"]([r], [("model", "m")]) and "camera" not in ns["cr_json_dump"]([r], []))
+# 净高与覆土检查
+ns = load("clearance-check")
+rules, d = ns["parse_rules"](["道路=1200; 路面＝1200mm", "其他=700"], 600)
+check("净高覆土 规则解析", rules == [("道路", 1200.0), ("路面", 1200.0)] and d == 700.0, (rules, d))
+check("净高覆土 按名取要求", ns["required_for"]("城市道路 300厚", rules, d) == 1200.0 and ns["required_for"]("绿地", rules, d) == 700.0)
+try:
+    ns["parse_rules"](["道路 1200"], 700)
+    check("净高覆土 规则格式错要报错", False)
+except ValueError:
+    check("净高覆土 规则格式错要报错", True)
+ts = ns["sample_ts"](10.0, 3.0)
+check("净高覆土 测点", len(ts) == 4 and abs(ts[0] - 0.05) < 1e-9 and abs(ts[-1] - 0.95) < 1e-9, ts)
+check("净高覆土 测点上限", len(ns["sample_ts"](1000.0, 1.0)) == 25)
+check("净高覆土 判定", ns["judge"](2100, 2200) == ("不满足", -100) and ns["judge"](2200, 2200)[0] == "满足" and ns["judge"](None, 2200)[0] == "没测到")
+check("净高覆土 立管", ns["is_mostly_vertical"]((0, 0, 0), (0.1, 0, 5)) and not ns["is_mostly_vertical"]((0, 0, 0), (5, 0, 0.3)))
+rows = [{"cat": "水管", "verdict": "不满足", "gap": -100}, {"cat": "水管", "verdict": "满足", "gap": 50}, {"cat": "风管", "verdict": "没测到", "gap": None}]
+check("净高覆土 汇总", ns["summarize"](rows) == [("水管", 2, 1, 0, -100), ("风管", 1, 0, 1, None)] or ns["summarize"](rows) == [("风管", 1, 0, 1, None), ("水管", 2, 1, 0, -100)])
+check("净高覆土 排序", [r["verdict"] for r in ns["sort_rows"](rows)] == ["不满足", "没测到", "满足"])
+
+# 常用族库
+ns = load("family-lib")
+check("族库 认族文件", ns["is_family_file"]("门.rfa") and not ns["is_family_file"]("门.0003.rfa") and not ns["is_family_file"]("a.rvt"))
+check("族库 关键字", ns["keyword_match"]("机电 / 消火栓 DN65", "消火栓 65") and not ns["keyword_match"]("机电 / 喷头", "消火栓"))
+check("族库 显示名", ns["label_of"]("/lib/机电/给排水/阀门.rfa", "/lib") == "机电 / 给排水 / 阀门", ns["label_of"]("/lib/机电/给排水/阀门.rfa", "/lib"))
+check("族库 最近", ns["push_recent"](["a", "b", "c"], ["c", "d"], cap=3) == ["c", "d", "a"])
+check("族库 文件名", ns["safe_file_name"]('a/b:c') == "a_b_c")
+
+# 共享参数批量添加
+ns = load("param-bind")
+rows = ns["parse_param_lines"]("# 注释\n井号,文字,井\n井深，长度\n是否报审|是否\n井号,整数")
+check("共享参数 清单解析", rows == [("井号", "Text", "井"), ("井深", "Length", "天河落"), ("是否报审", "YesNo", "天河落")], rows)
+for bad in ("a,不知道", "a[1],文字"):
+    try:
+        ns["parse_param_lines"](bad)
+        check("共享参数 清单错要报错 " + bad, False)
+    except ValueError:
+        check("共享参数 清单错要报错 " + bad, True)
+plan = ns["plan_bindings"](["A", "B", "C", "D"], {"B": (True, set(["门"])), "C": (True, set(["门", "窗"])), "D": (False, set(["门"]))}, ["门", "窗"], True)
+check("共享参数 绑定计划", [a for _, a, _ in plan] == ["new", "add", "skip", "clash"], plan)
+
+# 管网纵断面图
+ns = load("pipe-profile")
+segs = [("s2", (10, 0, 0), (20, 0, -0.1)), ("s1", (0, 0, 0.1), (9, 0, 0)), ("s3", (30, 0, -0.3), (21, 0, -0.2))]
+ch = ns["order_chain"](segs)
+check("纵断面 排序", [c[0] for c in ch] == ["s1", "s2", "s3"] and ch[2][1] == (21, 0, -0.2), ch)
+st = ns["chain_stations"](ch)
+check("纵断面 桩号", st == [(0.0, 9.0), (10.0, 20.0), (21.0, 30.0)], st)
+check("纵断面 反向", ns["order_chain"](segs, reverse=True)[0][0] == "s3")
+s, off = ns["project_station"](ch, st, (9.5, 0.4))
+check("纵断面 井投到空档", abs(s - 9.5) < 1e-9 and abs(off - 0.4) < 1e-9, (s, off))
+p = ns["point_at"](ch, st, 9.5)
+check("纵断面 空档插值", abs(p[0] - 9.5) < 1e-9 and abs(p[2] - 0.0) < 1e-9, p)
+check("纵断面 坡度", abs(ns["slope_permil"](1.0, 0.95, 20.0) + 2.5) < 1e-9)
+check("纵断面 桩号格式", ns["fmt_station"](1012.345) == "K1+012.35" and ns["fmt_station"](5) == "K0+005.00", ns["fmt_station"](1012.345))
+check("纵断面 桩号去重", ns["merge_stations"]([0, 5, 5.01, 10], 0.05) == [0, 5, 10])
+check("纵断面 基准", ns["datum_of"]([3.2, 5.0]) == 2.0)
+
+# 测量点生成地形
+ns = load("survey-topo")
+txt = "点号,编码,Y,X,H\n1,,500100.123,3300200.456,12.3\n2,JD,500110,3300210,0\n3,,500120,3300220,13.1\n"
+check("地形 猜 CASS", ns["guess_format"](txt) == "cass")
+pts, bad = ns["parse_points"](txt, "cass")
+check("地形 读 CASS", len(pts) == 3 and pts[0] == ("1", 500100.123, 3300200.456, 12.3) and bad == [1], (pts, bad))
+keep, drop = ns["clean_points"](pts + [("4", 500100.1234, 3300200.4561, 12.0)])
+check("地形 剔除 0 高程和重复点", [p[0] for p in keep] == ["1", "3"] and len(drop) == 2, drop)
+pts2, _ = ns["parse_points"]("1 2 3\n4 5 6", "nez")
+check("地形 N,E,Z 无点号", pts2 == [("P1", 2.0, 1.0, 3.0), ("P2", 5.0, 4.0, 6.0)], pts2)
+check("地形 猜 E,N,Z", ns["guess_format"]("100,200,3") == "enz")
+grid = [("a", 0.1, 0.1, 1), ("b", 0.5, 0.5, 1), ("c", 1.5, 0.5, 1)]
+check("地形 抽稀", sorted(p[0] for p in ns["thin_grid"](grid, 1.0)) == ["b", "c"])
+many = [("p%d" % i, i, i, 10.0 + 0.1 * (i % 3)) for i in range(20)] + [("bad", 50, 50, 99.0)]
+check("地形 高程离群", ns["z_outliers"](many) == ["bad"], ns["z_outliers"](many))
+check("地形 范围", ns["bounds"](grid) == (0.1, 1.5, 0.1, 0.5, 1, 1))
 
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
