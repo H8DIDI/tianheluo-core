@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 规范审图：读 DWG 里的文字，按规范规则查防火门编号、踏步、净高、栏杆、引用规范版本；只读。 -->
+  <PropertyGroup><AssemblyName>ThlDwgAudit</AssemblyName><RootNamespace>Thl.Acad.Audit</RootNamespace></PropertyGroup>
+</Project>
