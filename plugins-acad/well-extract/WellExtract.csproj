@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 井信息提取：按图层读市政图里的井编号、坐标、参数，按井号顺序导出 Excel；只读。 -->
+  <PropertyGroup><AssemblyName>ThlWellExtract</AssemblyName><RootNamespace>Thl.Acad.Wells</RootNamespace></PropertyGroup>
+</Project>
