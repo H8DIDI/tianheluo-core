@@ -1,4 +1,4 @@
-"""参考开源项目重写的 9 个 Python 插件：离线测试它们的纯计算部分（不需要 Revit）。
+"""参考开源项目重写的 Python 插件：离线测试它们的纯计算部分（不需要 Revit）。
 每个脚本在「# Revit」分隔线之前只放纯 Python 函数，这里只执行那一段。用法：python tests/test_ref_ports.py"""
 import pathlib, re, sys
 
@@ -119,6 +119,65 @@ rows = ns["to_rows"](t)
 check("qty 汇总", rows[0][3] == 2 and abs(rows[0][4] - 15 * 0.3048) < 1e-3, rows)
 d = ns["diff"]({"a": 1, "b": 2}, {"b": 5, "c": 1})
 check("qty 对比", d == [("b", 2, 5), ("a", 1, 0), ("c", 0, 1)], d)
+
+# ---- 第二批 ----
+ns = load("color-by-param")
+c = ns["assign_colors"](["b", "", "a", "b"])
+check("color 空值灰色、值稳定", c[""] == (190, 190, 190) and c["a"] == ns["PALETTE"][0] and c["b"] == ns["PALETTE"][1], c)
+c = ns["assign_colors"]([str(i) for i in range(30)])
+check("color 超出调色板也不重复", len(set(c.values())) == 30)
+rows = ns["legend_rows"]({"a": [1], "": [2, 3]}, {"a": (255, 0, 0), "": (190, 190, 190)})
+check("color 图例", rows[0] == ("<空>", 2, "#BEBEBE") and rows[1] == ("a", 1, "#FF0000"), rows)
+
+ns = load("model-diff")
+old = {"1": {"type": "A", "loc": [0, 0, 0], "p": {"标记": "1"}}, "2": {"type": "A", "loc": [0, 0, 0], "p": {}}}
+new = {"1": {"type": "B", "loc": [1, 0, 0], "p": {"标记": "2"}}, "3": {"type": "A", "loc": [0, 0, 0], "p": {}}}
+a, r, ch = ns["diff_snapshots"](old, new)
+check("diff 增删", a == ["3"] and r == ["2"], (a, r))
+check("diff 修改说明", len(ch["1"]) == 3 and ch["1"][0] == "类型：A → B" and "305 mm" in ch["1"][1], ch)
+check("diff 微小移动不算", not ns["moved"]([0, 0, 0], [0.0001, 0, 0]))
+
+ns = load("param-combine")
+check("combine 字段", ns["fields_of"]("{标高}-{标记:03}") == ["标高", "标记"])
+check("combine 补零", ns["render"]("{标高}-{标记:03}", {"标高": "1F", "标记": "7"}) == "1F-007")
+check("combine 空值跳过", ns["render"]("{a}{b}", {"a": "x", "b": ""}) is None)
+check("combine 空值保留", ns["render"]("{a}-{b}", {"a": "x"}, False) == "x-")
+
+ns = load("param-lookup")
+t = ns["parse_table"](['"类型","编码",数量', '"W200","Q-01",3', 'W100,,2', '"a,b","x"'])
+check("lookup 读表", t == {"W200": "Q-01", "a,b": "x"}, t)
+pl = ns["plan_writes"]([(1, "W200", ""), (2, "W200", "Q-01"), (3, "W100", "")], t)
+check("lookup 只写需要改的", pl == [(1, "Q-01")], pl)
+
+ns = load("select-by-value")
+m = ns["match"]
+check("select 包含忽略大小写", m("Fire Pipe", "包含", "fire"))
+check("select 数字大于", m("2400 mm", ">", "2000") and not m("1800 mm", ">", "2000"))
+check("select 数字相等", m("2400.0", "=", "2400") and m("1F", "=", "1F") and not m("1F", "=", "2F"))
+check("select 为空", m("  ", "为空", "") and m("x", "不为空", ""))
+check("select 非数字比较为假", not m("abc", ">", "1"))
+
+ns = load("dup-instances")
+k1 = ns["geo_key"](5, [(0, 0, 0), (10, 0, 0)])
+k2 = ns["geo_key"](5, [(10, 0.0005 / 304.8, 0), (0, 0, 0)])
+k3 = ns["geo_key"](5, [(0, 0, 0), (10, 1, 0)])
+check("dup 端点顺序无关", k1 == k2 and k1 != k3)
+d = ns["find_dups"]([(7, k1), (3, k2), (9, k3), (4, k1)])
+check("dup 保留最小 id", d == [(3, [4, 7])], d)
+
+ns = load("room-tag-place")
+tx = ns["target_xy"]
+check("room 中心", tx("房间中心", (0, 0), (10, 4), (1, 1), 1) == (5.0, 2.0))
+check("room 左上角", tx("左上角", (0, 0), (10, 4), (1, 1), 1) == (1, 3))
+check("room 小房间边距收缩", tx("右下角", (0, 0), (1, 1), (0, 0), 5) == (0.5, 0.5))
+
+ns = load("crop-fit")
+b = ns["union_box"]([((0, 0), (1, 1)), ((-2, 3), (0, 4))])
+check("crop 合并", b == ((-2, 0), (1, 4)), b)
+check("crop 外扩", ns["grow"](b, 1) == ((-3, -1), (2, 5)))
+boxes = [((i, i), (i + 1, i + 1)) for i in range(99)] + [((1000, 1000), (1001, 1001))]
+check("crop 剔除离群", ns["union_box"](ns["trim_outliers"](boxes))[1][0] < 1000)
+check("crop 少量不剔除", len(ns["trim_outliers"](boxes[:10])) == 10)
 
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

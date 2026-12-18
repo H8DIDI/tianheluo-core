@@ -58,6 +58,14 @@ PLUGINS = {
     "重复类型查找合并": ("dup-types", "图纸视图", "重"),
     "直管段合并": ("pipe-merge", "管线调整", "并"),
     "分层分类工程量汇总": ("qty-summary", "结构与算量", "汇"),
+    "按参数值着色": ("color-by-param", "图纸视图", "色"),
+    "模型变化对比": ("model-diff", "图纸视图", "变"),
+    "参数组合填写": ("param-combine", "图纸视图", "组"),
+    "对照表填参数": ("param-lookup", "图纸视图", "对"),
+    "按参数值筛选选择": ("select-by-value", "图纸视图", "筛"),
+    "重叠重复构件清理": ("dup-instances", "图纸视图", "叠"),
+    "房间标记归位": ("room-tag-place", "图纸视图", "房"),
+    "裁剪框贴合构件": ("crop-fit", "图纸视图", "裁"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
