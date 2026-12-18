@@ -347,6 +347,8 @@
     "sheet-qr": {"group": "图纸视图", "status": "beta"},
     "web-preview": {"group": "导出", "status": "beta"},
     "energy-score": {"group": "模型维护", "status": "beta"},
-    "model-patrol": {"group": "模型维护", "status": "beta"}
+    "model-patrol": {"group": "模型维护", "status": "beta"},
+    "code-check": {"group": "模型维护", "status": "beta"},
+    "model-health": {"group": "模型维护", "status": "beta"}
   }
 }
