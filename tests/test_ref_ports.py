@@ -592,5 +592,34 @@ check("cost 读单价", pr == {("墙", "W200", "m2"): 1200.0}, pr)
 rows, tot, miss = ns["estimate"]({("墙", "W200", "m2"): 10.0, ("门", "M1", "个"): 2.0}, pr)
 check("cost 合计", abs(tot - 12000) < 1e-6 and miss == [("门", "M1", "个")] and rows[1][4] is None, (rows, tot, miss))
 
+# ---- 第四批 ----
+ns = load("level-change")
+check("level 偏移换算", abs(ns["new_offset"](0.0, 10.0, 13.0) - (-3.0)) < 1e-9)
+pp = ns["pick_pairs"]
+check("level 墙", pp({"WALL_BASE_CONSTRAINT", "WALL_BASE_OFFSET", "LEVEL_PARAM"}, False) == [("WALL_BASE_CONSTRAINT", "WALL_BASE_OFFSET")])
+col = {"FAMILY_BASE_LEVEL_PARAM", "FAMILY_BASE_LEVEL_OFFSET_PARAM", "FAMILY_TOP_LEVEL_PARAM", "FAMILY_TOP_LEVEL_OFFSET_PARAM"}
+check("level 柱只换底", pp(col, False) == [("FAMILY_BASE_LEVEL_PARAM", "FAMILY_BASE_LEVEL_OFFSET_PARAM")])
+check("level 柱底顶都换", len(pp(col, True)) == 2)
+check("level 族实例用第二种偏移", pp({"FAMILY_LEVEL_PARAM", "INSTANCE_FREE_HOST_OFFSET_PARAM"}, False) == [("FAMILY_LEVEL_PARAM", "INSTANCE_FREE_HOST_OFFSET_PARAM")])
+check("level 缺偏移参数不改", pp({"LEVEL_PARAM"}, False) == [])
+
+ns = load("where-visible")
+rows = ns["group_rows"]([("平面1", 1), ("剖面A", 2), ("三维", 3)], {1: ("A-102", "二层平面"), 2: ("A-101", "剖面")})
+check("where 按图号排序，未上图在后", [r[0] for r in rows] == ["A-101", "A-102", ""] and rows[2][2] == "三维", rows)
+
+ns = load("section-box-fit")
+lo, hi = ns["fit_box"]([((0, 0, 0), (2, 2, 2)), ((5, 1, 1), (6, 3, 1))], 1.0)
+check("sbox 合并外扩", lo == (-1, -1, -1) and hi == (7, 4, 3), (lo, hi))
+lo, hi = ns["fit_box"]([((0, 0, 0), (0, 0, 0))], 0.0, 2.0)
+check("sbox 最小尺寸", lo == (-1, -1, -1) and hi == (1, 1, 1), (lo, hi))
+
+ns = load("crop-copy")
+check("crop-copy 方向比较", ns["same_direction"]((0, 0, 1), (0, 0, 1.0000000001)) and not ns["same_direction"]((0, 0, 1), (0, 0, -1)))
+
+ns = load("filter-audit")
+use, unused = ns["usage_table"]({1: "乙", 2: "甲", 3: "丙"}, [("平面", False, [1]), ("机电样板", True, [1, 9])])
+check("faudit 使用情况", use[1] == ["平面", "[样板] 机电样板"] and unused == [3, 2], (use, unused))
+
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
