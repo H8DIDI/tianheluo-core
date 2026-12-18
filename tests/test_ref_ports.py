@@ -650,5 +650,35 @@ sw = ns["swing"]
 check("door 翻转", sw(False, False) == "left" and sw(True, False) == "right" and sw(True, True) == "left" and sw(False, False, False) == "right")
 
 
+# ---- 第六批 ----
+ns = load("datum-tidy")
+check("datum 换端", ns["flip_bubbles"](True, False) == (False, True) and ns["flip_bubbles"](True, True) == (True, True))
+
+ns = load("graphics-reset")
+te, tc, lines = ns["summarize"]({"平面1": (3, 1), "平面2": (0, 0)})
+check("greset 统计", te == 3 and tc == 1 and lines == ["平面1：构件 3，类别 1"], lines)
+
+ns = load("filter-by-value")
+check("fbv 命名去非法字符", ns["filter_name"]("管道_", "系统", "给水[1]:A") == "管道_系统=给水_1__A")
+check("fbv 空值", ns["filter_name"]("", "p", "") == "p=（空）")
+check("fbv 长度", len(ns["filter_name"]("", "p", "x" * 200)) == 100)
+check("fbv 颜色循环", ns["color_i"](0) == ns["color_i"](12))
+
+ns = load("match-elevation")
+td = ns["target_dz"]
+check("melev 中心", td("中心", 10, 1, 8, 0.5) == 2)
+check("melev 顶平", td("顶", 10, 1, 8, 0.5) == 2.5)
+check("melev 底平", td("底", 10, 1, 8, 0.5) == 1.5)
+check("melev 水平判断", ns["is_level"](1.0, 1.001) and not ns["is_level"](1.0, 1.1))
+
+ns = load("views-by-workset")
+check("vbw 命名", ns["view_name"]("工作集-", "A:B") == "工作集-A_B")
+
+ns = load("highlight-sel")
+check("hl 拆分", ns["split_ids"]([3, 1, 2], [2]) == ([2], [1, 3]))
+check("hl 状态往返", ns["loads_state"](ns["dumps_state"](55, [1, -2, 3])) == (55, [1, -2, 3]))
+check("hl 坏状态", ns["loads_state"]("") == (None, []))
+
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

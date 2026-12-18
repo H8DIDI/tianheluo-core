@@ -113,6 +113,12 @@ PLUGINS = {
     "工作集归属检查": ("workset-check", "图纸视图", "集"),
     "按链接房间建空间": ("space-from-rooms", "管线调整", "间"),
     "门开启方向填写": ("door-swing", "图纸视图", "门"),
+    "轴网标高整理": ("datum-tidy", "图纸视图", "轴"),
+    "清除视图图形替换": ("graphics-reset", "图纸视图", "清"),
+    "按参数值批量建过滤器": ("filter-by-value", "图纸视图", "建"),
+    "管线标高对齐": ("match-elevation", "管线调整", "平"),
+    "按工作集建三维视图": ("views-by-workset", "图纸视图", "视"),
+    "所选高亮其余灰显": ("highlight-sel", "图纸视图", "亮"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
