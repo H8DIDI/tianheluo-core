@@ -81,6 +81,8 @@ PLUGINS = {
     "摸鱼背单词": ("word-float", "工位小工具", "词"),
     "剪贴板历史": ("clip-hub", "工位小工具", "剪"),
     "视图截图标注": ("view-snap", "图纸视图", "截"),
+    "规范条文校核": ("code-check", "模型维护", "规"),
+    "模型体检报告": ("model-health", "模型维护", "检"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

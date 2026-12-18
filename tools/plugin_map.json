@@ -338,6 +338,8 @@
     "task-hud": {"group": "工位小工具", "status": "beta"},
     "word-float": {"group": "工位小工具", "status": "beta"},
     "clip-hub": {"group": "工位小工具", "status": "beta"},
-    "view-snap": {"group": "图纸视图", "status": "beta"}
+    "view-snap": {"group": "图纸视图", "status": "beta"},
+    "code-check": {"group": "模型维护", "status": "beta"},
+    "model-health": {"group": "模型维护", "status": "beta"}
   }
 }

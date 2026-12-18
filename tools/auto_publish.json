@@ -69,7 +69,9 @@
     "task-hud",
     "word-float",
     "clip-hub",
-    "view-snap"
+    "view-snap",
+    "code-check",
+    "model-health"
   ],
   "dotnet": [
     "bank-break",

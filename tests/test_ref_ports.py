@@ -257,5 +257,68 @@ check("clip 上限", len(ns["add_history"]([str(i) for i in range(100)], "x")) =
 check("clip 变量", ns["expand_vars"]("{date} {date_cn}", _dt.datetime(2026, 12, 18, 9, 5)) == "2026-12-18 2026年12月18日")
 check("clip 搜索", ns["matches"]("图纸 说明 A", "说明 图") and not ns["matches"]("abc", "x"))
 
+# 规范校核 / 模型体检共用纯计算（_shared/code_rules.py）
+import xml.etree.ElementTree as _ET, zipfile as _zf, tempfile as _tf, os as _os
+ns = {"__name__": "pure"}
+exec(compile((SRC / "_shared" / "code_rules.py").read_text(encoding="utf-8"), "code_rules", "exec"), ns)
+check("规范 防火门等级", ns["cr_fire_grade"]("FM甲1221") == "a" and ns["cr_fire_grade"]("乙级防火门 1021") == "b" and ns["cr_fire_grade"]("M1021") is None)
+G = {"a": 1.5, "b": 1.0, "c": 0.5}
+check("规范 耐火极限解析", ns["cr_parse_hours"]("1.5h") == 1.5 and ns["cr_parse_hours"]("90min") == 1.5
+      and ns["cr_parse_hours"]("1.00 小时") == 1.0 and ns["cr_parse_hours"]("甲级", G) == 1.5 and ns["cr_parse_hours"]("") is None)
+check("规范 判定", ns["cr_fails"](">=", 1.0, 1.5) and not ns["cr_fails"](">=", 1.5, 1.5) and ns["cr_fails"]("<=", 0.18, 0.175))
+r = ns["cr_row"]("防火门耐火极限", 102, "防火门 FM-102", 1.0, ">=", 1.5, "h", "GB 50016 第6.5.1条")
+check("规范 输出形态", r["text"] == "防火门 FM-102，防火门耐火极限 1.0h，规范要求 ≥1.5h（GB 50016 第6.5.1条）" and r["eid"] == 102, r["text"])
+cfg = ns["cr_cfg"]({"room-height.living_m": 2.5, "clause_room-height": ""}, "room-height")
+check("规范 设置合并", cfg["living_m"] == 2.5 and cfg["wet_m"] == 2.2 and cfg["clause"].startswith("GB 50096"))
+check("规范 房间分类", ns["cr_room_class"]("主卧室", cfg) == "living" and ns["cr_room_class"]("公共卫生间", cfg) == "wet"
+      and ns["cr_room_class"]("走道", cfg) == "other")
+check("规范 楼梯类别", ns["cr_stair_profile"]("busy")[2:] == (0.28, 0.165) and ns["cr_stair_profile"]("??")[0] == "other")
+ids_xml = """<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+<ids:info><ids:title>t</ids:title></ids:info><ids:specifications>
+<ids:specification name="门要有耐火等级" ifcVersion="IFC4" instructions="防火门交付要求">
+ <ids:applicability minOccurs="0"><ids:entity><ids:name><ids:simpleValue>IFCDOOR</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+ <ids:requirements>
+  <ids:property cardinality="required"><ids:propertySet><ids:simpleValue>Pset_DoorCommon</ids:simpleValue></ids:propertySet>
+   <ids:baseName><ids:simpleValue>FireRating</ids:simpleValue></ids:baseName>
+   <ids:value><xs:restriction base="xs:string"><xs:enumeration value="1.5h"/><xs:enumeration value="1.0h"/></xs:restriction></ids:value></ids:property>
+  <ids:attribute><ids:name><ids:simpleValue>Name</ids:simpleValue></ids:name><ids:value><xs:restriction base="xs:string"><xs:pattern value="FM.*"/></xs:restriction></ids:value></ids:attribute>
+  <ids:material><ids:value><ids:simpleValue>x</ids:simpleValue></ids:value></ids:material>
+ </ids:requirements></ids:specification>
+<ids:specification name="墙厚" ifcVersion="IFC4"><ids:applicability><ids:entity><ids:name><ids:simpleValue>IFCWALL</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+ <ids:requirements><ids:property cardinality="optional"><ids:propertySet><ids:simpleValue>P</ids:simpleValue></ids:propertySet><ids:baseName><ids:simpleValue>Width</ids:simpleValue></ids:baseName>
+ <ids:value><xs:restriction base="xs:double"><xs:minInclusive value="200"/><xs:maxExclusive value="400"/></xs:restriction></ids:value></ids:property></ids:requirements></ids:specification>
+</ids:specifications></ids:ids>"""
+specs = ns["cr_ids_parse"](_ET.fromstring(ids_xml))
+check("IDS 解析", len(specs) == 2 and specs[0]["entities"] == ["IFCDOOR"] and specs[0]["reqs"][0]["name"] == "FireRating"
+      and specs[0]["reqs"][0]["value"]["eq"] == ["1.5h", "1.0h"] and specs[0]["unsupported"] == ["要求 material"], specs[0])
+f0, f1, w = specs[0]["reqs"][0], specs[0]["reqs"][1], specs[1]["reqs"][0]
+check("IDS 判定", ns["cr_ids_eval"](f0, True, "1.5h") is None and ns["cr_ids_eval"](f0, True, "0.5h") is not None
+      and ns["cr_ids_eval"](f0, False, None)[2] == "缺参数或为空" and ns["cr_ids_eval"](f1, True, "FM甲1221") is None
+      and ns["cr_ids_eval"](f1, True, "M1021") is not None)
+check("IDS 数值范围", ns["cr_ids_eval"](w, True, "240 mm") is None and ns["cr_ids_eval"](w, True, "400") is not None
+      and ns["cr_ids_eval"](w, False, None) is None)
+check("IFC GUID", ns["cr_ifc_guid"]("00000000000000000000000000000000") == "0" * 22
+      and ns["cr_ifc_guid_expand"](ns["cr_ifc_guid"]("1d2e3f40aa11bb22cc33dd44ee55ff66")) == "1d2e3f40aa11bb22cc33dd44ee55ff66"
+      and ns["cr_ifc_guid"]("ffffffffffffffffffffffffffffffff") == "3" + "$" * 21)
+r["guid"] = ns["cr_ifc_guid"]("1d2e3f40aa11bb22cc33dd44ee55ff66")
+r["camera"] = ns["cr_bcf_camera"]((0, 0, 0), (1, 1, 3))
+hint = ns["cr_row"]("低窗台防护", 7, "窗 C1", level="hint", note="x")
+topics = ns["cr_rows_to_topics"]([r, hint])
+_p = _os.path.join(_tf.mkdtemp(), "t.bcfzip")
+ns["cr_bcf_write"](_p, topics, project="测试")
+_z = _zf.ZipFile(_p)
+_names = _z.namelist()
+_mk = [n for n in _names if n.endswith("markup.bcf")]
+_vp = _ET.fromstring(_z.read([n for n in _names if n.endswith(".bcfv")][0]))
+check("BCF 包", "bcf.version" in _names and len(_mk) == 1 and len(topics) == 1
+      and _vp.find("Components/Selection/Component").get("IfcGuid") == r["guid"]
+      and _ET.fromstring(_z.read(_mk[0])).find("Topic/Title").text.startswith("[防火门耐火极限]"), _names)
+s, ded = ns["cr_health_score"]({"warnings": 1000, "code_error": 3})
+check("体检打分封顶", s == 100 - 15 - 3 and ded[2] == ("Revit 警告", 1000, 15), (s, ded))
+check("体检等级", ns["cr_grade"](95)[0] == "优" and ns["cr_grade"](10)[0] == "差")
+html = ns["cr_html_report"]("体检<x>", [("模型", "a&b")], s, ded, [("墙", 10), ("门", 3)], [r, hint], [("防火门", 1)])
+check("体检报告转义", "体检&lt;x&gt;" in html and "a&amp;b" in html and "<script" not in html and r["guid"] in html)
+check("JSON 结果", '"eid": 102' in ns["cr_json_dump"]([r], [("model", "m")]) and "camera" not in ns["cr_json_dump"]([r], []))
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
