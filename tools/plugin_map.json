@@ -380,6 +380,12 @@
     "lpd-calc": {"group": "管线调整", "status": "beta"},
     "workset-check": {"group": "图纸视图", "status": "beta"},
     "space-from-rooms": {"group": "管线调整", "status": "beta"},
-    "door-swing": {"group": "图纸视图", "status": "beta"}
+    "door-swing": {"group": "图纸视图", "status": "beta"},
+    "datum-tidy": {"group": "图纸视图", "status": "beta"},
+    "graphics-reset": {"group": "图纸视图", "status": "beta"},
+    "filter-by-value": {"group": "图纸视图", "status": "beta"},
+    "match-elevation": {"group": "管线调整", "status": "beta"},
+    "views-by-workset": {"group": "图纸视图", "status": "beta"},
+    "highlight-sel": {"group": "图纸视图", "status": "beta"}
   }
 }

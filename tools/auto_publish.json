@@ -101,7 +101,13 @@
     "lpd-calc",
     "workset-check",
     "space-from-rooms",
-    "door-swing"
+    "door-swing",
+    "datum-tidy",
+    "graphics-reset",
+    "filter-by-value",
+    "match-elevation",
+    "views-by-workset",
+    "highlight-sel"
   ],
   "dotnet": [
     "bank-break",
