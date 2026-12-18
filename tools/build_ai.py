@@ -3,11 +3,12 @@
     site/ai.html                  同上，服务端渲染成网页（爬虫/AI 不需要执行 JS）
     site/tianheluo-ai-spec.txt    同上 + 给 AI 的开头说明；可下载，用户直接上传/粘贴给自己的聊天 AI（不依赖任何链接）
 用法：python tools/build_ai.py   （需要 pip install markdown）"""
+import os
 import pathlib
 import markdown
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SITE = pathlib.Path(r"C:\KAIFA\tianheluo-web")
+SITE = pathlib.Path(os.environ.get("THL_SITE_DIR", r"C:\KAIFA\tianheluo-web"))  # 和 publish.py 一致，可指向干净副本
 DOCS = ROOT / "docs"
 
 head = (DOCS / "spec_head.md").read_text(encoding="utf-8")

@@ -1,4 +1,4 @@
-"""一键构建：编译宿主(.NET 8 + .NET 10)与 C# 插件 → 签名 → 打包全部插件 → 宿主安装包 → 网站商店清单。
+"""一键构建：编译彩蛋程序、宿主（.NET Framework 4.7.2 + .NET 8 + .NET 10）与 C# 插件 → 签名 → 打包全部插件 → 宿主安装包 → 网站商店清单。
 用法：python tools/build_all.py [--deploy] [--sign]
   --deploy  把 .NET 10 版宿主复制到本机 Revit（需先关闭 Revit）
   --sign    用 didi 证书（颁发者 tianheluo.com）给 DLL 签名。
@@ -18,10 +18,15 @@ def run(cmd, cwd=root, **kw):
 
 
 # 1) 编译（先清掉上次的输出，避免残留已签名的 DLL）
-for d in [root / "THL.Host", *(root / "plugins").glob("*")]:
+for d in [root / "THL.Egg", root / "THL.Host2020", root / "THL.Host", *(root / "plugins").glob("*")]:
     for sub in ("bin", "obj"):
         shutil.rmtree(d / sub, ignore_errors=True)
 shutil.rmtree(root / "_deploytest", ignore_errors=True)
+# 顺序和 .github/workflows/build-host.yml 一致：彩蛋程序先编（两套宿主编译时会把它拷进输出目录），
+# 再编 Revit 2018~2024 的 net472 宿主（make_installer.py 要打进安装包，以前漏编会报找不到 THL.Host2020\...\THL.addin），
+# 最后编 Revit 2025/2026 的 net8 + net10 宿主。
+run(["dotnet", "build", "THL.Egg.csproj", "-c", "Release", "-nologo"], cwd=root / "THL.Egg")
+run(["dotnet", "build", "THL.Host2020.csproj", "-c", "Release", "-nologo"], cwd=root / "THL.Host2020")
 run(["dotnet", "build", "-c", "Release", "-p:RevitAddinsDir=" + str(root / "_deploytest")], cwd=root / "THL.Host")
 for proj in ("well-depth", "schedule-excel", "plan-batch", "tag-check", "duct-snap", "duct-route", "mep-hop", "mep-detour", "mep-bundle", "mep-outline", "mep-corridor", "mep-break", "mep-restore", "mep-clash", "mep-continuity", "bank-hop", "bank-detour", "bank-break", "bank-restore", "bank-clash"):
     run(["dotnet", "build", "-c", "Release"], cwd=root / "plugins" / proj)
