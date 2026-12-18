@@ -96,7 +96,12 @@
     "where-visible",
     "section-box-fit",
     "crop-copy",
-    "filter-audit"
+    "filter-audit",
+    "room-mass",
+    "lpd-calc",
+    "workset-check",
+    "space-from-rooms",
+    "door-swing"
   ],
   "dotnet": [
     "bank-break",
