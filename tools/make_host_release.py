@@ -6,13 +6,14 @@
 import datetime
 import hashlib
 import json
+import os
 import pathlib
 import re
 import shutil
 import detzip
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SITE = pathlib.Path(r"C:\KAIFA\tianheluo-web")
+SITE = pathlib.Path(os.environ.get("THL_SITE_DIR", r"C:\KAIFA\tianheluo-web"))  # 和 publish.py 一致，可指向干净副本
 BUILDS = {"net8": "net8.0-windows", "net10": "net10.0-windows"}
 
 version = re.search(r"<InformationalVersion>([\d.]+)</InformationalVersion>", (ROOT / "THL.Host/THL.Host.csproj").read_text(encoding="utf-8")).group(1)
