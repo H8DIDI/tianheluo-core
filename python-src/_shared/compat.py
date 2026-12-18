@@ -16,6 +16,8 @@ THL_HAS_FORGE_TYPES = hasattr(_cpDB, 'SpecTypeId') and hasattr(_cpDB, 'GroupType
 THL_HAS_PDF_EXPORT = hasattr(_cpDB, 'PDFExportOptions')                    # 2022+
 THL_HAS_TOPOSOLID = hasattr(_cpDB.BuiltInCategory, 'OST_Toposolid')        # 2024+
 THL_HAS_SHEET_COLLECTION = hasattr(_cpDB, 'SheetCollection')               # 2025+
+THL_HAS_GROUP_TYPES = hasattr(_cpDB, 'GroupTypeId')                         # 2022+（参数分组改用 ForgeTypeId）
+THL_HAS_VP_TRANSFORM = hasattr(_cpDB.Viewport, 'GetProjectionToSheetTransform')   # 2022+
 
 
 def thl_eid(x):
@@ -34,7 +36,9 @@ def thl_eid(x):
 
 
 def thl_make_eid(n):
-    """整数 → ElementId。"""
+    """整数 → ElementId（2024 起要 Int64）；BuiltInCategory / BuiltInParameter 枚举直接转。"""
+    if isinstance(n, (_cpDB.BuiltInCategory, _cpDB.BuiltInParameter)):
+        return _cpDB.ElementId(n)
     n = int(n)
     if THL_HAS_ID_VALUE:
         return _cpDB.ElementId(_cp_System.Int64(n))
@@ -57,6 +61,74 @@ def thl_bic(cat):
         return _cp_System.Enum.ToObject(_cpDB.BuiltInCategory, v)
     except Exception:
         return None
+
+
+def thl_group(name='Data'):
+    """参数分组：2022+ 用 GroupTypeId.<name>（ForgeTypeId），更早用 BuiltInParameterGroup.PG_<NAME>。
+    name 用 GroupTypeId 的写法（Data、Geometry、Constraints、IdentityData、Text、General 等）。"""
+    if THL_HAS_GROUP_TYPES:
+        g = getattr(_cpDB.GroupTypeId, name, None)
+        return g if g is not None else _cpDB.GroupTypeId.Data
+    old = {'IdentityData': 'PG_IDENTITY_DATA', 'Geometry': 'PG_GEOMETRY', 'Constraints': 'PG_CONSTRAINTS',
+           'Text': 'PG_TEXT', 'General': 'PG_GENERAL', 'Graphics': 'PG_GRAPHICS', 'Materials': 'PG_MATERIALS',
+           'Construction': 'PG_CONSTRUCTION', 'Data': 'PG_DATA'}.get(name, 'PG_' + name.upper())
+    return getattr(_cpDB.BuiltInParameterGroup, old, _cpDB.BuiltInParameterGroup.PG_DATA)
+
+
+def thl_bind(doc, definition, binding, group='Data'):
+    """把参数定义绑定到类别（ParameterBindings.Insert），分组按版本自动选写法。"""
+    return doc.ParameterBindings.Insert(definition, binding, thl_group(group))
+
+
+def thl_spec(name):
+    """参数数据类型：'Length' / 'Text' / 'Number' / 'Integer' / 'YesNo'。2022+ 返回 SpecTypeId，更早返回 ParameterType。"""
+    if hasattr(_cpDB, 'SpecTypeId'):
+        if name == 'Text':
+            return _cpDB.SpecTypeId.String.Text
+        if name == 'Integer':
+            return _cpDB.SpecTypeId.Int.Integer
+        if name == 'YesNo':
+            return _cpDB.SpecTypeId.Boolean.YesNo
+        return getattr(_cpDB.SpecTypeId, name)
+    return getattr(_cpDB.ParameterType, name)
+
+
+def thl_is_spec(definition, name):
+    """参数定义是不是某种数据类型（name 同 thl_spec）。取不到返回 False。"""
+    try:
+        if hasattr(definition, 'GetDataType'):
+            return definition.GetDataType() == thl_spec(name)
+        return definition.ParameterType == thl_spec(name)
+    except Exception:
+        return False
+
+
+def thl_spec_name(definition):
+    """参数数据类型的简短名字（如 length、text、number），用于显示 / 比较；取不到返回空串。"""
+    try:
+        if hasattr(definition, 'GetDataType'):
+            return str(definition.GetDataType().TypeId).split(':')[-1].split('-')[0]
+        return str(definition.ParameterType).lower()
+    except Exception:
+        return ''
+
+
+class _ThlVpT(object):
+    def __init__(self, origin):
+        self.Origin = origin
+
+
+def thl_vp_transform(vp, view=None):
+    """视口的「视图 → 图纸」变换（只保证 .Origin 可用）。2022+ 直接用 GetProjectionToSheetTransform；
+    更早的版本按「视口外框中心 = 裁剪框中心」反推原点（视图里有远处注释撑大外框时会有偏差）。"""
+    if THL_HAS_VP_TRANSFORM:
+        return vp.GetProjectionToSheetTransform()
+    if view is None:
+        view = vp.Document.GetElement(vp.ViewId)
+    cb = view.CropBox
+    sc = float(view.Scale)
+    c = vp.GetBoxCenter()
+    return _ThlVpT(_cpDB.XYZ(c.X - (cb.Min.X + cb.Max.X) / 2.0 / sc, c.Y - (cb.Min.Y + cb.Max.Y) / 2.0 / sc, 0))
 
 
 def thl_bic_by_name(name):

@@ -770,9 +770,9 @@ internal sealed class SeasonPanel : Form
             FamilyParameter pw, hw, pm;
             var t1 = Begin("a");
 #if NETFRAMEWORK
-            pw = fm.AddParameter(SlabSide, BuiltInParameterGroup.PG_GEOMETRY, ParameterType.Length, true);
-            hw = fm.AddParameter("半边", BuiltInParameterGroup.PG_GEOMETRY, ParameterType.Length, true);
-            pm = fm.AddParameter(SlabMat, BuiltInParameterGroup.PG_MATERIALS, ParameterType.Material, true);
+            pw = AddParamCompat(fm, SlabSide, "Geometry", "Length");
+            hw = AddParamCompat(fm, "半边", "Geometry", "Length");
+            pm = AddParamCompat(fm, SlabMat, "Materials", "Material");
 #else
             pw = fm.AddParameter(SlabSide, GroupTypeId.Geometry, SpecTypeId.Length, true);
             hw = fm.AddParameter("半边", GroupTypeId.Geometry, SpecTypeId.Length, true);
@@ -1017,4 +1017,29 @@ internal sealed class SeasonPanel : Form
         _bold?.Dispose(); _regular?.Dispose();
         base.OnFormClosing(e);
     }
+
+#if NETFRAMEWORK
+    /// <summary>族参数（实例）：同一个 net472 DLL 要在 2018~2024 都能跑。2022 起用 GroupTypeId / SpecTypeId（ForgeTypeId）重载，
+    /// 更早用 BuiltInParameterGroup / ParameterType（2023 起 ParameterType 已删）。两种都用反射按「在不在」挑，不在编译期绑死。</summary>
+    static FamilyParameter AddParamCompat(FamilyManager fm, string name, string group, string spec)
+    {
+        var asm = typeof(FamilyManager).Assembly;
+        const System.Reflection.BindingFlags S = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+        object? Stat(System.Type? t, string n) => t == null ? null : (t.GetProperty(n, S)?.GetValue(null) ?? t.GetField(n, S)?.GetValue(null));
+        var gt = asm.GetType("Autodesk.Revit.DB.GroupTypeId");
+        var st = asm.GetType(spec == "Material" ? "Autodesk.Revit.DB.SpecTypeId+Reference" : "Autodesk.Revit.DB.SpecTypeId");
+        object? g = Stat(gt, group), sp = Stat(st, spec);
+        if (g != null && sp != null)
+        {
+            var m = typeof(FamilyManager).GetMethod("AddParameter", new[] { typeof(string), g.GetType(), sp.GetType(), typeof(bool) });
+            if (m != null) return (FamilyParameter)m.Invoke(fm, new object[] { name, g, sp, true })!;
+        }
+        var pg = asm.GetType("Autodesk.Revit.DB.BuiltInParameterGroup")!;
+        var pt = asm.GetType("Autodesk.Revit.DB.ParameterType")!;
+        var gv = System.Enum.Parse(pg, group == "Materials" ? "PG_MATERIALS" : "PG_GEOMETRY");
+        var sv = System.Enum.Parse(pt, spec);
+        var m2 = typeof(FamilyManager).GetMethod("AddParameter", new[] { typeof(string), pg, pt, typeof(bool) })!;
+        return (FamilyParameter)m2.Invoke(fm, new object[] { name, gv, sv, true })!;
+    }
+#endif
 }

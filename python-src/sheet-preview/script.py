@@ -51,10 +51,7 @@ def _collection_name(sheet):
 
 
 def _sheet_id(sheet):
-    try:
-        return int(thl_eid(sheet.Id))
-    except Exception:
-        return int(sheet.Id.IntegerValue)
+    return int(thl_eid(sheet.Id))
 
 
 def collect_sheets():
@@ -714,7 +711,7 @@ def main():
             rid = v.run()
             if rid is None:
                 break
-            sheet = doc.GetElement(DB.ElementId(rid))
+            sheet = doc.GetElement(thl_make_eid(rid))
             if sheet is not None:
                 try:
                     uidoc.ActiveView = sheet

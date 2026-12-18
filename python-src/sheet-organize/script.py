@@ -252,7 +252,7 @@ def auto_layout(items, hints=None):
     system_order.setdefault(OTHER[0], len(SYSTEM_MAP))
     rows_by = {}
     for name, sid in items:
-        info = classify(name, hints.get(int(sid.Value)))
+        info = classify(name, hints.get((thl_eid(sid))))
         rows_by.setdefault(info["system"], []).append({
             "name": name,
             "sid": sid,
@@ -441,15 +441,15 @@ def apply_plan(plan, tb_type, keep_tb=True, set_system=True):
                 sheet = doc.GetElement(sid)
                 old = _sheet_state(sheet)
                 if not keep_tb and tb_type is not None:
-                    tb = tb_map.get(int(sid.Value))
+                    tb = tb_map.get((thl_eid(sid)))
                     if tb is not None and thl_eid(tb.GetTypeId()) != thl_eid(tb_type.Id):
                         tb.ChangeTypeId(tb_type.Id)
                 if set_system:
                     p = sheet.LookupParameter(SYSTEM_PARAM)
                     if p is not None and not p.IsReadOnly:
                         p.Set(sysname)
-                sheet.Name = u"TMP-NAME-%d" % int(sid.Value)
-                sheet.SheetNumber = u"TMP-%d" % int(sid.Value)
+                sheet.Name = u"TMP-NAME-%d" % (thl_eid(sid))
+                sheet.SheetNumber = u"TMP-%d" % (thl_eid(sid))
                 st.Commit()
                 temp_ok.append((name, sid, new_no, new_name, old))
             except Exception as ex:
@@ -693,7 +693,7 @@ def build_form(result):
         lv.Groups.Add(g)
         for r in rows:
             it = ListViewItem(r["name"])
-            it.SubItems.Add(num_by_id.get(int(r["sid"].Value), u""))
+            it.SubItems.Add(num_by_id.get((thl_eid(r["sid"])), u""))
             it.Checked = (r["name"] or u"").startswith(SHEET_PREFIX_NAME)
             it.Tag = r
             it.Group = g
@@ -975,7 +975,7 @@ def build_form(result):
             return
         rows = selected_rows()
         plan = build_plan(rows, cfg)
-        chosen = set([int(r["sid"].Value) for r in rows])
+        chosen = set([(thl_eid(r["sid"])) for r in rows])
         others = [(n, num) for (v, n, num) in sheet_info if v not in chosen]
         warns = plan_warnings(plan, set([n for n, _num in others]), set([num for _n, num in others]))
         lb_prev.Items.Clear()
@@ -1002,7 +1002,7 @@ def build_form(result):
             WF.MessageBox.Show(u"没有勾选图纸。", TITLE)
             return
         plan = build_plan(rows, cfg)
-        chosen = set([int(r["sid"].Value) for r in rows])
+        chosen = set([(thl_eid(r["sid"])) for r in rows])
         others = [(n, num) for (v, n, num) in sheet_info if v not in chosen]
         warns = plan_warnings(plan, set([n for n, _num in others]), set([num for _n, num in others]))
         if warns:
