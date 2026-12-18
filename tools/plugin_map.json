@@ -375,6 +375,11 @@
     "where-visible": {"group": "图纸视图", "status": "beta"},
     "section-box-fit": {"group": "图纸视图", "status": "beta"},
     "crop-copy": {"group": "图纸视图", "status": "beta"},
-    "filter-audit": {"group": "图纸视图", "status": "beta"}
+    "filter-audit": {"group": "图纸视图", "status": "beta"},
+    "room-mass": {"group": "图纸视图", "status": "beta"},
+    "lpd-calc": {"group": "管线调整", "status": "beta"},
+    "workset-check": {"group": "图纸视图", "status": "beta"},
+    "space-from-rooms": {"group": "管线调整", "status": "beta"},
+    "door-swing": {"group": "图纸视图", "status": "beta"}
   }
 }

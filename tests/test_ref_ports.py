@@ -621,5 +621,34 @@ use, unused = ns["usage_table"]({1: "乙", 2: "甲", 3: "丙"}, [("平面", Fals
 check("faudit 使用情况", use[1] == ["平面", "[样板] 机电样板"] and unused == [3, 2], (use, unused))
 
 
+# ---- 第五批 ----
+ns = load("room-mass")
+check("rmass 面积", ns["polygon_area"]([(0, 0), (2, 0), (2, 1), (0, 1)]) == 2.0)
+check("rmass 外轮廓", ns["outer_loop_index"]([1.0, -5.0, 2.0]) == 1)
+pal = {"map": {}, "colors": [(1, 1, 1), (2, 2, 2)]}
+check("rmass 同名同色", ns["color_for"]("办公", pal) == ns["color_for"]("办公", pal) and ns["color_for"]("会议", pal) == (2, 2, 2))
+
+ns = load("lpd-calc")
+rules, d = ns["parse_limits"]("办公=8, 走廊=3.5；默认=9")
+check("lpd 解析", rules == {"办公": 8.0, "走廊": 3.5} and d == 9.0, (rules, d))
+check("lpd 统一限值", ns["parse_limits"]("7") == ({}, 7.0))
+check("lpd 最长关键字", ns["limit_for"]("开放办公区", {"办公": 8, "开放办公": 9}, None) == 9 and ns["limit_for"]("楼梯", {"办公": 8}, 9) == 9)
+check("lpd 计算", ns["lpd"](160, 20) == 8 and ns["lpd"](10, 0) is None)
+
+ns = load("workset-check")
+check("ws 猜默认", ns["guess_workset"](["建筑", "共享标高和轴网"], ["轴网"]) == "共享标高和轴网")
+iss = ns["find_issues"]([(1, "cad", "建筑"), (2, "cad", "链接"), (3, "model", "链接"), (4, "datum", "建筑")],
+                        {"cad": "链接", "datum": None}, {"链接"})
+check("ws 问题", iss == [(1, "cad", "建筑", "链接", True), (3, "model", "链接", None, False)], iss)
+
+ns = load("space-from-rooms")
+check("space 标高匹配", ns["match_level"](10.0, [("a", 0.0), ("b", 10.005)]) == "b" and ns["match_level"](5.0, [("a", 0.0)]) is None)
+check("space 参数映射", ns["parse_map"]("部门>部门，面积 > 备注, 坏") == [("部门", "部门"), ("面积", "备注")])
+
+ns = load("door-swing")
+sw = ns["swing"]
+check("door 翻转", sw(False, False) == "left" and sw(True, False) == "right" and sw(True, True) == "left" and sw(False, False, False) == "right")
+
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
