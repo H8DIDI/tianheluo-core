@@ -343,9 +343,9 @@ public static partial class Jogger
         switch (src)
         {
             case Pipe p:
-                n = Pipe.Create(doc, p.get_Parameter(BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM).AsElementId(), typeId, lvl, a, b); break;
+                n = Pipe.Create(doc, SystemTypeOf<PipingSystemType>(doc, p, BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM), typeId, lvl, a, b); break;
             case Duct d:
-                n = Duct.Create(doc, d.get_Parameter(BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM).AsElementId(), typeId, lvl, a, b); break;
+                n = Duct.Create(doc, SystemTypeOf<MechanicalSystemType>(doc, d, BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM), typeId, lvl, a, b); break;
             case Conduit: n = Conduit.Create(doc, typeId, a, b, lvl); break;
             case CableTray: n = CableTray.Create(doc, typeId, a, b, lvl); break;
             default: throw new NotSupportedException(src.Category?.Name);
@@ -356,6 +356,14 @@ public static partial class Jogger
             if (sp is not null && dp is not null && !dp.IsReadOnly && sp.StorageType == StorageType.Double) dp.Set(sp.AsDouble());
         }
         return n;
+    }
+
+    /// <summary>The run's own system type; a run drawn outside any system can report none, then any system type of that kind is used (Create refuses an empty one).</summary>
+    static ElementId SystemTypeOf<T>(Document doc, MEPCurve src, BuiltInParameter bp) where T : Element
+    {
+        var id = src.get_Parameter(bp)?.AsElementId();
+        if (id is not null && id != ElementId.InvalidElementId && doc.GetElement(id) is T) return id;
+        return new FilteredElementCollector(doc).OfClass(typeof(T)).FirstElementId();
     }
 
     static Connector Near(Element e, XYZ pt)

@@ -18,7 +18,7 @@
 | [`export-nwc`](export-nwc/) | 一键导出NWC | 0.3.0 | Python | didi | MIT |
 | [`family-param-dim`](family-param-dim/) | 族尺寸参数化 | 0.1.2 | Python | didi | MIT |
 | [`issue-manager`](issue-manager/) | 图纸签发管理 | 0.2.1 | Python | lewismconte (Sendit) | MIT |
-| [`mep-break`](mep-break/) | 管线打断 | 0.1.1 | C#（源码在 `plugins/`） | didi | MIT |
+| [`mep-break`](mep-break/) | 管线打断 | 0.1.2 | C#（源码在 `plugins/`） | didi | MIT |
 | [`mep-bundle`](mep-bundle/) | 管线并线绕行 | 0.1.1 | C#（源码在 `plugins/`） | didi | MIT |
 | [`mep-clash`](mep-clash/) | 管线碰撞检查 | 0.1.1 | C#（源码在 `plugins/`） | didi | MIT |
 | [`mep-continuity`](mep-continuity/) | 管线连续性检查 | 0.1.1 | C#（源码在 `plugins/`） | didi | MIT |
