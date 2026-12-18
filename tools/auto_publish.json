@@ -70,6 +70,10 @@
     "word-float",
     "clip-hub",
     "view-snap",
+    "sheet-qr",
+    "web-preview",
+    "energy-score",
+    "model-patrol",
     "code-check",
     "model-health"
   ],
