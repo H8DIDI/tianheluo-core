@@ -92,8 +92,13 @@ for d in sorted(SRC.iterdir()):
 import json as _json
 _AUTO = _json.loads((ROOT / "tools" / "auto_publish.json").read_text(encoding="utf-8"))["plugins"]
 _EXP_BAD = [("ElementId 的 .Value / .IntegerValue", _re.compile(r"\.(Id|GetTypeId\(\)|ElementId|TaggedLocalElementId)\.(Value|IntegerValue)\b")),
-            ("DB.ElementId(整数)", _re.compile(r"DB\.ElementId\((?!\s*\))"))]
+            ("DB.ElementId(整数)", _re.compile(r"DB\.ElementId\((?!\s*\))(?!\s*(getattr\()?DB\.BuiltIn)"))]
+sys.path.insert(0, str(ROOT / "tools"))
+import pack_sendit as _ps   # Sendit 的几个工具单独打包（2024-2026），源码在 python-src/sendit
 for pid in _AUTO:
+    if pid in _ps.IDS:
+        check("auto_publish 里的 Sendit 工具有源码：" + pid, (SRC / "sendit").is_dir())
+        continue
     f = SRC / pid / "script.py"
     check("auto_publish 里的插件有源码：" + pid, f.exists())
     if not f.exists():

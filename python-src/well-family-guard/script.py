@@ -153,10 +153,7 @@ def _fam_element(name):
 
 
 def _data_type_name(p):
-    try:
-        return str(p.Definition.GetDataType().TypeId).split(':')[-1].split('-')[0]
-    except Exception:
-        return '?'
+    return thl_spec_name(p.Definition) or '?'
 
 
 def read_family(fam_name):

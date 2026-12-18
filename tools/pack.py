@@ -6,7 +6,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 dist = root / "dist"; dist.mkdir(exist_ok=True)
 for mf in sorted((root / "plugins").glob("*/plugin.json")):
     d = mf.parent
-    m = json.loads(mf.read_text(encoding="utf-8"))
+    m = json.loads(mf.read_text(encoding="utf-8-sig"))
     out_dir = d / "bin" / "Release" / "net8.0-windows"
     # 目录里的 DLL 被 Revit 占用时，退而用备用输出目录里较新的那份
     alt = root / "_deploytest" / d.name
@@ -17,7 +17,9 @@ for mf in sorted((root / "plugins").glob("*/plugin.json")):
         print("缺少", dll, "- 请先 dotnet build -c Release"); sys.exit(1)
     pkg = dist / f'{m["id"]}_{m["version"]}.thlp'
     with detzip.create(pkg) as z:
-        detzip.write(z, mf, "plugin.json")
+        # .NET 8 的 DLL 给 2025/2026 宿主用（2018~2024 的 net472 包由 tools/pack_2020.py 打）
+        m["revit"] = "2025-2026"
+        detzip.writestr(z, "plugin.json", json.dumps(m, ensure_ascii=False, indent=2))
         detzip.write(z, dll, m["dll"])
         pdb = dll.with_suffix(".pdb")
         if pdb.exists(): detzip.write(z, pdb, pdb.name)

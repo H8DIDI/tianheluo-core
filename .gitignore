@@ -43,3 +43,12 @@ setup/exe/obj/
 setup/exe/payload.zip
 setup/inno/payload/
 dist_auto/
+
+# 多版本编译核对产物（tools/check_plugin_years.py）
+bin_check/
+obj_check/
+
+tools/refcheck/bin/
+tools/refcheck/obj/
+_apidiff/cache/
+_apidiff/plugin_years.json

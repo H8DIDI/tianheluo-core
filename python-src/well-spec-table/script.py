@@ -277,7 +277,7 @@ def ensure_group_param(cfg):
         d = sp.Groups.get_Item(GROUP_NAME).Definitions.get_Item(name)
         cats = app.Create.NewCategorySet()
         cats.Insert(doc.Settings.Categories.get_Item(DB.BuiltInCategory.OST_Schedules))
-        doc.ParameterBindings.Insert(d, app.Create.NewInstanceBinding(cats), DB.GroupTypeId.Data)
+        thl_bind(doc, d, app.Create.NewInstanceBinding(cats), 'Data')
         t.Commit()
     except Exception:
         if t.HasStarted() and not t.HasEnded():
@@ -366,7 +366,7 @@ def folder_ready(cfg, vs):
             return False
         bo = DB.BrowserOrganization.GetCurrentBrowserOrganizationForSchedules(doc)
         for f in bo.GetFolderItems(vs.Id):
-            if int(thl_eid(f.ElementId)) == int(pid.Value):
+            if (thl_eid(f.ElementId)) == (thl_eid(pid)):
                 return True
     except Exception:
         pass
@@ -397,7 +397,7 @@ def _field_map(df, sample=None):
                     p = None
                 if p is not None:
                     for f in lst:
-                        if int(f.ParameterId.Value) == int(thl_eid(p.Id)):
+                        if thl_eid(f.ParameterId) == thl_eid(p.Id):
                             pick = f
                             break
             except Exception:

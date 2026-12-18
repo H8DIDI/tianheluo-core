@@ -727,7 +727,7 @@ class Probe(object):
                 pass
             for c in ("OST_Floors", "OST_Walls", "OST_StructuralFraming", "OST_Roofs"):
                 try:
-                    if not v.GetCategoryHidden(DB.ElementId(_bic(c))):
+                    if not v.GetCategoryHidden(thl_make_eid(_bic(c))):
                         score += 1
                 except Exception:
                     pass
