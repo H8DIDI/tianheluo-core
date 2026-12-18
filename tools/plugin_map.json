@@ -331,6 +331,13 @@
     "select-by-value": {"group": "图纸视图", "status": "beta"},
     "dup-instances": {"group": "图纸视图", "status": "beta"},
     "room-tag-place": {"group": "图纸视图", "status": "beta"},
-    "crop-fit": {"group": "图纸视图", "status": "beta"}
+    "crop-fit": {"group": "图纸视图", "status": "beta"},
+    "news-nook": {"group": "工位小工具", "status": "beta"},
+    "desk-pulse": {"group": "工位小工具", "status": "beta"},
+    "desk-cat": {"group": "工位小工具", "status": "beta"},
+    "task-hud": {"group": "工位小工具", "status": "beta"},
+    "word-float": {"group": "工位小工具", "status": "beta"},
+    "clip-hub": {"group": "工位小工具", "status": "beta"},
+    "view-snap": {"group": "图纸视图", "status": "beta"}
   }
 }
