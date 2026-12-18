@@ -680,5 +680,17 @@ check("hl 状态往返", ns["loads_state"](ns["dumps_state"](55, [1, -2, 3])) ==
 check("hl 坏状态", ns["loads_state"]("") == (None, []))
 
 
+# ---- 第七批 ----
+ns = load("sel-sum")
+acc = {}
+ns["add"](acc, "管道", 1, 2.0, 0, 0); ns["add"](acc, "管道", 1, 3.0, 0, 0); ns["add"](acc, "墙", 1, 5.0, 10.0, 2.0)
+lines, tot = ns["report"](acc)
+check("selsum 合计", tot == [3, 10.0, 10.0, 2.0] and lines[0] == "管道：2 个，长 5.00 m", (lines, tot))
+
+ns = load("element-inspect")
+md = ns["to_markdown"]([{"id": 1, "category": "墙", "type": "基本墙 : W200", "info": {"标高": "1F"},
+                         "inst": [("注释", "a|b", False, "String")], "type_params": []}])
+check("inspect md", "## 墙 · 基本墙 : W200（ID 1）" in md and "| 注释 | a\\|b |  | String |" in md, md)
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

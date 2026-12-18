@@ -107,7 +107,9 @@
     "filter-by-value",
     "match-elevation",
     "views-by-workset",
-    "highlight-sel"
+    "highlight-sel",
+    "sel-sum",
+    "element-inspect"
   ],
   "dotnet": [
     "bank-break",

@@ -386,6 +386,8 @@
     "filter-by-value": {"group": "图纸视图", "status": "beta"},
     "match-elevation": {"group": "管线调整", "status": "beta"},
     "views-by-workset": {"group": "图纸视图", "status": "beta"},
-    "highlight-sel": {"group": "图纸视图", "status": "beta"}
+    "highlight-sel": {"group": "图纸视图", "status": "beta"},
+    "sel-sum": {"group": "结构与算量", "status": "beta"},
+    "element-inspect": {"group": "模型维护", "status": "beta"}
   }
 }
