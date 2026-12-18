@@ -17,11 +17,11 @@ NOTICE = ("本插件基于开源项目 Sendit，作者 lewismconte，MIT 许可�
 
 # 文件夹名 -> (id, 中文名, 分类, 图标字, 简介)
 TOOLS = {
-    "Sheet Manager": ("sheet-manager", "图纸管理", "出图打印", "图",
+    "Sheet Manager": ("sheet-manager", "图纸与导出", "出图打印", "图",
         "可编辑的图纸表格：批量改图号/图名、查找替换、从 CSV 批量创建、复制、删除、修订管理、图纸集，以及按文件名模板导出 PDF/CSV。"),
-    "View Manager": ("view-manager", "视图管理", "出图打印", "视",
+    "View Manager": ("view-manager", "视图与显示", "出图打印", "视",
         "批量管理视图：筛选、重命名、套用视图样板、批量设比例/详细程度/专业、查找替换、定位视图、找出没上图纸的视图并清理；视图样板可导出/导入 JSON，在不同项目间复用。"),
-    "Issue Manager": ("issue-manager", "图纸签发管理", "出图打印", "发",
+    "Issue Manager": ("issue-manager", "图纸与导出", "出图打印", "发",
         "图纸签发与归档：把签发的图纸导出成 PDF 放进带日期的文件夹，可同时导出 DWG，维护签发记录 CSV，显示图纸与签发的对照矩阵，并在 Revit 里生成签发记录明细表。"),
 }
 
