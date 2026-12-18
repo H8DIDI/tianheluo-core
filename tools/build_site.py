@@ -5,6 +5,7 @@
 import datetime
 import hashlib
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -12,7 +13,7 @@ import zipfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
 dist = root / "dist"
-site = pathlib.Path(r"C:\KAIFA\tianheluo-web")
+site = pathlib.Path(os.environ.get("THL_SITE_DIR", r"C:\KAIFA\tianheluo-web"))  # 和 publish.py 一致，可指向干净副本
 (dl := site / "dl").mkdir(exist_ok=True)
 for old in dl.glob("*.thlp"):
     old.unlink()

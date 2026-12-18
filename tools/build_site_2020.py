@@ -7,6 +7,7 @@ import datetime
 import hashlib
 import io
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -14,7 +15,7 @@ import zipfile
 import detzip
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SITE = pathlib.Path(r"C:\KAIFA\tianheluo-web")
+SITE = pathlib.Path(os.environ.get("THL_SITE_DIR", r"C:\KAIFA\tianheluo-web"))  # 和 publish.py 一致，可指向干净副本
 DIST = ROOT / "dist2020"
 PMAP = json.loads((ROOT / "tools" / "plugin_map.json").read_text(encoding="utf-8"))
 today = datetime.date.today().isoformat()
