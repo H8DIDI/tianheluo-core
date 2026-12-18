@@ -1,4 +1,22 @@
 {
   "说明": "由 GitHub Actions（tianheluo-web 的 auto-publish.yml）自动上架的 Python 插件。新插件：源码放 python-src/<id>/，登记进 tools/pack_2020.py 和这里；升级：改 pack_2020.py 里的版本号。商店文案放 python-src/<id>/store.json。",
-  "plugins": ["tag-align", "snap-to-face", "family-rename", "model-lint", "slab-chairs", "join-batch", "dup-types", "pipe-merge", "qty-summary"]
+  "plugins": [
+    "tag-align",
+    "snap-to-face",
+    "family-rename",
+    "model-lint",
+    "slab-chairs",
+    "join-batch",
+    "dup-types",
+    "pipe-merge",
+    "qty-summary",
+    "color-by-param",
+    "model-diff",
+    "param-combine",
+    "param-lookup",
+    "select-by-value",
+    "dup-instances",
+    "room-tag-place",
+    "crop-fit"
+  ]
 }
