@@ -1002,7 +1002,7 @@ def missing_elements(view, cfg, items, multi_tagged_ids=()):
     out = []
     min_len = cfg['min_pipe_mm'] / FT
     for cid in set(k[0] for k in fam_type):
-        col = DB.FilteredElementCollector(doc, view.Id).OfCategoryId(DB.ElementId(cid)).WhereElementIsNotElementType()
+        col = DB.FilteredElementCollector(doc, view.Id).OfCategoryId(thl_make_eid(cid)).WhereElementIsNotElementType()
         for e in col:
             if thl_eid(e.Id) in tagged:
                 continue
@@ -1015,7 +1015,7 @@ def missing_elements(view, cfg, items, multi_tagged_ids=()):
             if isinstance(loc, DB.LocationCurve) and loc.Curve.Length < min_len:
                 continue
             tmap = fam_type[k]
-            out.append((e, DB.ElementId(max(tmap.items(), key=lambda kv: kv[1])[0])))
+            out.append((e, thl_make_eid(max(tmap.items(), key=lambda kv: kv[1])[0])))
     return out
 
 

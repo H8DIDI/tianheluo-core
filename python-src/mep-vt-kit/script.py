@@ -137,7 +137,7 @@ def _cat_ids(names):
     for n in names:
         b = _bic(n)
         if b is not None:
-            out.Add(DB.ElementId(b))
+            out.Add(thl_make_eid(b))
     return out
 
 
@@ -234,7 +234,7 @@ def set_groups(v, groups):
             if b is None:
                 continue
             try:
-                cid = DB.ElementId(b)
+                cid = thl_make_eid(b)
                 if not v.CanCategoryBeHidden(cid):
                     continue
                 if v.GetCategoryHidden(cid) == vis:
