@@ -35,6 +35,11 @@
       "name": "模型维护",
       "color": "#A78BFA",
       "desc": "整个模型的巡检，以及方案阶段的能耗粗评。"
+    },
+    {
+      "name": "协同联结",
+      "color": "#84CC16",
+      "desc": "让 Revit 和外面连起来：Power BI / Excel 数据、Navisworks 碰撞、局域网手机扫码、项目文件夹、报审记录。"
     }
   ],
   "status": {
@@ -352,6 +357,13 @@
     "family-lib": {"group": "模型维护", "status": "beta"},
     "param-bind": {"group": "模型维护", "status": "beta"},
     "pipe-profile": {"group": "井与管线", "status": "beta"},
-    "survey-topo": {"group": "井与管线", "status": "beta"}
+    "survey-topo": {"group": "井与管线", "status": "beta"},
+    "bi-feed": {"group": "协同联结", "status": "beta"},
+    "clash-back": {"group": "协同联结", "status": "beta"},
+    "lan-view": {"group": "协同联结", "status": "beta"},
+    "proj-vault": {"group": "协同联结", "status": "beta"},
+    "submit-log": {"group": "协同联结", "status": "beta"},
+    "code-check": {"group": "模型维护", "status": "beta"},
+    "model-health": {"group": "模型维护", "status": "beta"}
   }
 }
