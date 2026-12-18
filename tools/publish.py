@@ -168,6 +168,10 @@ def main():
         if "全部通过" not in r.stdout:
             sys.exit("Python 插件离线检查未通过\n" + r.stdout[-1500:])
         print("  通过： tests/test_python_plugins.py")
+        r = run([sys.executable, "-W", "ignore", "tests/test_ref_ports.py"], quiet=True)
+        if "全部通过" not in r.stdout:
+            sys.exit("参考开源项目重写的插件：纯计算测试未通过\n" + r.stdout[-1500:])
+        print("  通过： tests/test_ref_ports.py")
     print("== 3/5 发布前检查 ==")
     errs = check_release(allow)
     if errs:
