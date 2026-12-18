@@ -78,7 +78,9 @@
     "clash-back",
     "lan-view",
     "proj-vault",
-    "submit-log"
+    "submit-log",
+    "code-check",
+    "model-health"
   ],
   "dotnet": [
     "bank-break",

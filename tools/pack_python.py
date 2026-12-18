@@ -90,6 +90,8 @@ PLUGINS = {
     "局域网扫码看模型": ("lan-view", "协同联结", "扫"),
     "项目文件柜": ("proj-vault", "协同联结", "柜"),
     "报审记录台账": ("submit-log", "协同联结", "审"),
+    "规范条文校核": ("code-check", "模型维护", "规"),
+    "模型体检报告": ("model-health", "模型维护", "检"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
