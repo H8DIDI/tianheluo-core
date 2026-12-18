@@ -78,7 +78,14 @@
     "family-lib",
     "param-bind",
     "pipe-profile",
-    "survey-topo"
+    "survey-topo",
+    "bi-feed",
+    "clash-back",
+    "lan-view",
+    "proj-vault",
+    "submit-log",
+    "code-check",
+    "model-health"
   ],
   "dotnet": [
     "bank-break",

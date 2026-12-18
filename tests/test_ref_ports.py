@@ -323,6 +323,165 @@ check("巡检 名字", ns["stop_name"](0, st[0], "机房").startswith("THL巡检
 check("巡检 视图名去非法字", ns["safe_view_name"]("a{b}:c") == "a b  c")
 check("巡检 构件去重", ns["dedupe_ids"](iss[:2]) == [1, 2])
 
+# ---- 协同联结（2026-12）----
+ns = load("bi-feed")
+check("BI CSV 转义", ns["csv_text"]([["a,b", 'x"y', 1.50, None, True]]) == '"a,b","x""y",1.5,,1\r\n')
+check("BI 浮点", ns["csv_cell"](0.0) == "0" and ns["csv_cell"](2.123456) == "2.1235")
+sm = ns["summarize"]([{"类别": "墙", "体积m3": 1.0, "面积m2": None, "长度m": 2.0}, {"类别": "墙", "体积m3": 2.0},
+                      {"类别": "门"}])
+check("BI 类别汇总", sm == [["墙", 2, 3.0, 0.0, 2.0], ["门", 1, 0.0, 0.0, 0.0]], sm)
+mq = ns["m_query"]("D:\\数据\\构件.csv", ["体积m3"])
+check("BI M 公式", 'File.Contents("D:\\数据\\构件.csv")' in mq and '{"体积m3", type number}' in mq and mq.endswith("    Typed"), mq)
+check("BI 无数字列", ns["m_query"]("a.csv", []).endswith("    Promoted"))
+pb = __import__("json").loads(ns["pbids"]("D:\\x"))
+check("BI pbids", pb["connections"][0]["details"] == {"protocol": "folder", "address": {"path": "D:\\x"}})
+h, cr = ns["history_rows"]("t", "m", {"构件数": 5, "警告数": 2}, [("墙", 3)])
+check("BI 历史", h[:4] == ["t", "m", 5, 0] and h[4] == 2 and cr == [["t", "m", "墙", 3]], h)
+check("BI 文件名", ns["safe_name"]("a/b:c") == "a_b_c")
+
+ns = load("clash-back")
+XML = b"""<?xml version="1.0" encoding="UTF-8"?>
+<exchange><batchtest name="b" units="m"><clashtests>
+<clashtest name="\xe7\xbb\x99\xe6\xb0\xb4 vs \xe7\xbb\x93\xe6\x9e\x84"><clashresults>
+<clashresult name="Clash1" guid="g1" status="new" distance="-0.120"><description>Hard</description>
+<clashpoint><pos3f x="1" y="2" z="3"/></clashpoint><gridlocation>A-1 : F1</gridlocation>
+<clashobjects>
+<clashobject><objectattribute><name>Element ID</name><value>12345</value></objectattribute><layer>F1</layer>
+<pathlink><node>File</node><node>Proj_MEP.nwc</node><node>F1</node></pathlink>
+<smarttags><smarttag><name>Item Name</name><value>Pipe</value></smarttag></smarttags></clashobject>
+<clashobject><objectattribute><name>\xe5\x85\x83\xe7\xb4\xa0 ID</name><value>678</value></objectattribute>
+<pathlink><node>Other.nwc</node></pathlink></clashobject>
+</clashobjects></clashresult>
+<clashgroup name="g"><clashresults><clashresult name="Clash2" status="resolved" distance="-0.01"><clashobjects/></clashresult></clashresults></clashgroup>
+</clashresults></clashtest></clashtests></batchtest></exchange>"""
+cl = ns["parse_report"](XML)
+check("碰撞 解析数量", len(cl) == 2, len(cl))
+c0 = cl[0]
+check("碰撞 字段", c0["test"] == "给水 vs 结构" and c0["status"] == "新建" and c0["distance"] == -0.12 and c0["point"] == (1.0, 2.0, 3.0)
+      and c0["grid"] == "A-1 : F1", c0)
+check("碰撞 构件", [o["id"] for o in c0["objs"]] == [12345, 678] and c0["objs"][0]["file"] == "Proj_MEP.nwc"
+      and c0["objs"][0]["name"] == "Pipe", c0["objs"])
+check("碰撞 分组里的结果", cl[1]["name"] == "Clash2" and cl[1]["status"] == "已解决")
+check("碰撞 同模型判断", ns["same_model"]("Proj_MEP_F1.nwc", "Proj_MEP") and ns["same_model"]("Proj_MEP.rvt", "Proj_MEP")
+      and not ns["same_model"]("Other.nwc", "Proj_MEP") and ns["same_model"]("", "x"))
+check("碰撞 汇总", ns["summary"](cl) == {"给水 vs 结构": {"新建": 1, "已解决": 1}})
+check("碰撞 视图名", ns["view_name"](c0) == "THL碰撞 给水 vs 结构 · Clash1 · A-1   F1", ns["view_name"](c0))
+check("碰撞 范围", ns["union_box"]([(0, 0, 0, 1, 1, 1), None, (2, -1, 0, 3, 0, 5)], 1) == (-1, -2, -1, 4, 2, 6))
+
+ns = load("lan-view")
+tk = ns["make_token"]()
+check("局域网 访问码", len(tk) == 6 and all(c in "abcdefghjkmnpqrstuvwxyz23456789" for c in tk), tk)
+check("局域网 URL 往返", ns["url_unquote"](ns["url_quote"]("图纸/A 1.pdf")) == "图纸/A 1.pdf" and ns["url_quote"]("a b") == "a%20b")
+check("局域网 坏转义", ns["url_unquote"]("%zz%4") == "%zz%4")
+r = ns["parse_request"]("GET /f/%E5%9B%BE.pdf?k=abc&x=1 HTTP/1.1\r\nHost: x\r\n\r\n")
+check("局域网 请求解析", r == ("GET", "/f/图.pdf", {"k": "abc", "x": "1"}), r)
+check("局域网 坏请求", ns["parse_request"]("") is None)
+check("局域网 路径越界", ns["safe_parts"]("a/../b") is None and ns["safe_parts"]("C:/x") is None and ns["safe_parts"]("a//b/") == ["a", "b"])
+check("局域网 MIME", ns["mime_of"]("A.PDF") == "application/pdf" and ns["mime_of"]("x.dwg") == "application/octet-stream")
+check("局域网 选 IP", ns["pick_ip"](["169.254.1.1", "10.0.0.5", "192.168.1.9", "127.0.0.1"]) == "192.168.1.9"
+      and ns["pick_ip"](["172.20.1.1", "8.8.8.8"]) == "172.20.1.1" and ns["pick_ip"](["127.0.0.1"]) is None)
+pg = ns["render_page"]("项目<1>", True, ["图纸"], [("A.pdf", False, 2048), ("子", True, 0)], "tk")
+check("局域网 页面", "项目&lt;1&gt;" in pg and "/f/%E5%9B%BE%E7%BA%B8/%E5%AD%90/?k=tk" in pg and "2 KB" in pg and "上一级" in pg
+      and "/model" not in pg, pg)
+check("局域网 首页有模型", "/model?k=tk" in ns["render_page"]("t", True, [], None, "tk"))
+hd = ns["http_head"](404, "text/plain", 3)
+check("局域网 响应头", hd.startswith(b"HTTP/1.1 404 Not Found\r\n") and b"Content-Length: 3" in hd and hd.endswith(b"\r\n\r\n"))
+
+ns = load("proj-vault")
+check("文件柜 模板清理", ns["clean_template"](["a\\b", "a/b", "", "../x", "C:/y/z", " c "]) == ["a/b", "x", "y/z", "c"])
+check("文件柜 缺的目录", ns["missing_dirs"](["01/A", "02"], {"01/a"}) == ["02"])
+check("文件柜 归档目录", ns["archive_folder"](ns["DEFAULT_TEMPLATE"]) == "07_成果归档" and ns["archive_folder"](["x"]) == "07_成果归档")
+check("文件柜 归档名", ns["archive_name"]("20261218", "施工图/第1版") == "20261218_施工图_第1版")
+pi = ns["path_issue"]
+check("文件柜 路径问题", pi("", False, None) == "没有路径" and pi("D:\\p\\a.dwg", False, "D:\\p") == "文件找不到"
+      and "桌面" in pi("C:\\Users\\yu\\Desktop\\a.dwg", True, "D:\\p") and pi("D:\\p\\a.dwg", True, "D:\\P\\") == ""
+      and pi("D:\\q\\a.dwg", True, "D:\\p") == "不在项目文件夹里" and "共享盘" in pi("\\\\nas\\a.dwg", True, "D:\\p")
+      and pi("D:\\q\\a.dwg", True, None) == "")
+mr = ns["manifest_rows"]([("a.pdf", 10, "ff", "D:\\a.pdf")], "m", "u", "t")
+check("文件柜 清单", mr[1] == ["a.pdf", 10, "ff", "D:\\a.pdf", "m", "u", "t"])
+
+ns = load("submit-log")
+check("报审 批次号", ns["next_batch_id"]([]) == "B001" and ns["next_batch_id"]([{"id": "B009"}, {"id": "x"}]) == "B010")
+rows = [["某某项目审查意见"], ["序号", "图 号", "审查意见", "设计回复", "状态"], [1, "A-101", "梁高不足", "", ""],
+        [2, "A-102", "补充说明", "已补", "已关闭"], ["", "", "", "", ""]]
+cs = ns["parse_comments"](rows)
+check("报审 意见解析", len(cs) == 2 and cs[0] == {"no": "1", "sheet": "A-101", "text": "梁高不足", "reply": "", "state": "待回复"}
+      and cs[1]["state"] == "已关闭", cs)
+check("报审 认不出表头", ns["parse_comments"]([["a", "b"]]) is None)
+check("报审 未关闭", ns["is_open"]({"state": "待回复"}) and not ns["is_open"]({"state": "已关闭"}) and ns["is_open"]({}))
+bs = [{"id": "B001", "name": "一次", "date": "2026-11-01", "status": "已通过", "sheets": [{"no": "A-101", "rev": "1"}], "comments": []},
+      {"id": "B002", "name": "二次", "date": "2026-12-01", "status": "有意见待回复", "sheets": [{"no": "A-101", "rev": "2"}],
+       "comments": [{"sheet": "A-101", "state": "待回复"}]}]
+ov = ns["sheet_overview"](bs, [("A-101", "平面", "2"), ("A-102", "立面", "")])
+check("报审 总览", ov[0] == ["A-101", "平面", "2", 2, "二次", "2026-12-01", "有意见待回复", 1] and ov[1][6] == "从未报审", ov)
+check("报审 升版提示", ns["rev_changed"](bs[0], {"A-101": "2"}) == [("A-101", "1", "2")] and ns["rev_changed"](bs[1], {"A-101": "2"}) == [])
+check("报审 目录", ns["catalog_rows"](bs[0])[1] == [1, "A-101", "", "1", "2026-11-01"])
+check("报审 空意见表", len(ns["comment_rows"](bs[0], 3)) == 4)
+al = dict(ns["acad_ledger"](bs[1]))
+check("报审 AutoCAD 台账", al["图纸"][0] == ["系统", "出", "布局", "图号", "图名", "新版本"] and al["图纸"][1][:4] == ["二次", 1, "A-101", "A-101"]
+      and al["系统"][1][0] == "二次" and al["系统"][1][4] == "B002", al)
+# 规范校核 / 模型体检共用纯计算（_shared/code_rules.py）
+import xml.etree.ElementTree as _ET, zipfile as _zf, tempfile as _tf, os as _os
+ns = {"__name__": "pure"}
+exec(compile((SRC / "_shared" / "code_rules.py").read_text(encoding="utf-8"), "code_rules", "exec"), ns)
+check("规范 防火门等级", ns["cr_fire_grade"]("FM甲1221") == "a" and ns["cr_fire_grade"]("乙级防火门 1021") == "b" and ns["cr_fire_grade"]("M1021") is None)
+G = {"a": 1.5, "b": 1.0, "c": 0.5}
+check("规范 耐火极限解析", ns["cr_parse_hours"]("1.5h") == 1.5 and ns["cr_parse_hours"]("90min") == 1.5
+      and ns["cr_parse_hours"]("1.00 小时") == 1.0 and ns["cr_parse_hours"]("甲级", G) == 1.5 and ns["cr_parse_hours"]("") is None)
+check("规范 判定", ns["cr_fails"](">=", 1.0, 1.5) and not ns["cr_fails"](">=", 1.5, 1.5) and ns["cr_fails"]("<=", 0.18, 0.175))
+r = ns["cr_row"]("防火门耐火极限", 102, "防火门 FM-102", 1.0, ">=", 1.5, "h", "GB 50016 第6.5.1条")
+check("规范 输出形态", r["text"] == "防火门 FM-102，防火门耐火极限 1.0h，规范要求 ≥1.5h（GB 50016 第6.5.1条）" and r["eid"] == 102, r["text"])
+cfg = ns["cr_cfg"]({"room-height.living_m": 2.5, "clause_room-height": ""}, "room-height")
+check("规范 设置合并", cfg["living_m"] == 2.5 and cfg["wet_m"] == 2.2 and cfg["clause"].startswith("GB 50096"))
+check("规范 房间分类", ns["cr_room_class"]("主卧室", cfg) == "living" and ns["cr_room_class"]("公共卫生间", cfg) == "wet"
+      and ns["cr_room_class"]("走道", cfg) == "other")
+check("规范 楼梯类别", ns["cr_stair_profile"]("busy")[2:] == (0.28, 0.165) and ns["cr_stair_profile"]("??")[0] == "other")
+ids_xml = """<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+<ids:info><ids:title>t</ids:title></ids:info><ids:specifications>
+<ids:specification name="门要有耐火等级" ifcVersion="IFC4" instructions="防火门交付要求">
+ <ids:applicability minOccurs="0"><ids:entity><ids:name><ids:simpleValue>IFCDOOR</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+ <ids:requirements>
+  <ids:property cardinality="required"><ids:propertySet><ids:simpleValue>Pset_DoorCommon</ids:simpleValue></ids:propertySet>
+   <ids:baseName><ids:simpleValue>FireRating</ids:simpleValue></ids:baseName>
+   <ids:value><xs:restriction base="xs:string"><xs:enumeration value="1.5h"/><xs:enumeration value="1.0h"/></xs:restriction></ids:value></ids:property>
+  <ids:attribute><ids:name><ids:simpleValue>Name</ids:simpleValue></ids:name><ids:value><xs:restriction base="xs:string"><xs:pattern value="FM.*"/></xs:restriction></ids:value></ids:attribute>
+  <ids:material><ids:value><ids:simpleValue>x</ids:simpleValue></ids:value></ids:material>
+ </ids:requirements></ids:specification>
+<ids:specification name="墙厚" ifcVersion="IFC4"><ids:applicability><ids:entity><ids:name><ids:simpleValue>IFCWALL</ids:simpleValue></ids:name></ids:entity></ids:applicability>
+ <ids:requirements><ids:property cardinality="optional"><ids:propertySet><ids:simpleValue>P</ids:simpleValue></ids:propertySet><ids:baseName><ids:simpleValue>Width</ids:simpleValue></ids:baseName>
+ <ids:value><xs:restriction base="xs:double"><xs:minInclusive value="200"/><xs:maxExclusive value="400"/></xs:restriction></ids:value></ids:property></ids:requirements></ids:specification>
+</ids:specifications></ids:ids>"""
+specs = ns["cr_ids_parse"](_ET.fromstring(ids_xml))
+check("IDS 解析", len(specs) == 2 and specs[0]["entities"] == ["IFCDOOR"] and specs[0]["reqs"][0]["name"] == "FireRating"
+      and specs[0]["reqs"][0]["value"]["eq"] == ["1.5h", "1.0h"] and specs[0]["unsupported"] == ["要求 material"], specs[0])
+f0, f1, w = specs[0]["reqs"][0], specs[0]["reqs"][1], specs[1]["reqs"][0]
+check("IDS 判定", ns["cr_ids_eval"](f0, True, "1.5h") is None and ns["cr_ids_eval"](f0, True, "0.5h") is not None
+      and ns["cr_ids_eval"](f0, False, None)[2] == "缺参数或为空" and ns["cr_ids_eval"](f1, True, "FM甲1221") is None
+      and ns["cr_ids_eval"](f1, True, "M1021") is not None)
+check("IDS 数值范围", ns["cr_ids_eval"](w, True, "240 mm") is None and ns["cr_ids_eval"](w, True, "400") is not None
+      and ns["cr_ids_eval"](w, False, None) is None)
+check("IFC GUID", ns["cr_ifc_guid"]("00000000000000000000000000000000") == "0" * 22
+      and ns["cr_ifc_guid_expand"](ns["cr_ifc_guid"]("1d2e3f40aa11bb22cc33dd44ee55ff66")) == "1d2e3f40aa11bb22cc33dd44ee55ff66"
+      and ns["cr_ifc_guid"]("ffffffffffffffffffffffffffffffff") == "3" + "$" * 21)
+r["guid"] = ns["cr_ifc_guid"]("1d2e3f40aa11bb22cc33dd44ee55ff66")
+r["camera"] = ns["cr_bcf_camera"]((0, 0, 0), (1, 1, 3))
+hint = ns["cr_row"]("低窗台防护", 7, "窗 C1", level="hint", note="x")
+topics = ns["cr_rows_to_topics"]([r, hint])
+_p = _os.path.join(_tf.mkdtemp(), "t.bcfzip")
+ns["cr_bcf_write"](_p, topics, project="测试")
+_z = _zf.ZipFile(_p)
+_names = _z.namelist()
+_mk = [n for n in _names if n.endswith("markup.bcf")]
+_vp = _ET.fromstring(_z.read([n for n in _names if n.endswith(".bcfv")][0]))
+check("BCF 包", "bcf.version" in _names and len(_mk) == 1 and len(topics) == 1
+      and _vp.find("Components/Selection/Component").get("IfcGuid") == r["guid"]
+      and _ET.fromstring(_z.read(_mk[0])).find("Topic/Title").text.startswith("[防火门耐火极限]"), _names)
+s, ded = ns["cr_health_score"]({"warnings": 1000, "code_error": 3})
+check("体检打分封顶", s == 100 - 15 - 3 and ded[2] == ("Revit 警告", 1000, 15), (s, ded))
+check("体检等级", ns["cr_grade"](95)[0] == "优" and ns["cr_grade"](10)[0] == "差")
+html = ns["cr_html_report"]("体检<x>", [("模型", "a&b")], s, ded, [("墙", 10), ("门", 3)], [r, hint], [("防火门", 1)])
+check("体检报告转义", "体检&lt;x&gt;" in html and "a&amp;b" in html and "<script" not in html and r["guid"] in html)
+check("JSON 结果", '"eid": 102' in ns["cr_json_dump"]([r], [("model", "m")]) and "camera" not in ns["cr_json_dump"]([r], []))
 # 净高与覆土检查
 ns = load("clearance-check")
 rules, d = ns["parse_rules"](["道路=1200; 路面＝1200mm", "其他=700"], 600)
