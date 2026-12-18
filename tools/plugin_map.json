@@ -306,6 +306,15 @@
     "tag-tidy": {
       "group": "图纸视图",
       "status": "beta"
-    }
+    },
+    "tag-align": {"group": "图纸视图", "status": "beta"},
+    "snap-to-face": {"group": "管线调整", "status": "beta"},
+    "family-rename": {"group": "图纸视图", "status": "beta"},
+    "model-lint": {"group": "图纸视图", "status": "beta"},
+    "slab-chairs": {"group": "结构与算量", "status": "beta"},
+    "join-batch": {"group": "结构与算量", "status": "beta"},
+    "dup-types": {"group": "图纸视图", "status": "beta"},
+    "pipe-merge": {"group": "管线调整", "status": "beta"},
+    "qty-summary": {"group": "结构与算量", "status": "beta"}
   }
 }

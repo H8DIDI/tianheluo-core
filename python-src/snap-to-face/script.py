@@ -1,0 +1,135 @@
+# -*- coding: utf-8 -*-
+from __future__ import unicode_literals
+__title__ = "构件贴面\n落位"
+__author__ = "tianheluo"
+__doc__ = ("选中的族构件（灯具、设备、吊架、井盖等）沿竖直方向「打一条射线」，自动贴到上方的板底/天花，或落到下方的楼板/基础/地形顶面。\n"
+           "可选包括链接模型里的楼板；找不到面的构件原地不动并列出。先预览「将移动 N 个，平均移动多少」再确认；一个事务，Ctrl+Z 可撤销。\n"
+           "射线用模型里一个三维视图来计算：在该三维视图里被隐藏的楼板不参与。")
+
+# ============================================================
+# 纯计算（不碰 Revit，可离线测试）
+# ============================================================
+def plan_dz(direction, bottom_z, top_z, hit_dist, ray_start_z, gap=0.0):
+    """direction: 'up' / 'down'。射线从 ray_start_z 出发，打到的面在 hit_dist 远处。
+    返回构件应移动的竖向距离（向上为正）：贴上面 = 构件顶面到达该面（留 gap），落下面 = 底面到达该面。"""
+    if direction == 'up':
+        face_z = ray_start_z + hit_dist
+        return (face_z - gap) - top_z
+    face_z = ray_start_z - hit_dist
+    return (face_z + gap) - bottom_z
+
+
+def summary(dzs):
+    """dzs: [英尺]。返回 (个数, 平均毫米, 最大毫米)。"""
+    if not dzs:
+        return 0, 0.0, 0.0
+    mm = [abs(d) * 304.8 for d in dzs]
+    return len(mm), sum(mm) / len(mm), max(mm)
+
+
+# ============================================================
+# Revit
+# ============================================================
+import clr
+clr.AddReference('RevitAPI')
+from System.Collections.Generic import List
+from pyrevit import revit, DB, forms
+
+# @include _shared/compat.py
+
+TITLE = "构件贴面落位"
+UP = "向上贴：顶面贴到上方板底 / 天花"
+DOWN = "向下落：底面落到下方楼板 / 基础 / 地形"
+EPS = 0.01  # 英尺，射线起点离开构件表面一点点，避免打到自己
+
+
+def _targets():
+    cats = [DB.BuiltInCategory.OST_Floors, DB.BuiltInCategory.OST_Ceilings, DB.BuiltInCategory.OST_Roofs,
+            DB.BuiltInCategory.OST_StructuralFoundation, DB.BuiltInCategory.OST_StructuralFraming]
+    for name in ("OST_Toposolid", "OST_Topography"):
+        b = thl_bic_by_name(name)
+        if b is not None:
+            cats.append(b)
+    return List[DB.BuiltInCategory](cats)
+
+
+def _view3d(doc):
+    v = doc.ActiveView
+    if isinstance(v, DB.View3D) and not v.IsTemplate:
+        return v
+    for v in DB.FilteredElementCollector(doc).OfClass(DB.View3D):
+        if not v.IsTemplate and not v.IsPerspective:
+            return v
+    return None
+
+
+def main():
+    doc, uidoc = revit.doc, revit.uidoc
+    sel = [doc.GetElement(i) for i in uidoc.Selection.GetElementIds()]
+    sel = [e for e in sel if isinstance(e, DB.FamilyInstance) and hasattr(e.Location, 'Point')]
+    if not sel:
+        forms.alert("请先选中要贴面的族构件（点式放置的族，例如灯具、设备、吊架）。", title=TITLE)
+        return
+    v3 = _view3d(doc)
+    if v3 is None:
+        forms.alert("模型里没有可用的三维视图。请先建一个默认三维视图再运行。", title=TITLE)
+        return
+    mode = forms.CommandSwitchWindow.show([UP, DOWN], message="已选 {} 个构件，往哪边贴？".format(len(sel)))
+    if not mode:
+        return
+    gap_s = forms.ask_for_string(default="0", prompt="离开面的距离（毫米，0 = 紧贴）：", title=TITLE)
+    if gap_s is None:
+        return
+    try:
+        gap = float(gap_s) / 304.8
+    except ValueError:
+        forms.alert("距离要填数字。", title=TITLE)
+        return
+    links = forms.alert("是否也贴到链接模型里的楼板/天花？", title=TITLE, yes=True, no=True)
+    direction = 'up' if mode == UP else 'down'
+    ri = DB.ReferenceIntersector(DB.ElementMulticategoryFilter(_targets()), DB.FindReferenceTarget.Face, v3)
+    ri.FindReferencesInRevitLinks = bool(links)
+    vec = DB.XYZ(0, 0, 1) if direction == 'up' else DB.XYZ(0, 0, -1)
+
+    plans, miss = [], []
+    for e in sel:
+        bb = e.get_BoundingBox(None)
+        if bb is None:
+            miss.append(thl_eid(e.Id))
+            continue
+        p = e.Location.Point
+        z0 = bb.Max.Z + EPS if direction == 'up' else bb.Min.Z - EPS
+        hit = ri.FindNearest(DB.XYZ(p.X, p.Y, z0), vec)
+        if hit is None:
+            miss.append(thl_eid(e.Id))
+            continue
+        dz = plan_dz(direction, bb.Min.Z, bb.Max.Z, hit.Proximity, z0, gap)
+        if abs(dz) > 1e-6:
+            plans.append((e, dz))
+    n, avg, mx = summary([d for _, d in plans])
+    if not plans:
+        forms.alert("没有需要移动的构件。" + ("\n找不到面的：{} 个".format(len(miss)) if miss else ""), title=TITLE)
+        return
+    msg = "将移动 {} 个构件，平均 {:.0f} mm，最大 {:.0f} mm。".format(n, avg, mx)
+    if miss:
+        msg += "\n另有 {} 个在该方向上找不到面，保持不动。".format(len(miss))
+    if not forms.alert(msg + "\n\n继续吗？", title=TITLE, yes=True, no=True):
+        return
+    ok, bad = 0, []
+    with revit.Transaction(TITLE):
+        for e, dz in plans:
+            try:
+                DB.ElementTransformUtils.MoveElement(doc, e.Id, DB.XYZ(0, 0, dz))
+                ok += 1
+            except Exception as ex:
+                bad.append("{}：{}".format(thl_eid(e.Id), ex))
+    out = "完成：移动 {} 个。".format(ok)
+    if bad:
+        out += "\n失败 {} 个（多半是被主体约束或锁定）：\n".format(len(bad)) + "\n".join(bad[:10])
+    if miss:
+        out += "\n找不到面的构件 ID：" + ", ".join(str(m) for m in miss[:20])
+    forms.alert(out, title=TITLE)
+
+
+if __name__ == "__main__":
+    main()
