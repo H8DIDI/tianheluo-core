@@ -540,7 +540,8 @@ GROUND_CELL = 20.0 / 0.3048
 
 def build_ground():
     faces, grid = [], {}
-    for t in DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Toposolid).WhereElementIsNotElementType():
+    _topo = thl_bic_by_name('OST_Toposolid')       # 地形实体 2024 起才有；更早版本没有就不算地面（按无地面处理）
+    for t in (DB.FilteredElementCollector(doc).OfCategory(_topo).WhereElementIsNotElementType() if _topo is not None else []):
         try:
             geo = t.get_Geometry(DB.Options())
         except Exception:

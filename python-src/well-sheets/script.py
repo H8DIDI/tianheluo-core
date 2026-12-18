@@ -807,7 +807,7 @@ def _pick_well_status(wells, built):
     rows = []
     for w in sorted(wells, key=lambda e: _well_sort_key(_mark_of(e))):
         mk = _mark_of(w)
-        n = len(set(sid.Value for sid, _kids in built.get(mk, [])))
+        n = len(set(thl_eid(sid) for sid, _kids in built.get(mk, [])))
         label = ("[已出 %d张] %s" % (n, mk)) if n else ("[未出]     %s" % mk)
         rows.append(_WellRow(w, label))
     n_done = len([r for r in rows if r.label.startswith("[已出")])
@@ -905,7 +905,7 @@ def _create_plan_view(doc, plan_type_id, level_id):
                     _PLAN_SRC[_k] = _v.Id
             except:
                 pass
-    _src_id = _PLAN_SRC.get(level_id.Value)
+    _src_id = _PLAN_SRC.get(thl_eid(level_id))
     if _src_id is not None:
         try:
             _src = doc.GetElement(_src_id)
@@ -961,7 +961,7 @@ def _renumber_pairs(doc, pairs):
     try:
         used = set(x.SheetNumber for x in DB.FilteredElementCollector(doc).OfClass(DB.ViewSheet).ToElements())
         for _sid, _old_no in pairs:
-            _sh = doc.GetElement(DB.ElementId(_sid))
+            _sh = doc.GetElement(thl_make_eid(_sid))
             if _sh is None or _old_no in used:
                 continue
             used.discard(_sh.SheetNumber)
@@ -996,9 +996,9 @@ def _pick_incomplete(doc, wells, built_map):
     for mk in sorted(built_map.keys(), key=_well_sort_key):
         ws = by_mark.get(mk) or (by_mark.get(mk[:-2]) if mk.endswith(u"-1") else None)
         for sid, _kids in built_map[mk]:
-            if sid.Value in seen:
+            if thl_eid(sid) in seen:
                 continue
-            seen.add(sid.Value)
+            seen.add(thl_eid(sid))
             sh = doc.GetElement(sid)
             if sh is None:
                 continue
@@ -1476,7 +1476,7 @@ def main():
                     _num_warn.append(_w)
                 return _n
 
-            pb = forms.ProgressBar(title='正在批量生成井大样图及尺寸标注... ({value}/{max_value})', cancellable=True)
+            pb = forms.ProgressBar(title='正在批量生成井大样图... ({value}/{max_value})', cancellable=True)
             for idx, elem in enumerate(valid_elems):
                 if pb.cancelled:
                     break
@@ -1517,7 +1517,7 @@ def main():
                     if _only_moved[0]:
                         _ent = _pos_cache.get(base_name)
                         if _ent is not None and _ent.get('bbox') == _bbox_key(elem):
-                            _sh = doc.GetElement(DB.ElementId(int(_ent.get('sheet_id', -1))))
+                            _sh = doc.GetElement(thl_make_eid(int(_ent.get('sheet_id', -1))))
                             if _sh is not None and (_sh.Name or u'') == _ent.get('name'):
                                 _skipped_unmoved[0] += 1
                                 continue
@@ -1908,7 +1908,7 @@ def main():
                         # 隐藏轴网与标高
                         for cat in ([DB.BuiltInCategory.OST_Grids, DB.BuiltInCategory.OST_Levels] if R_HIDE else []):
                             try:
-                                v.SetCategoryHidden(DB.ElementId(cat), True)
+                                v.SetCategoryHidden(thl_make_eid(cat), True)
                             except:
                                 pass
                         # 强力隐藏视图范围内的剖面标记/轴号标签 (OST_Viewers)：几何判断，逐个兜底
@@ -1941,7 +1941,7 @@ def main():
                             v.SetCategoryHidden(DB.ElementId(DB.BuiltInCategory.OST_Sections), True)
                         except:
                             pass
-                        if master_view is not None and v.Id != master_view.Id and not v.ViewTemplateId.Value:
+                        if master_view is not None and v.Id != master_view.Id and v.ViewTemplateId == DB.ElementId.InvalidElementId:
                             try:
                                 for fid in master_view.GetFilters():
                                     try:
@@ -1983,7 +1983,7 @@ def main():
                         doc.Regenerate()
                         for _vp, _vw, _tg in _vps_new:
                             _cb = _vw.CropBox
-                            _T = _vp.GetProjectionToSheetTransform()
+                            _T = thl_vp_transform(_vp, _vw)
                             _sc = float(_vw.Scale)
                             _ccx = _T.Origin.X + (_cb.Min.X + _cb.Max.X) / 2.0 / _sc
                             _ccy = _T.Origin.Y + (_cb.Min.Y + _cb.Max.Y) / 2.0 / _sc
@@ -2026,7 +2026,8 @@ def main():
             except:
                 pass
             # 导出只包含本次生成的图纸；视图中已隐藏的元素本身不会出现在图纸输出中。
-            export_choice = forms.alert(
+            # Revit 2022 起才有 PDF 导出接口；更早的版本不问，直接跳过
+            export_choice = THL_HAS_PDF_EXPORT and forms.alert(
                 '是否立即导出本次生成的图纸为 PDF？\n已隐藏的构件不会导出。',
                 title='导出图纸', ok=False, yes=True, no=True)
             export_result = ''
