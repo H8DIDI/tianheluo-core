@@ -82,16 +82,30 @@ public static class MepTools
         return ApplyPlans(app, "多根协调绕行", "很多根互相交叉也行：自动选上/下/左/右，保证改完之后互相不冲突。", plans, notes);
     }
 
+    /// <summary>Like Revit's SL (Split Element), for pipes, ducts, cable trays and conduits: click the run where it should be cut, again and again, Esc to finish.
+    /// The click point is taken on the element itself, so it works in plan, section and 3D views alike (risers too).</summary>
     public static Result Break(UIApplication app)
     {
-        var uidoc = app.ActiveUIDocument; var doc = uidoc.Document;
-        var ms = Members(uidoc, "选要打断的一根管线", false); if (ms is null) return Result.Cancelled;
-        XYZ pt;
-        try { pt = uidoc.Selection.PickPoint("在管线上点打断位置"); } catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
-        var keep = uidoc.Selection.GetElementIds(); uidoc.Selection.SetElementIds(new List<ElementId>());
-        (bool ok, string message) res;
-        try { res = Jogger.BreakAt(doc, ms[0], pt, app); } finally { try { uidoc.Selection.SetElementIds(keep); } catch { } }
-        Say("管线打断", res.message); return res.ok ? Result.Succeeded : Result.Failed;
+        var uidoc = app.ActiveUIDocument; var doc = uidoc.Document; int done = 0; string last = "", lastErr = "";
+        while (true)
+        {
+            Reference r;
+            try { r = uidoc.Selection.PickObject(ObjectType.Element, new MepFilter(), $"点水管、风管、桥架或线管上要断开的位置（已断 {done} 处{last}，Esc 结束）"); }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { break; }
+            var m = doc.GetElement(r.ElementId) as MEPCurve; var keep = uidoc.Selection.GetElementIds();
+            (bool ok, string message) res;
+            if (m is null || r.GlobalPoint is null) res = (false, "没取到点击位置，请在管线本身上点");
+            else
+            {
+                uidoc.Selection.SetElementIds(new List<ElementId>());
+                try { res = Jogger.BreakAt(doc, m, r.GlobalPoint, app); }
+                catch (Exception ex) { res = (false, ex.Message); }
+                finally { try { uidoc.Selection.SetElementIds(keep); } catch { } }
+            }
+            if (res.ok) { done++; last = ""; } else { last = "，上一次没断：" + res.message; lastErr = res.message; }
+        }
+        if (done == 0 && lastErr.Length > 0) Say("管线打断", "没有断开：" + lastErr);
+        return done > 0 ? Result.Succeeded : Result.Cancelled;
     }
 
     public static Result Restore(UIApplication app)
