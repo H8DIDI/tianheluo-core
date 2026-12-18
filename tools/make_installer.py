@@ -7,6 +7,10 @@ out = root / "dist/THL-Host.zip"
 BUILDS = {"net8": "net8.0-windows", "net10": "net10.0-windows"}
 # .NET Framework 版宿主（net472，Revit 2018~2024）在单独的项目里编译
 BUILD_DIRS = {"net472": root / "THL.Host2020/bin/Release/net472"}
+missing = [str(d / "THL.addin") for d in [root / "THL.Host/bin/Release" / t for t in BUILDS.values()] + list(BUILD_DIRS.values())
+           if not (d / "THL.addin").exists()]
+if missing:
+    raise SystemExit("缺少宿主编译结果，先运行 python tools/build_all.py（会依次编 THL.Egg、THL.Host2020、THL.Host）：\n  " + "\n  ".join(missing))
 with detzip.create(out) as z:
     for key, rel in [(k, root / "THL.Host/bin/Release" / t) for k, t in BUILDS.items()] + list(BUILD_DIRS.items()):
         detzip.write(z, rel / "THL.addin", f"{key}/THL.addin")
