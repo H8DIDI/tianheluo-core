@@ -257,5 +257,71 @@ check("clip 上限", len(ns["add_history"]([str(i) for i in range(100)], "x")) =
 check("clip 变量", ns["expand_vars"]("{date} {date_cn}", _dt.datetime(2026, 12, 18, 9, 5)) == "2026-12-18 2026年12月18日")
 check("clip 搜索", ns["matches"]("图纸 说明 A", "说明 图") and not ns["matches"]("abc", "x"))
 
+# ---- 借鉴热门 BIM/AI 项目（2026-12）----
+ns = load("sheet-qr")
+check("qr 版本选择", ns["qr_pick_version"](1) == 1 and ns["qr_pick_version"](15) == 2 and ns["qr_pick_version"](10000) is None)
+check("qr RS 纠错码", ns["rs_ecc"]([32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17], 10)
+      == [196, 35, 39, 119, 235, 215, 231, 226, 93, 23])
+mq = ns["qr_matrix"]("https://tianheluo.com/verify?s=A-101&r=3")
+n = len(mq)
+check("qr 尺寸", n in (25, 29, 33) and all(len(r) == n for r in mq), n)
+check("qr 定位图形", mq[0][:7] == [True] * 7 and mq[1][1:6] == [False] * 5 and mq[3][2:5] == [True] * 3)
+check("qr 暗模块", mq[n - 8][8] is True)
+runs = ns["row_runs"]([[True, True, False, True], [False, False, False, False]])
+check("qr 行区段", runs == [(0, 0, 1), (0, 3, 3)], runs)
+u = ns["build_url"]("https://tianheluo.com/verify", "A-101", "3", "2026-12-18", "一期", "https://x.cn/a.csv?o=1")
+check("qr 网址", u == "https://tianheluo.com/verify?s=A-101&r=3&d=2026-12-18&p=%E4%B8%80%E6%9C%9F&src=https%3A%2F%2Fx.cn%2Fa.csv%3Fo%3D1", u)
+check("qr 标记往返", ns["parse_tag"](ns["stamp_tag"]("A-1", "2")) == ("A-1", "2") and ns["parse_tag"]("abc") is None)
+check("qr 过期", ns["outdated"]({"A": "1", "B": "2"}, {"A": "1", "B": "3", "C": "1"}) == [("B", "2", "3")])
+check("qr 右下角", ns["corner_origin"]((0, 0, 100, 50), 10, 5, "右下") == (85, 5))
+check("qr 左上角", ns["corner_origin"]((0, 0, 100, 50), 10, 5, "左上") == (5, 35))
+check("qr 清单表头", ns["csv_rows"]([("B", "b", "", ""), ("A", "a", "2", "d")])[1] == ["A", "2", "d", "a"])
+try:
+    ns["qr_matrix"]("x" * 500)
+    check("qr 太长报错", False)
+except ValueError:
+    check("qr 太长报错", True)
+
+ns = load("web-preview")
+check("网页 类别配色稳定", ns["hash_color"]("管件") == ns["hash_color"]("管件") and all(0 <= v <= 1 for v in ns["hash_color"]("x")))
+check("网页 颜色量化", ns["rgba_key"]((0.5, 0.51, 1.2), 0.0) == (0.5, 0.5, 1.0, 0.08))
+q = ns["quantize"]([0.0, 0.0, 0.0, 10.0, 5.0, 2.0], [0.0, 0.0, 0.0], [10.0, 5.0, 2.0])
+check("网页 坐标量化", list(q) == [0, 0, 0, 65535, 65535, 65535], list(q))
+g = {(0, 1.0, 1.0, 1.0, 1.0): ([0, 0, 0, 1, 0, 0, 0, 1, 0], [0])}
+d = __import__("json").loads(ns["pack"](g, ["墙"], [[1, 0, "", "", ""]], "t"))
+check("网页 打包", d["bmax"] == [1, 1, 0] and len(d["batches"]) == 1 and d["batches"][0]["cat"] == 0)
+check("网页 大小", ns["human_size"](3 << 20) == "3.0 MB" and ns["human_size"](10) == "1 KB")
+
+ns = load("energy-score")
+check("能耗 朝向", [ns["orient_of"](0, 1), ns["orient_of"](1, 0), ns["orient_of"](0, -1), ns["orient_of"](-1, 0)] == ["N", "E", "S", "W"])
+check("能耗 正北偏角", ns["orient_of"](0, 1, 90) == "E")
+parts = [{"kind": "wall", "area": 60.0, "u": None, "orient": "S"}, {"kind": "win", "area": 40.0, "u": None, "orient": "S"},
+         {"kind": "wall", "area": 100.0, "u": None, "orient": "N"}, {"kind": "roof", "area": 100.0, "u": None, "orient": None}]
+w, _, _ = ns["wwr_by_orient"](parts)
+check("能耗 窗墙比", abs(w["S"] - 0.4) < 1e-9 and w["N"] == 0.0, w)
+r = ns["evaluate"](parts, 100.0, 300.0, "寒冷（北京）")
+check("能耗 限值建筑约 60 分", r["score"] == 60 and r["grade"] == "C", (r["score"], r["eui"], r["ref_eui"]))
+bad = [dict(p) for p in parts]
+bad[1]["area"] = 100.0
+bad[1]["u"] = 5.0
+r2 = ns["evaluate"](bad, 100.0, 300.0, "寒冷（北京）")
+check("能耗 大窗单玻扣分", r2["score"] < r["score"] and any("窗墙比" in t for t in r2["tips"]), (r2["score"], r2["tips"]))
+good = [dict(p, u=0.2) for p in parts]
+r3 = ns["evaluate"](good, 100.0, 300.0, "寒冷（北京）")
+check("能耗 好保温加分", r3["score"] > 80, r3["score"])
+check("能耗 报表", ns["report_rows"](r)[2][1] == r["score"])
+
+ns = load("model-patrol")
+lv = [(0.0, "F1"), (10.0, "F2")]
+check("巡检 楼层", ns["level_of"](-3, lv) == "F1" and ns["level_of"](9.8, lv) == "F2" and ns["level_of"](5, lv) == "F1")
+iss = [{"kind": "警告", "pt": (1, 1, 1), "level": "F1", "ids": [1]}, {"kind": "警告", "pt": (2, 2, 1), "level": "F1", "ids": [1, 2]},
+       {"kind": "开口端", "pt": (16, 1, 1), "level": "F1", "ids": [3]}, {"kind": "警告", "pt": (100, 100, 1), "level": "F2", "ids": [4]}]
+st = ns["plan_stops"](iss, 15.0, 1.0, 10)
+check("巡检 零散并邻格", len(st) == 2 and len(st[0]["items"]) == 3, [len(s["items"]) for s in st])
+check("巡检 范围", st[0]["box"] == (0, 0, 0, 17, 3, 2), st[0]["box"])
+check("巡检 名字", ns["stop_name"](0, st[0], "机房").startswith("THL巡检 01 · F1 机房 · 3 项（警告）"))
+check("巡检 视图名去非法字", ns["safe_view_name"]("a{b}:c") == "a b  c")
+check("巡检 构件去重", ns["dedupe_ids"](iss[:2]) == [1, 2])
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

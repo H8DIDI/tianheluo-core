@@ -29,7 +29,12 @@
     {
       "name": "导出",
       "color": "#F59E0B",
-      "desc": "批量导出 DWG / PDF / NWC。"
+      "desc": "批量导出 DWG / PDF / NWC，以及能在手机上看的模型网页。"
+    },
+    {
+      "name": "模型维护",
+      "color": "#A78BFA",
+      "desc": "整个模型的巡检，以及方案阶段的能耗粗评。"
     }
   ],
   "status": {
@@ -338,6 +343,10 @@
     "task-hud": {"group": "工位小工具", "status": "beta"},
     "word-float": {"group": "工位小工具", "status": "beta"},
     "clip-hub": {"group": "工位小工具", "status": "beta"},
-    "view-snap": {"group": "图纸视图", "status": "beta"}
+    "view-snap": {"group": "图纸视图", "status": "beta"},
+    "sheet-qr": {"group": "图纸视图", "status": "beta"},
+    "web-preview": {"group": "导出", "status": "beta"},
+    "energy-score": {"group": "模型维护", "status": "beta"},
+    "model-patrol": {"group": "模型维护", "status": "beta"}
   }
 }
