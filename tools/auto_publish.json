@@ -73,7 +73,9 @@
     "sheet-qr",
     "web-preview",
     "energy-score",
-    "model-patrol"
+    "model-patrol",
+    "code-check",
+    "model-health"
   ],
   "dotnet": [
     "bank-break",

@@ -85,6 +85,8 @@ PLUGINS = {
     "模型网页预览漫游": ("web-preview", "导出", "网"),
     "围护结构能耗粗评": ("energy-score", "模型维护", "能"),
     "模型巡检视点": ("model-patrol", "模型维护", "巡"),
+    "规范条文校核": ("code-check", "模型维护", "规"),
+    "模型体检报告": ("model-health", "模型维护", "检"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
