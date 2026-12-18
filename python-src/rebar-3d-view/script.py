@@ -17,6 +17,8 @@ from Autodesk.Revit import DB
 from System.Collections.Generic import List
 from pyrevit import revit, DB, UI, forms
 
+# @include _shared/compat.py
+
 doc = revit.doc
 uidoc = revit.uidoc
 
@@ -160,7 +162,7 @@ def restore(view):
     if not state or not (state.get('trans') or state.get('ids')):
         forms.alert(u"没有需要恢复的构件（之前没有用本插件设置过，或已经恢复）。", title=TITLE)
         return
-    target_view = doc.GetElement(DB.ElementId(state.get('view', -1)))
+    target_view = doc.GetElement(thl_make_eid(state.get('view', -1)))
     if target_view is None:
         target_view = view
     trans = state.get('trans') or dict((str(i), 0) for i in state.get('ids', []))   # 旧版状态文件只记了 id
@@ -169,7 +171,7 @@ def restore(view):
     done = 0
     try:
         for k, old in trans.items():
-            e = doc.GetElement(DB.ElementId(int(k)))
+            e = doc.GetElement(thl_make_eid(int(k)))
             if e is None:
                 continue
             ogs = target_view.GetElementOverrides(e.Id)
@@ -177,7 +179,7 @@ def restore(view):
             target_view.SetElementOverrides(e.Id, ogs)
             done += 1
         for i in state.get('unobs') or []:
-            r = doc.GetElement(DB.ElementId(int(i)))
+            r = doc.GetElement(thl_make_eid(int(i)))
             try:
                 r.SetUnobscuredInView(target_view, False)
             except Exception:

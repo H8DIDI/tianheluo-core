@@ -221,7 +221,7 @@ def _crop_rect_mm(vp):
     """视图裁剪框在图纸上的矩形 [x0, y0, x1, y1]（mm）。视图坐标 / 比例 + 视口变换的平移 = 图纸坐标。"""
     v = doc.GetElement(vp.ViewId)
     cb = v.CropBox
-    T = vp.GetProjectionToSheetTransform()
+    T = thl_vp_transform(vp, v)
     sc = float(v.Scale)
     xs = [T.Origin.X + cb.Min.X / sc, T.Origin.X + cb.Max.X / sc]
     ys = [T.Origin.Y + cb.Min.Y / sc, T.Origin.Y + cb.Max.Y / sc]
@@ -233,7 +233,7 @@ def _content_rect_mm(vp):
     不用 Revit 给的视口外框：视图里若有远处的相机图标之类，外框会被撑到几米，视图被挤出图纸。"""
     v = doc.GetElement(vp.ViewId)
     rect = _crop_rect_mm(vp)
-    T = vp.GetProjectionToSheetTransform()
+    T = thl_vp_transform(vp, v)
     sc = float(v.Scale)
     o = v.Origin
     r = v.RightDirection
@@ -288,7 +288,7 @@ def _axis_offsets(vps):
     out = {}
     for k in KINDS:
         vp, v = vps[k]
-        T = vp.GetProjectionToSheetTransform()
+        T = thl_vp_transform(vp, v)
         o = v.Origin
         r = v.RightDirection
         d = P - o
@@ -310,7 +310,7 @@ def collect_sheets(cfg):
         sheets[int(thl_eid(s.Id))] = s
     got = {}
     for vp in DB.FilteredElementCollector(doc).OfClass(DB.Viewport).ToElements():
-        sid = int(vp.SheetId.Value)
+        sid = (thl_eid(vp.SheetId))
         if sid not in sheets:
             continue
         v = doc.GetElement(vp.ViewId)

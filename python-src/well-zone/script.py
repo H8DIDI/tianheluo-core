@@ -179,7 +179,7 @@ def _is_text_param_on_generic(defn, binding):
                 ok = True
         if not ok:
             return False
-        return defn.GetDataType() == DB.SpecTypeId.String.Text
+        return thl_is_spec(defn, 'Text')
     except Exception:
         return False
 
@@ -235,7 +235,7 @@ def create_param(name):
         d = sp.Groups.get_Item(GROUP_NAME).Definitions.get_Item(name)
         cats = app.Create.NewCategorySet()
         cats.Insert(doc.Settings.Categories.get_Item(GEN))
-        doc.ParameterBindings.Insert(d, app.Create.NewInstanceBinding(cats), DB.GroupTypeId.Data)
+        thl_bind(doc, d, app.Create.NewInstanceBinding(cats), 'Data')
         t.Commit()
     except Exception:
         if t.HasStarted() and not t.HasEnded():
@@ -351,14 +351,21 @@ def ensure_filter(pname, value, flts):
         return flts[nm]
     pid = param_id(pname)
     mark_id = mark_pid()
-    has_mark = DB.ElementParameterFilter(DB.ParameterFilterRuleFactory.CreateHasValueParameterRule(mark_id))
+    _F = DB.ParameterFilterRuleFactory
+    if hasattr(_F, 'CreateHasValueParameterRule'):        # 2020+
+        has_mark = DB.ElementParameterFilter(_F.CreateHasValueParameterRule(mark_id))
+    else:                                                  # 2018/2019：用「不等于空串」代替「有值」
+        has_mark = DB.ElementParameterFilter(_F.CreateNotEqualsRule(mark_id, '', True))
     if value:
         rule_f = DB.ElementParameterFilter(DB.ParameterFilterRuleFactory.CreateEqualsRule(pid, value))
     else:
-        rule_f = DB.ElementParameterFilter(DB.ParameterFilterRuleFactory.CreateHasNoValueParameterRule(pid))
+        if hasattr(_F, 'CreateHasNoValueParameterRule'):
+            rule_f = DB.ElementParameterFilter(_F.CreateHasNoValueParameterRule(pid))
+        else:
+            rule_f = DB.ElementParameterFilter(_F.CreateEqualsRule(pid, '', True))
     both = DB.LogicalAndFilter(has_mark, rule_f)
     cats = List[DB.ElementId]()
-    cats.Add(DB.ElementId(GEN))
+    cats.Add(thl_make_eid(GEN))
     f = DB.ParameterFilterElement.Create(doc, nm, cats, both)
     flts[nm] = f
     return f
@@ -430,10 +437,16 @@ def apply_view(pname, zones, cfg, only=None):
             og.SetProjectionLineColor(col)
             og.SetCutLineColor(col)
             if solid != DB.ElementId.InvalidElementId:
-                og.SetSurfaceForegroundPatternId(solid)
-                og.SetSurfaceForegroundPatternColor(col)
-                og.SetCutForegroundPatternId(solid)
-                og.SetCutForegroundPatternColor(col)
+                if hasattr(og, 'SetSurfaceForegroundPatternId'):      # 2019+
+                    og.SetSurfaceForegroundPatternId(solid)
+                    og.SetSurfaceForegroundPatternColor(col)
+                    og.SetCutForegroundPatternId(solid)
+                    og.SetCutForegroundPatternColor(col)
+                else:                                                  # 2018
+                    og.SetProjectionFillPatternId(solid)
+                    og.SetProjectionFillColor(col)
+                    og.SetCutFillPatternId(solid)
+                    og.SetCutFillColor(col)
             v.SetFilterOverrides(f.Id, og)
             v.SetFilterVisibility(f.Id, bool(show))
         t.Commit()
@@ -463,7 +476,7 @@ def make_schedule(pname):
     t = DB.Transaction(doc, '生成井分区明细表')
     t.Start()
     try:
-        sch = DB.ViewSchedule.CreateSchedule(doc, DB.ElementId(GEN))
+        sch = DB.ViewSchedule.CreateSchedule(doc, thl_make_eid(GEN))
         sch.Name = nm
         d = sch.Definition
         want_zone = param_id(pname)
@@ -488,7 +501,10 @@ def make_schedule(pname):
         if 'zone' not in fields or 'mark' not in fields:
             raise Exception('明细表里找不到「标记」或「{}」字段'.format(pname))
         # 只列有标记的构件（过滤掉没标记的常规模型）
-        d.AddFilter(DB.ScheduleFilter(fields['mark'].FieldId, DB.ScheduleFilterType.HasValue))
+        if hasattr(DB.ScheduleFilterType, 'HasValue'):      # 2020+
+            d.AddFilter(DB.ScheduleFilter(fields['mark'].FieldId, DB.ScheduleFilterType.HasValue))
+        else:
+            d.AddFilter(DB.ScheduleFilter(fields['mark'].FieldId, DB.ScheduleFilterType.NotEqual, ''))
         g = DB.ScheduleSortGroupField(fields['zone'].FieldId, DB.ScheduleSortOrder.Ascending)
         g.ShowHeader = True
         g.ShowFooter = True

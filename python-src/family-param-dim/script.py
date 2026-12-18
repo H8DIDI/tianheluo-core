@@ -164,7 +164,7 @@ def all_dims(cfg):
 
 
 def selected_dims(cfg):
-    ids = [int(x.Value) for x in uidoc.Selection.GetElementIds()]
+    ids = [thl_eid(x) for x in uidoc.Selection.GetElementIds()]
     sel = [i for i in all_dims(cfg) if i['id'] in ids]
     return sel
 
@@ -231,11 +231,7 @@ class _Fail(DB.IFailuresPreprocessor):
 
 
 def _group_id(name):
-    attr = GROUPS.get(name, 'Geometry')
-    try:
-        return getattr(DB.GroupTypeId, attr)
-    except Exception:
-        return DB.GroupTypeId.Geometry
+    return thl_group(GROUPS.get(name, 'Geometry'))
 
 
 def _snapshot(fm, skip=()):
@@ -317,7 +313,7 @@ def _read_dim_values(dims, types):
         for ty in types:
             fm.CurrentType = ty
             doc.Regenerate()
-            out[ty.Name] = [doc.GetElement(DB.ElementId(d['id'])).Value * FT for d in dims]
+            out[ty.Name] = [doc.GetElement(thl_make_eid(d['id'])).Value * FT for d in dims]
             _OV_BASE[ty.Name] = _max_overlap()
     finally:
         t.RollBack()
@@ -329,7 +325,7 @@ _OV_BASE = {}      # 类型名 → 开工前嵌套族之间的最大重叠（mm�
 
 def _check_type(fm, ty, dims, want, pname, base_snap, base_warn, tol):
     """当前类型已是 ty 且已求解：核对尺寸值、别的类型参数没被改、没有新警告。返回问题说明或 None。"""
-    vals = [doc.GetElement(DB.ElementId(d['id'])).Value * FT for d in dims]
+    vals = [doc.GetElement(thl_make_eid(d['id'])).Value * FT for d in dims]
     worst = max(abs(v - want) for v in vals) if vals else 0.0
     if worst > tol:
         return '尺寸没达到 %g mm（实际 %s）' % (want, ' / '.join('%.1f' % v for v in vals))
@@ -391,7 +387,7 @@ def _do_pass(cfg, dims, pname, values, instance, commit, log, only_type=None, ba
     done = False
     try:
         exist = [p for p in fm.Parameters if p.Definition.Name == pname]
-        fp = exist[0] if exist else fm.AddParameter(pname, _group_id(cfg.get('group')), DB.SpecTypeId.Length, bool(instance))
+        fp = exist[0] if exist else fm.AddParameter(pname, _group_id(cfg.get('group')), thl_spec('Length'), bool(instance))
         for ty in types:
             fm.CurrentType = ty
             fm.Set(fp, values[ty.Name] / FT)
@@ -400,7 +396,7 @@ def _do_pass(cfg, dims, pname, values, instance, commit, log, only_type=None, ba
         anchor = [ty for ty in types if only_type is None or ty.Name != only_type]
         fm.CurrentType = anchor[0] if anchor else types[0]
         for d in dims:
-            doc.GetElement(DB.ElementId(d['id'])).FamilyLabel = fp
+            doc.GetElement(thl_make_eid(d['id'])).FamilyLabel = fp
         doc.Regenerate()
         for ty in test_types:
             fm.CurrentType = ty
@@ -476,7 +472,7 @@ def parameterize(cfg, dims, pname, target_mm, instance=False, apply=True, per_ty
         if bool(p0.IsInstance) != bool(instance):
             return False, log + ['已有同名参数「%s」但是%s参数，和你选的不一致，停止。' % (pname, '实例' if p0.IsInstance else '类型')], False
         try:
-            if 'length' not in str(p0.Definition.GetDataType().TypeId).lower():
+            if not thl_is_spec(p0.Definition, 'Length'):
                 return False, log + ['已有同名参数「%s」，但不是长度类型，停止。' % pname], False
         except Exception:
             pass

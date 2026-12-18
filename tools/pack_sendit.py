@@ -7,8 +7,9 @@ SRC = pathlib.Path(r"C:\Users\PCB\AppData\Roaming\pyRevit\Extensions\Sendit.exte
 # 仓库里的副本（python-src/sendit）优先：在仓库里改了，就打进插件；没有时才用本机 pyRevit 的原文件。
 REPO = pathlib.Path(__file__).resolve().parent.parent / "python-src" / "sendit"
 OUT = pathlib.Path(__file__).resolve().parent.parent / "dist"
-OUT.mkdir(exist_ok=True)
-VERSION = "0.2.1"
+VERSION = "0.2.2"
+# 原工具用的是 Revit 2024 起才有的接口（ElementId.Value、ViewDiscipline 等），所以只标 2024~2026（2024 走 2018~2024 宿主的商店）
+REVIT = "2024-2026"
 LICENSE = ((REPO if (REPO / "LICENSE").exists() else SRC) / "LICENSE").read_text(encoding="utf-8")
 NOTICE = ("本插件基于开源项目 Sendit，作者 lewismconte，MIT 许可。\n"
           "原项目：https://github.com/lewismconte/sendit\n"
@@ -25,14 +26,20 @@ TOOLS = {
 }
 
 PLUGIN_MAP = json.loads((pathlib.Path(__file__).resolve().parent / "plugin_map.json").read_text(encoding="utf-8"))["plugins"]
-for folder, (pid, name, cat, glyph, desc) in TOOLS.items():
+IDS = {v[0]: k for k, v in TOOLS.items()}
+
+
+def build(pid, out_dir):
+    """打一个 Sendit 工具包，返回 (plugin.json 内容, 包路径)。ci_publish_python.py 也用它。"""
+    folder = IDS[pid]
+    _pid, name, cat, glyph, desc = TOOLS[folder]
     cat = PLUGIN_MAP.get(pid, {}).get("group", cat)
     repo_tool = REPO / "tools" / folder
     d = repo_tool if (repo_tool / "script.py").exists() else SRC / "Sendit.tab" / "Tools.panel" / f"{folder}.pushbutton"
-    mf = {"id": pid, "name": name, "version": VERSION, "description": desc, "category": cat, "revit": "2026",
+    mf = {"id": pid, "name": name, "version": VERSION, "description": desc, "category": cat, "revit": REVIT,
           "hostApi": 1, "type": "python", "script": "script.py", "glyph": glyph,
           "author": "lewismconte (Sendit)", "license": "MIT", "homepage": "https://github.com/lewismconte/sendit"}
-    pkg = OUT / f"{pid}_{VERSION}.thlp"
+    pkg = pathlib.Path(out_dir) / f"{pid}_{VERSION}.thlp"
     with detzip.create(pkg) as z:
         detzip.writestr(z, "plugin.json", json.dumps(mf, ensure_ascii=False, indent=2))
         detzip.write(z, d / "script.py", "script.py")
@@ -43,4 +50,11 @@ for folder, (pid, name, cat, glyph, desc) in TOOLS.items():
             detzip.write(z, d / "icon.png", "icon.png")
         detzip.writestr(z, "LICENSE-Sendit.txt", LICENSE)
         detzip.writestr(z, "NOTICE.txt", NOTICE)
-    print(f"{pkg.name:28} {pkg.stat().st_size/1024:6.1f} KB  {name}")
+    return mf, pkg
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    for pid, folder in IDS.items():
+        mf, pkg = build(pid, OUT)
+        print(f"{pkg.name:28} {pkg.stat().st_size/1024:6.1f} KB  {mf['name']}")

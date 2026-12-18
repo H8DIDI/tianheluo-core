@@ -139,7 +139,7 @@ def wvf_audit_view(doc, view, elem, g):
 def wvf_crop_sheet_center(vp, view):
     """视图裁剪框中心在图纸上的位置 (x, y)。"""
     cb = view.CropBox
-    T = vp.GetProjectionToSheetTransform()
+    T = thl_vp_transform(vp, view)
     sc = float(view.Scale)
     return (T.Origin.X + (cb.Min.X + cb.Max.X) / 2.0 / sc,
             T.Origin.Y + (cb.Min.Y + cb.Max.Y) / 2.0 / sc)
