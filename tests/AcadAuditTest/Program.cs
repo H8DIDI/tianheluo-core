@@ -34,5 +34,43 @@ var o3 = new AuditOptions(); o3.ApplyProfile("小学校");
 var o4 = AuditOptions.Load(o3.Save());
 Check("设置往返楼梯", o4.StairProfile == "小学校" && o4.RiserMaxMm == 150);
 Check("JSON 转义", Rules.JsonStr("a\"b\\\n") == "\"a\\\"b\\\\\\n\"");
+
+// 井信息提取
+{
+    var W = new System.Collections.Generic.List<Thl.Acad.Wells.Txt>
+    {
+        new Thl.Acad.Wells.Txt { S = "W10", Layer = "井号", X = 100, Y = 0, H = 1 },
+        new Thl.Acad.Wells.Txt { S = "W2", Layer = "井号", X = 0, Y = 0, H = 1 },
+        new Thl.Acad.Wells.Txt { S = "地面标高 5.20", Layer = "标高", X = 1, Y = -1.5, H = 1 },
+        new Thl.Acad.Wells.Txt { S = "井底标高=2.85", Layer = "标高", X = 1, Y = -3, H = 1 },
+        new Thl.Acad.Wells.Txt { S = "DN400 i=0.003", Layer = "标高", X = 101, Y = -1.5, H = 1 },
+        new Thl.Acad.Wells.Txt { S = "X=3456789.12 Y=512345.67", Layer = "标高", X = 101, Y = -3, H = 1 },
+        new Thl.Acad.Wells.Txt { S = "备注甲", Layer = "标高", X = 102, Y = -4, H = 1 },
+        new Thl.Acad.Wells.Txt { S = "远处文字", Layer = "标高", X = 500, Y = 500, H = 1 },
+        new Thl.Acad.Wells.Txt { S = "道路", Layer = "井号", X = 50, Y = 0, H = 1 },
+    };
+    var S = new System.Collections.Generic.List<Thl.Acad.Wells.Sym> { new Thl.Acad.Wells.Sym { Layer = "井", X = 2, Y = 2 } };
+    S[0].Attrs["井深"] = "2.35";
+    var wo = new Thl.Acad.Wells.WellOptions();
+    wo.NumberLayers.Add("井号"); wo.ParamLayers.Add("标高"); wo.SymbolLayers.Add("井");
+    var rows = Thl.Acad.Wells.WellRules.Extract(W, S, wo);
+    Check("井 自然排序", rows.Count == 2 && rows[0].No == "W2" && rows[1].No == "W10", string.Join(",", rows.Select(x => x.No)));
+    Check("井 对上符号和属性", rows[0].OnSymbol && rows[0].X == 2 && rows[0].Fields["井深"] == "2.35" && rows[0].Fields["属性:井深"] == "2.35");
+    Check("井 参数归属", rows[0].Fields["地面标高"] == "5.20" && rows[0].Fields["井底标高"] == "2.85" && rows[1].Fields["管径"] == "DN400"
+          && rows[1].Fields["坡度"] == "0.003" && rows[1].Fields["坐标X"] == "3456789.12" && rows[1].Fields["坐标Y"] == "512345.67", string.Join(";", rows[1].Fields));
+    Check("井 其它文字", rows[1].Others.SequenceEqual(new[] { "备注甲" }) && rows[0].Others.Count == 0);
+    var tb = Thl.Acad.Wells.WellRules.Table(rows);
+    Check("井 表头", tb[0].Take(4).SequenceEqual(new object[] { "序号", "井号", "图上X", "图上Y" }) && tb[0].Contains("地面标高") && tb[0].Contains("附近文字1") && tb.Count == 3);
+    var xp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "thl_wells_test.xlsx");
+    Thl.Acad.Wells.WellRules.WriteXlsx(xp, "井信息", tb);
+    using (var z = System.IO.Compression.ZipFile.OpenRead(xp))
+    {
+        var sheet = new System.IO.StreamReader(z.GetEntry("xl/worksheets/sheet1.xml").Open()).ReadToEnd();
+        Check("井 xlsx", z.GetEntry("xl/workbook.xml") != null && sheet.Contains("W10") && sheet.Contains("<v>5.2</v>"), sheet.Length);
+    }
+    wo.Sort = "从左到右";
+    Check("井 从左到右", Thl.Acad.Wells.WellRules.Extract(W, S, wo)[0].No == "W2");
+    Check("井 参数识别", Thl.Acad.Wells.WellRules.ParseParams("污水井 1000×1000 井深2.5m", new System.Collections.Generic.Dictionary<string, string>()) == 3);
+}
 Console.WriteLine(fail == 0 ? "\n全部通过" : $"\n{fail} 项失败");
 return fail == 0 ? 0 : 1;
