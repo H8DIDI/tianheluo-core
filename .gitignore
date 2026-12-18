@@ -52,3 +52,4 @@ tools/refcheck/bin/
 tools/refcheck/obj/
 _apidiff/cache/
 _apidiff/plugin_years.json
+dist_auto_acad/
