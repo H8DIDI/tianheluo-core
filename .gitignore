@@ -42,3 +42,4 @@ setup/exe/bin/
 setup/exe/obj/
 setup/exe/payload.zip
 setup/inno/payload/
+dist_auto/
