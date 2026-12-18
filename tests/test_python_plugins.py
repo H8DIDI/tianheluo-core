@@ -87,5 +87,23 @@ for d in sorted(SRC.iterdir()):
     if needs:
         check("接了 compat：" + d.name, "@include _shared/compat.py" in t)
 
+# ⑥ 自动上架到 2020 + 2026 两个商店的插件（tools/auto_publish.json）：展开公共片段后再查一遍，
+#    ElementId 的整数一律走 thl_eid / thl_make_eid；标记取被标构件要兼容 2020/2021（只有 TaggedLocalElementId）。
+import json as _json
+_AUTO = _json.loads((ROOT / "tools" / "auto_publish.json").read_text(encoding="utf-8"))["plugins"]
+_EXP_BAD = [("ElementId 的 .Value / .IntegerValue", _re.compile(r"\.(Id|GetTypeId\(\)|ElementId|TaggedLocalElementId)\.(Value|IntegerValue)\b")),
+            ("DB.ElementId(整数)", _re.compile(r"DB\.ElementId\((?!\s*\))"))]
+for pid in _AUTO:
+    f = SRC / pid / "script.py"
+    check("auto_publish 里的插件有源码：" + pid, f.exists())
+    if not f.exists():
+        continue
+    t = expand(f.read_text(encoding="utf-8").replace("# @include _shared/compat.py", ""))
+    for name, rx in _EXP_BAD:
+        m = rx.search(t)
+        check("2020 兼容（%s）：%s" % (name, pid), not m, m.group(0) if m else "")
+    if "GetTaggedLocalElementIds" in t:
+        check("2020 兼容（标记取构件有 TaggedLocalElementId 兜底）：" + pid, "TaggedLocalElementId" in t.replace("GetTaggedLocalElementIds", ""))
+
 print("\n%s" % ("全部通过" if not fail else "%d 项失败" % fail))
 sys.exit(1 if fail else 0)
