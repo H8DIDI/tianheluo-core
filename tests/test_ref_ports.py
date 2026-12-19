@@ -692,5 +692,24 @@ md = ns["to_markdown"]([{"id": 1, "category": "墙", "type": "基本墙 : W200",
                          "inst": [("注释", "a|b", False, "String")], "type_params": []}])
 check("inspect md", "## 墙 · 基本墙 : W200（ID 1）" in md and "| 注释 | a\\|b |  | String |" in md, md)
 
+# ---- 第八批 ----
+ns = load("finish-base")
+t = ns["touching"]
+fin = ((0, 0.6), (10, 0.6)); base = ((2, 0), (8, 0))
+check("finish 贴合", t(fin, base, 0.1, 0.5, 0.05))
+check("finish 有缝不算", not t(((0, 1.0), (10, 1.0)), base, 0.1, 0.5, 0.05))
+check("finish 不平行不算", not t(((0, 0.6), (0, 10)), base, 0.1, 0.5, 0.05))
+check("finish 不重叠不算", not t(((20, 0.6), (30, 0.6)), base, 0.1, 0.5, 0.05))
+check("finish 关键字", ns["is_finish"]("内墙-抹灰20", ["抹灰"]) and not ns["is_finish"]("砖墙200", ["抹灰"]))
+
+ns = load("qty-fill")
+r = ns["rule_for"]
+check("qty 规则", r("管道") == "len" and r("管道隔热层") == "area" and r("机械设备") == "one" and r("墙", "体积") == "vol" and r("楼板") == "area")
+v = ns["value_for"]
+check("qty 数值", v("len", 10, 0, 0) == 3.048 and v("one", 0, 0, 0) == 1.0 and v("area", 0, 10.7639104, 0) == 1.0)
+
+ns = load("fill-blank")
+check("blank 判断", ns["needs"]("  ", "fill", "—") and not ns["needs"]("x", "fill", "—") and ns["needs"]("—", "clear", "—") and ns["needs"](None, "fill", "—"))
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
