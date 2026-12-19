@@ -18,6 +18,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Collections.Generic import List
 
 from sendit import theme, dialogs, bulk
+from sendit.compat import eidv
 from sendit.bindable import Notifiable
 from sendit.shell import open_path
 from sendit.sheets import (collect_sheets, get_current_rev, get_name,
@@ -91,7 +92,7 @@ def staged_edits(rows):
             if r.Name != r.sheet.Name:
                 d["Name"] = r.Name
             if d:
-                out[r.sheet.Id.Value] = d
+                out[eidv(r.sheet.Id)] = d
         except Exception:
             pass  # sheet no longer exists (deleted in this session)
     return out
@@ -158,7 +159,7 @@ def sheets_in_set(sheet_set):
     while it.MoveNext():
         v = it.Current
         if isinstance(v, DB.ViewSheet):
-            ids.append(v.Id.Value)  # ElementId.Value (Int64) is the 2024+ accessor
+            ids.append(eidv(v.Id))  # 天河落：eidv 兼容 2018~2026
     return set(ids)
 
 
@@ -344,11 +345,11 @@ class RevisionManager(forms.WPFWindow):
             for r in self.rows:
                 changed = r.edits()
                 if changed:
-                    keep[r.rev.Id.Value] = changed
+                    keep[eidv(r.rev.Id)] = changed
         rev_ids = list(DB.Revision.GetAllRevisionIds(doc))
         self.rows = [RevRow(doc.GetElement(rid)) for rid in rev_ids]
         for r in self.rows:
-            for name, value in keep.get(r.rev.Id.Value, {}).items():
+            for name, value in keep.get(eidv(r.rev.Id), {}).items():
                 setattr(r, name, value)
         coll = ObservableCollection[object]()
         for r in self.rows:
@@ -399,7 +400,7 @@ class RevisionManager(forms.WPFWindow):
             dialogs.message("Reorder", u"请先在表格中选中一行修订。", owner=self)
             return
         ids = list(DB.Revision.GetAllRevisionIds(doc))
-        idx = next((i for i, rid in enumerate(ids) if rid.Value == sel.rev.Id.Value), -1)
+        idx = next((i for i, rid in enumerate(ids) if eidv(rid) == eidv(sel.rev.Id)), -1)
         new = idx + delta
         if idx < 0 or new < 0 or new >= len(ids):
             return
@@ -563,7 +564,7 @@ class SheetManagerWindow(forms.WPFWindow):
         self.all_rows = [SheetRow(s) for s in collect_sheets(doc)]
         for r in self.all_rows:
             r.add_PropertyChanged(self.on_row_changed)
-            d = keep.get(r.sheet.Id.Value)
+            d = keep.get(eidv(r.sheet.Id))
             if d:
                 if "Number" in d:
                     r.Number = d["Number"]
@@ -636,7 +637,7 @@ class SheetManagerWindow(forms.WPFWindow):
                         except Exception:
                             pass
                 for r in changes:
-                    sid = r.sheet.Id.Value
+                    sid = eidv(r.sheet.Id)
                     if r in originals:
                         try:
                             r.sheet.SheetNumber = r.Number
@@ -911,7 +912,7 @@ class SheetManagerWindow(forms.WPFWindow):
                 for r in rows:
                     try:
                         addl = list(r.sheet.GetAdditionalRevisionIds())
-                        if any(a.Value == rev_id.Value for a in addl):
+                        if any(eidv(a) == eidv(rev_id) for a in addl):
                             skipped += 1
                             continue
                         addl.append(rev_id)
@@ -975,7 +976,7 @@ class SheetManagerWindow(forms.WPFWindow):
                 return
             ids = sheets_in_set(sets[choice])
             for r in self.all_rows:
-                r.Selected = (r.sheet.Id.Value in ids)
+                r.Selected = (eidv(r.sheet.Id) in ids)
             self.say(u"已按图纸集 '{0}' 勾选 {1} 张图纸。".format(
                 choice, len(self.selected_rows())))
 

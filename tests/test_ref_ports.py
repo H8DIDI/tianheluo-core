@@ -711,5 +711,39 @@ check("qty 数值", v("len", 10, 0, 0) == 3.048 and v("one", 0, 0, 0) == 1.0 and
 ns = load("fill-blank")
 check("blank 判断", ns["needs"]("  ", "fill", "—") and not ns["needs"]("x", "fill", "—") and ns["needs"]("—", "clear", "—") and ns["needs"](None, "fill", "—"))
 
+# 模型清理瘦身：警告分类、标记改名、偏离轴、线段包含
+ns = load("model-cleanup")
+c = ns["classify"]
+check("cleanup 分类", c("高亮显示的图元已连接，但不相交。") == "unjoin" and c("Highlighted elements are joined but do not intersect.") == "unjoin"
+      and c("线稍微偏离轴，可能导致不准确。") == "offaxis" and c("Elements have duplicate \"Mark\" values.") == "mark"
+      and c("Elements have duplicate \"Type Mark\" values.") == "other" and c("Highlighted lines overlap. One of them may be ignored when Revit finds room boundaries.") == "lines"
+      and c("Multiple Rooms are in the same enclosed region. The correct area and perimeter will be assigned to one Room and the others will display \"Redundant Room.\"") == "room_multi"
+      and c("Room is not in a properly enclosed region") == "room_open" and c("Room Tag is outside of its Room. Enable Leader or move Room Tag within its Room.") == "tag_out"
+      and c("随便什么") == "other" and c("", True) == "dup")
+used = {"A1", "A1-2"}
+check("cleanup 标记后缀", ns["next_mark"]("A1", used) == "A1-3" and ns["next_mark"]("A1", used) == "A1-4")
+import math
+sa = ns["snap_angle"]
+check("cleanup 偏离轴", abs(sa(1, math.tan(math.radians(0.5))) - math.radians(0.5)) < 1e-9 and sa(1, 0) == 0.0 and sa(1, 1) == 0.0
+      and abs(sa(math.tan(math.radians(-0.3)), 1) - math.radians(0.3)) < 1e-9)
+ct = ns["contained"]
+check("cleanup 线包含", ct((0, 0), (10, 0), (2, 0), (5, 0)) and not ct((0, 0), (10, 0), (2, 0.1), (5, 0)) and not ct((0, 0), (10, 0), (8, 0), (12, 0)))
+check("cleanup 删较新", ns["newest_to_delete"]([5, 3, 9]) == 9 and ns["newest_to_delete"]([5]) is None)
+
+# 打印：纸张识别与匹配（_shared/print_core.py 的纯函数部分）
+_pc = (SRC / "_shared" / "print_core.py").read_text(encoding="utf-8").split("# ------------------------------------------------------------------ Revit 部分")[0]
+ns = {}
+exec(compile(_pc, "print_core", "exec"), ns)
+d = ns["pc_paper_dims"]
+check("print 纸张名", d("ISO A1") == (594.0, 841.0) and d("A0 (841 x 1189 mm)") == (841.0, 1189.0) and d("A3") == (297.0, 420.0)
+      and abs(d("11x17")[1] - 431.8) < 0.01 and d("Letter") is None and d("A2加长 420x743") == (420.0, 743.0))
+m = ns["pc_match_paper"]
+names = ["A4", "A3", "ISO A2", "ISO A1", "A0 (841 x 1189 mm)", "Letter"]
+check("print 配纸", m(841, 594, names) == ("ISO A1", True) and m(420, 297, names) == ("A3", True) and m(1051, 594, names) == ("A0 (841 x 1189 mm)", False)
+      and m(2000, 1000, names) == ("A0 (841 x 1189 mm)", False))
+check("print PDF 打印机", ns["pc_pick_pdf_printer"](["HP LaserJet", "Adobe PDF", "Microsoft Print to PDF"]) == "Microsoft Print to PDF"
+      and ns["pc_pick_pdf_printer"](["HP"]) is None)
+check("print 文件名", ns["pc_safe_name"]("A-01:平面/图") == "A-01_平面_图")
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

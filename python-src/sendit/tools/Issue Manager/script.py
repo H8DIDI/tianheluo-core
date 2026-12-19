@@ -300,9 +300,15 @@ def ensure_schedule():
 
 def export_schedule_pdf(schedule, folder):
     """Export the schedule view to PDF. Returns the created filename."""
+    fname = sanitize(u"{0} {1}".format(SCHEDULE_NAME, today_str()))
+    if not hasattr(DB, "PDFExportOptions"):      # 天河落：2018~2021 用 PDF 打印机
+        from sendit.sheets import print_pdf
+        done, fail = print_pdf(doc, [schedule], folder, combine=True, combined_name=fname)
+        if not done:
+            raise Exception(u"; ".join(fail) or u"PDF 打印没有完成")
+        return done[0]
     opts = DB.PDFExportOptions()
     opts.Combine = True
-    fname = sanitize(u"{0} {1}".format(SCHEDULE_NAME, today_str()))
     opts.FileName = fname
     ids = List[DB.ElementId]([schedule.Id])
     if not doc.Export(folder, ids, opts):

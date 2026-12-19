@@ -112,7 +112,9 @@
     "element-inspect",
     "finish-base",
     "qty-fill",
-    "fill-blank"
+    "fill-blank",
+    "model-cleanup",
+    "sheet-print"
   ],
   "dotnet": [
     "bank-break",
