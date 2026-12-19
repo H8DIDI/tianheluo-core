@@ -114,7 +114,10 @@
     "qty-fill",
     "fill-blank",
     "model-cleanup",
-    "sheet-print"
+    "sheet-print",
+    "diffuser-ceiling",
+    "door-rooms",
+    "scope-box-audit"
   ],
   "dotnet": [
     "bank-break",
