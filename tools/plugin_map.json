@@ -406,6 +406,8 @@
     "element-inspect": {"group": "参数与族", "status": "beta"},
     "finish-base": {"group": "结构与算量", "status": "beta"},
     "qty-fill": {"group": "结构与算量", "status": "beta"},
-    "fill-blank": {"group": "图纸视图", "status": "beta"}
+    "fill-blank": {"group": "图纸视图", "status": "beta"},
+    "model-cleanup": {"group": "模型检查与清理", "status": "beta"},
+    "sheet-print": {"group": "图纸与导出", "status": "beta"}
   }
 }

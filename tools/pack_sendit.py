@@ -7,21 +7,23 @@ SRC = pathlib.Path(r"C:\Users\PCB\AppData\Roaming\pyRevit\Extensions\Sendit.exte
 # 仓库里的副本（python-src/sendit）优先：在仓库里改了，就打进插件；没有时才用本机 pyRevit 的原文件。
 REPO = pathlib.Path(__file__).resolve().parent.parent / "python-src" / "sendit"
 OUT = pathlib.Path(__file__).resolve().parent.parent / "dist"
-VERSION = "0.2.2"
-# 原工具用的是 Revit 2024 起才有的接口（ElementId.Value、ViewDiscipline 等），所以只标 2024~2026（2024 走 2018~2024 宿主的商店）
-REVIT = "2024-2026"
+VERSION = "0.3.0"
+# 原工具用的是 Revit 2024 起才有的 ElementId.Value、2022 起才有的 PDF 导出；天河落 0.3.0 起用 sendit/compat.py 的 eidv() 取整数、
+# 2021 及更早用 PDF 打印机（sendit/print_core.py，来自 python-src/_shared/print_core.py）出 PDF，所以 2018~2026 通用。
+REVIT = "2018-2026"
+PRINT_CORE = pathlib.Path(__file__).resolve().parent.parent / "python-src" / "_shared" / "print_core.py"
 LICENSE = ((REPO if (REPO / "LICENSE").exists() else SRC) / "LICENSE").read_text(encoding="utf-8")
 NOTICE = ("本插件基于开源项目 Sendit，作者 lewismconte，MIT 许可。\n"
           "原项目：https://github.com/lewismconte/sendit\n"
-          "天河落仅提供运行环境适配，工具本体代码未做功能修改。\n")
+          "天河落做了运行环境适配和 Revit 2018~2023 兼容（ElementId 取值、2021 及更早用 PDF 打印机出 PDF），工具功能未改。\n")
 
 # 文件夹名 -> (id, 中文名, 分类, 图标字, 简介)
 TOOLS = {
-    "Sheet Manager": ("sheet-manager", "图纸与导出", "出图打印", "图",
+    "Sheet Manager": ("sheet-manager", "图纸管理", "图纸与导出", "图",
         "可编辑的图纸表格：批量改图号/图名、查找替换、从 CSV 批量创建、复制、删除、修订管理、图纸集，以及按文件名模板导出 PDF/CSV。"),
-    "View Manager": ("view-manager", "视图与显示", "出图打印", "视",
+    "View Manager": ("view-manager", "视图管理", "视图与显示", "视",
         "批量管理视图：筛选、重命名、套用视图样板、批量设比例/详细程度/专业、查找替换、定位视图、找出没上图纸的视图并清理；视图样板可导出/导入 JSON，在不同项目间复用。"),
-    "Issue Manager": ("issue-manager", "图纸与导出", "出图打印", "发",
+    "Issue Manager": ("issue-manager", "图纸签发管理", "图纸与导出", "发",
         "图纸签发与归档：把签发的图纸导出成 PDF 放进带日期的文件夹，可同时导出 DWG，维护签发记录 CSV，显示图纸与签发的对照矩阵，并在 Revit 里生成签发记录明细表。"),
 }
 
@@ -46,6 +48,8 @@ def build(pid, out_dir):
         lib = REPO / "lib" / "sendit" if (REPO / "lib" / "sendit").exists() else SRC / "lib" / "sendit"
         for f in sorted(lib.glob("*.py")):
             detzip.write(z, f, f"sendit/{f.name}")
+        detzip.writestr(z, "sendit/print_core.py", "# -*- coding: utf-8 -*-\n# 天河落共用片段 print_core（由 tools/pack_sendit.py 从 python-src/_shared/print_core.py 生成）\n"
+                        "from pyrevit import DB\nimport System\n\n" + PRINT_CORE.read_text(encoding="utf-8"))
         if (d / "icon.png").exists():
             detzip.write(z, d / "icon.png", "icon.png")
         detzip.writestr(z, "LICENSE-Sendit.txt", LICENSE)
