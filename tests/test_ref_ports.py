@@ -773,6 +773,126 @@ t = ns["tally"]({1: "A区", 2: "B区", 3: "C区"}, [(1, "view", "一层平面"),
 check("scope 统计", t[1]["views"] == ["一层平面"] and t[1]["datums"] == ["轴网 1"] and t[3]["views"] == [] and 9 not in t)
 check("scope 未用", ns["unused"](t) == [3])
 check("scope 行", "没有用到" in ns["line"](t[3]) and "1 个视图" in ns["line"](t[2]))
+# 管线自动连接：连接方式判断、多根配对
+ns = load("pipe-connect")
+pj = ns["plan_job"]
+j = pj((0, 0, 0), (10, 0, 0), (12, 2, 0), (12, 10, 0), end_tol=3)
+check("connect 弯头", j["kind"] == "elbow" and j["ea"] == "end" and j["eb"] == "start" and j["p"] == (12.0, 0.0, 0.0), j)
+j = pj((0, 0, 0), (10, 0, 0), (5, 1, 0), (5, 8, 0), end_tol=0.5)
+check("connect 三通", j["kind"] == "tee" and j["branch"] == "b" and j["eb"] == "start", j)
+check("connect 直通", pj((0, 0, 0), (10, 0, 0), (11, 0, 0), (20, 0, 0))["kind"] == "union")
+j = pj((0, 0, 0), (10, 0, 0), (10.5, -5, 3), (10.5, 5, 3), end_tol=1)
+check("connect 翻弯立管", j["kind"] == "riser" and j["ea"] == "end" and j["eb"] is None and j["pb"] == (10.5, 0.0, 3.0), j)
+check("connect 平行错开", pj((0, 0, 0), (10, 0, 0), (11, 1, 0), (20, 1, 0))["kind"] == "bridge")
+check("connect 十字不处理", pj((0, 0, 0), (10, 0, 0), (5, -5, 0), (5, 5, 0), end_tol=1)["kind"] == "cross")
+items = [(1, (0, 0, 0), (10, 0, 0), True, True), (2, (11, 0, 0), (20, 0, 0), True, True), (3, (25, 0, 0), (30, 0, 0), True, True)]
+check("connect 配对", ns["pair_up"](items, 3) == [(1, 2)] and len(ns["pair_up"](items, 6)) == 2)
+
+# 管件选择设置：规则组匹配、按族名自动挑
+ns = load("fitting-prefs")
+f = ns["fits_group"]
+check("fittings 组匹配", f("Transitions", "Transition", "矩形变径管") and not f("Transitions", "Transition", "天圆地方")
+      and f("TransitionsRectangularToRound", "Transition", "天圆地方") and not f("Elbows", "Tee", "三通") and f("Elbows", "", "矩形弯头")
+      and f("Junctions", "TapAdjustable", "矩形接头"))
+a = ns["auto_pick"]
+check("fittings 自动挑", a("Elbows", [("矩形弯头 - 弧形 : 标准", "矩形弯头 - 弧形"), ("Elbow - Mitered : x", "Elbow - Mitered")]) == "矩形弯头 - 弧形 : 标准"
+      and a("Unions", [("x", "foo")]) == "x" and a("Unions", [("x", "foo"), ("y", "bar")]) is None)
+check("fittings 水管规则组", len(ns["groups_for"]("pipe")) == 6 and len(ns["groups_for"]("duct")) == 9)
+
+ns = load("rule-report")
+rules, errs = ns["rr_parse_rules"](ns["RR_SAMPLE"])
+check("细则 示例表全部能解析", len(rules) == len(ns["RR_SAMPLE"]) - 1 and not errs)
+bad = [["说明行"], ["编号", "检查项", "检查类型", "对象", "参数", "条件", "值", "级别"],
+       ["1", "x", "命名", "族", "", "正则", "([", "违规"], ["2", "y", "瞎写", "族", "", "", "", ""],
+       ["3", "z", "参数", "门", "防火等级", "≥", "1.5", "提示"], ["4", "空图纸", "模图一致", "", "", "", "", ""],
+       ["", "", "", "", "", "", "", ""]]
+r2, e2 = ns["rr_parse_rules"](bad)
+check("细则 表头不在第一行/坏行报错", len(r2) == 2 and len(e2) == 2 and r2[0]["cond"] == "大于等于" and r2[0]["level"] == "hint"
+      and r2[1]["draw"] == "sheet_empty")
+ev = ns["rr_eval"]
+check("细则 条件判定", ev("非空", "", "a") and not ev("非空", "", "?") and ev("等于", "150", "150 mm") and not ev("等于", "150", "160")
+      and ev("包含", "污水/雨水", "W-污水") and ev("不匹配", "副本", "门") and not ev("正则", "^[A-Z]", "1A")
+      and ev("大于等于", "0.3%", "0.5%") and ev("介于", "2~3", "2.5") and ev("属于", "甲/乙", "乙") and ev("小于", "1", "abc") is None)
+check("细则 手写数值", ns["rr_text_numbers"]("排水管 DN150 i=0.005，管底 -1.250") == ["DN150", "i=0.005", "-1.250"])
+check("细则 CSV", ns["rr_read_csv_text"]("检查类型,对象\n命名,族\n")[1] == ["命名", "族"])
+
+ns = load("assembly-auto")
+check("部件 连通分组", ns["group_connected"](5, [(0, 1), (3, 4), (1, 0)]) == [[0, 1], [2], [3, 4]])
+check("部件 按值分组", ns["group_by_value"](["A", None, "A", " B "]) == [("A", [0, 2]), ("（空）", [1]), ("B", [3])])
+t, c = ns["dim_sets"]([(0.0, "a"), (0.001, "a2"), (1.0, "b"), (2.0, "c")], 0.01)
+check("部件 尺寸去重", [x[1] for x in t] == ["a", "c"] and [x[1] for x in c] == ["a", "b", "c"]
+      and ns["dim_sets"]([(1.0, "x")], 0.01) == ([], []))
+pos, over = ns["layout_rows"]([(4, 2), (4, 3), (4, 1)], 9, 10, 1)
+check("部件 视口排版", pos == [(2.0, 1.0), (7.0, 1.5), (2.0, 4.5)] and not over and ns["layout_rows"]([(20, 2)], 9, 10, 1)[1])
+check("部件 命名去重", ns["unique_names"]("P-", ["A", "", "A"], ["P-A"]) == ["P-A-2", "P-02", "P-A-3"])
+
+ns = load("mep-arrange")
+check("管综 线段求交", ns["seg_cross"]((0, 0), (10, 0), (5, -1), (5, 1)) == (0.5, 0.5) and ns["seg_cross"]((0, 0), (1, 0), (0, 1), (1, 1)) is None
+      and ns["seg_cross"]((0, 0), (1, 0), (2, -1), (2, 1)) is None)
+c = ns["classify"]
+check("管综 分组", c("CableTray") == "tray" and c("Duct") == "duct" and c("Pipe", "W-1 污水") == "gravity" and c("Pipe", "J 给水") == "press")
+items = [{"id": 1, "group": "press", "x": 500, "w": 100, "h": 100, "z": 3000},
+         {"id": 2, "group": "duct", "x": 500, "w": 800, "h": 400, "z": 2500},
+         {"id": 3, "group": "tray", "x": 1500, "w": 300, "h": 100, "z": 2000},
+         {"id": 4, "group": "gravity", "x": 1500, "w": 160, "h": 160, "z": 2600}]
+r = ns["arrange"](items, 3300, 2400, 100, strict=True)
+check("管综 严格分层", r[3]["top"] == 3300 and r[2]["top"] == 3100 and r[1]["top"] == 2600 and r[4]["delta"] == 0 and all(v["ok"] for v in r.values()))
+r2 = ns["arrange"](items, 3300, 2400, 100, strict=False)
+check("管综 能上就上+绕开重力管", r2[2]["top"] == 3300 and r2[1]["top"] == 2800 and r2[3]["top"] == 3300)
+r3 = ns["arrange"](items, 3300, 2900, 100, strict=True)
+check("管综 净空不足", not r3[1]["ok"] and not r3[2]["ok"] and r3[3]["ok"] and not r3[4]["ok"])
+
+ns = load("well-round")
+check("圆井 方向去重", ns["merge_dirs"]([0, 185, 92, 5], 10, axis=True) == [0.0, 92.0] and ns["merge_dirs"]([0, 185, 92], 10) == [0.0, 185.0, 92.0])
+cs = ns["classify_shape"]
+check("圆井 认井形", cs(0.5, [], 0.55, 0.55) == "round" and cs(0, [0, 90, 180, 270], 1, 1) == "rect"
+      and cs(0, [0, 60, 120, 180, 240, 300], 1, 1) == "poly" and cs(0.1, [0, 90, 180, 270], 1, 1) == "rect")
+fs = [(0, 1, 0, 1, 0, 2), (180, -1, 0, -1, 0, 2), (0, 1, 0, 0.8, 0, 1.6), (90, 0, 1, 0, 1, 2)]
+vs = [(1, 1), (-1, -1), (1, -1), (-1, 1)]
+check("圆井 外边", [f[0] for f in ns["outer_edges"](fs, vs)] == [0, 90, 180])
+az = ns["azimuth_text"]
+check("圆井 方位", az(0) == "正东" and az(30) == "东偏北 30°" and az(60) == "北偏东 30°" and az(225) == "西偏南 45°" and az(-90) == "正南")
+check("圆井 进出水", ns["flow_of"](1.0, 1.2) == "进水" and ns["flow_of"](1.0, 0.8) == "出水")
+check("圆井 图号", ns["next_sheet_no"]("AG-", ["AG-001", "AG-002"]) == "AG-003")
+check("圆井 管道表", "P1" in ns["pipe_table"]([("正东", 300, -2.35, "进水")]) and "没找到" in ns["pipe_table"]([]))
+
+ns = load("gim-family")
+check("GIM 找数据包", ns["find_payload"](b"GIMPKGS" + b"\0" * 100 + b"7z\xbc\xaf\x27\x1c...") == ("7z", 107)
+      and ns["find_payload"](b"GIMPKGT..PK\x03\x04") == ("zip", 9) and ns["find_payload"](b"xx")[0] is None)
+T = "1,0,0,0,0,1,0,0,0,0,1,0,%d,0,0,1"
+files = {
+    "CBM/project.cbm": "SUBSYSTEM=s1.cbm",
+    "CBM/s1.cbm": "ENTITYNAME=F4System\nSYSTEMNAME1=主变\nTRANSFORMMATRIX=" + (T % 1000) + "\nOBJECTMODELPOINTER=d1.dev\nSUBSYSTEMS.NUM=0",
+    "DEV/d1.dev": "DEVICENAME=主变压器\nSOLIDMODELS.NUM=1\nSOLIDMODEL0=p1.phm\nTRANSFORMMATRIX0=" + (T % 10) + "\nSUBDEVICES.NUM=1\nSUBDEVICE0=d2.dev\nTRANSFORMMATRIX0=" + (T % 20),
+    "DEV/d2.dev": "SOLIDMODELS.NUM=1\nSOLIDMODEL0=m2.mod",
+    "PHM/p1.phm": "SOLIDMODELS.NUM=2\nSOLIDMODEL0=m1.mod\nTRANSFORMMATRIX0=" + (T % 1) + "\nCOLOR0=255,0,0\nSOLIDMODEL1=/",
+    "MOD/m1.mod": "x", "MOD/M2.MOD": "x",
+}
+ix = ns["Index"]([(k, k) for k in files])
+g = ns["Graph"](ix, lambda p: files[p])
+devs = g.devices()
+check("GIM 设备放置", len(devs) == 1 and devs[0]["dev"] == "d1.dev" and devs[0]["label"] == "主变" and devs[0]["matrix"][12] == 1000)
+lv = g.leaves("d1.dev")
+check("GIM 矩阵累乘", sorted((p, m[12], c) for p, m, c in lv) == [("MOD/M2.MOD", 20.0, ""), ("MOD/m1.mod", 11.0, "255,0,0")] and not g.missing)
+check("GIM 设备名", g.dev_name("d1.dev") == "主变压器" and g.dev_name("d2.dev") == "d2")
+xml = """<Device><Entities>
+<Entity ID="1" Visible="true"><TransformMatrix Value="1,0,0,0,0,1,0,0,0,0,1,0,5,6,7,1"/><Color R="10" G="20" B="30" A="255"/><Cuboid L="100" W="50" H="20"/></Entity>
+<Entity ID="2" Visible="false"><Cylinder R="10" H="30"/></Entity>
+<Entity ID="3"><Boolean Type="Difference" Entity1="1" Entity2="2"/></Entity>
+<Entity ID="4"><StretchedBody Array="0,0,0;10,0,0;10,10,0;0,0,0" Normal="0,0,2" L="5"/></Entity>
+<Entity ID="5"><Insulator N="3"/></Entity>
+</Entities></Device>"""
+ents, unk = ns["parse_mod_xml"](xml)
+check("GIM MOD 解析", len(ents) == 5 and ents[0]["spec"] == {"kind": "box", "l": 100.0, "w": 50.0, "h": 20.0} and ents[0]["matrix"][12] == 5
+      and ents[0]["color"] == (10, 20, 30) and not ents[1]["visible"] and ents[2]["bool"] == ("difference", "1", "2")
+      and ents[3]["spec"]["dir"] == (0, 0, 1.0) and len(ents[3]["spec"]["pts"]) == 3 and unk == {"Insulator"})
+import struct as _st
+stl = b"h" * 80 + _st.pack("<I", 1) + _st.pack("<12f", 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0) + b"\0\0"
+check("GIM STL", ns["parse_stl"](stl) == [((0, 0, 0), (1, 0, 0), (0, 1, 0))]
+      and len(ns["parse_stl"](b"solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid")) == 1)
+check("GIM 颜色/文件名", ns["parse_color"]("255,0,0") == (255, 0, 0) and ns["parse_color"]("#00FF00") == (0, 255, 0)
+      and ns["parse_color"]("0.5,0.5,0.5") == (128, 128, 128) and ns["safe_file"]("a/b:c") == "a_b_c")
+check("GIM 矩阵乘", ns["mat_point"](ns["mat_mul"](ns["parse_matrix"](T % 3), ns["parse_matrix"](T % 4)), (1, 0, 0)) == (8, 0, 0))
 
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
