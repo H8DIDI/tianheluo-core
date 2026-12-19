@@ -109,7 +109,10 @@
     "views-by-workset",
     "highlight-sel",
     "sel-sum",
-    "element-inspect"
+    "element-inspect",
+    "finish-base",
+    "qty-fill",
+    "fill-blank"
   ],
   "dotnet": [
     "bank-break",

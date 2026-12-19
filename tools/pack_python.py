@@ -121,6 +121,9 @@ PLUGINS = {
     "所选高亮其余灰显": ("highlight-sel", "视图与显示", "亮"),
     "选中构件长度面积合计": ("sel-sum", "结构与算量", "计"),
     "构件信息导出": ("element-inspect", "参数与族", "息"),
+    "饰面墙基层写入": ("finish-base", "结构与算量", "饰"),
+    "数量参数统一填写": ("qty-fill", "结构与算量", "量"),
+    "空参数批量补横杠": ("fill-blank", "图纸视图", "空"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

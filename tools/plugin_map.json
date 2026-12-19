@@ -403,6 +403,9 @@
     "views-by-workset": {"group": "视图与显示", "status": "beta"},
     "highlight-sel": {"group": "视图与显示", "status": "beta"},
     "sel-sum": {"group": "结构与算量", "status": "beta"},
-    "element-inspect": {"group": "参数与族", "status": "beta"}
+    "element-inspect": {"group": "参数与族", "status": "beta"},
+    "finish-base": {"group": "结构与算量", "status": "beta"},
+    "qty-fill": {"group": "结构与算量", "status": "beta"},
+    "fill-blank": {"group": "图纸视图", "status": "beta"}
   }
 }
