@@ -117,7 +117,14 @@
     "sheet-print",
     "diffuser-ceiling",
     "door-rooms",
-    "scope-box-audit"
+    "scope-box-audit",
+    "pipe-connect",
+    "fitting-prefs",
+    "rule-report",
+    "assembly-auto",
+    "mep-arrange",
+    "well-round",
+    "gim-family"
   ],
   "dotnet": [
     "bank-break",
