@@ -411,6 +411,13 @@
     "sheet-print": {"group": "图纸与导出", "status": "beta"},
     "diffuser-ceiling": {"group": "管线调整", "status": "beta"},
     "door-rooms": {"group": "参数与族", "status": "beta"},
-    "scope-box-audit": {"group": "模型检查与清理", "status": "beta"}
+    "scope-box-audit": {"group": "模型检查与清理", "status": "beta"},
+    "pipe-connect": {"group": "管线调整", "status": "beta"},
+    "fitting-prefs": {"group": "管线调整", "status": "beta"},
+    "rule-report": {"group": "模型检查与清理", "status": "beta"},
+    "assembly-auto": {"group": "结构与算量", "status": "beta"},
+    "mep-arrange": {"group": "管线调整", "status": "beta"},
+    "well-round": {"group": "井大样出图", "status": "beta"},
+    "gim-family": {"group": "参数与族", "status": "beta"}
   }
 }
