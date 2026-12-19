@@ -52,7 +52,7 @@ public sealed class LauncherWindow : Window
         {
             if (e.Key == Key.Enter && !_storeTab) { var first = Filter(Store.List()).FirstOrDefault(p => p.Enabled); if (first != null) Run(first); }
         };
-        var ph = new TextBlock { Text = "搜索插件…", Foreground = B("#5D5D69"), FontSize = 18, IsHitTestVisible = false, Margin = new Thickness(8, 6, 0, 0) };
+        var ph = new TextBlock { Text = "搜索插件…  拼音、首字母、或说要干什么都行", Foreground = B("#5D5D69"), FontSize = 18, IsHitTestVisible = false, Margin = new Thickness(8, 6, 0, 0) };
         _search.TextChanged += (_, _) => ph.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var logo = new System.Windows.Controls.Image { Source = Icons.Logo(64), Width = 30, Height = 30, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
@@ -137,10 +137,14 @@ public sealed class LauncherWindow : Window
     // ---------- 渲染 ----------
     IEnumerable<Installed> Filter(IEnumerable<Installed> src)
     {
+        // 模糊搜索（FuzzySearch：拼音、首字母、同音错字、近义词、一句话描述），有搜索词时按相关程度排
         var q = _search.Text.Trim();
-        return q.Length == 0 ? src : src.Where(p => (p.Manifest.Name + p.Manifest.Id + p.Manifest.Description + p.Manifest.Category
-                + " " + (Store.Cached(p.Manifest.Id)?.SearchText ?? ""))
-            .Contains(q, StringComparison.OrdinalIgnoreCase));
+        return q.Length == 0 ? src : FuzzySearch.Rank(src, p =>
+        {
+            var c = Store.Cached(p.Manifest.Id);
+            return FuzzySearch.ForPlugin(Store.DisplayName(p.Manifest), c?.Aliases.Concat(new[] { p.Manifest.Name }) ?? new[] { p.Manifest.Name },
+                p.Manifest.Id, c?.Pitch, c?.Category ?? p.Manifest.Category, c?.Summary, p.Manifest.Description + " " + (c?.Description ?? ""), c?.Features);
+        }, q);
     }
 
     void Render()
@@ -408,8 +412,12 @@ public sealed class LauncherWindow : Window
         if (_catalog == null) { _list.Children.Add(Empty("正在连接商店…")); return; }
         var installed = Store.List().ToDictionary(i => i.Manifest.Id, i => i.Manifest.Version);
         var q = _search.Text.Trim();
-        var items = _catalog.Where(c => q.Length == 0 || c.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (items.Count == 0) { _list.Children.Add(Empty("商店里暂时没有可安装的插件。")); return; }
+        var items = FuzzySearch.Rank(_catalog, c => c.SearchDoc, q);   // 有搜索词时按相关程度排
+        if (items.Count == 0)
+        {
+            _list.Children.Add(Empty(q.Length == 0 ? "商店里暂时没有可安装的插件。" : "没有匹配的插件。\n可以试试拼音（daochu）、首字母（dc），或换个说法（删除重复构件）。"));
+            return;
+        }
         foreach (var c in items)
         {
             string label; bool can = true; bool primary = true;

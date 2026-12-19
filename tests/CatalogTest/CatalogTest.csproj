@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><RootNamespace>THL.Host</RootNamespace></PropertyGroup>
-  <ItemGroup><Compile Include="..\..\THL.Host\Store.cs" Link="Store.cs" /><Compile Include="..\..\THL.Host\PkgSig.cs" Link="PkgSig.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\..\THL.Host\Store.cs" Link="Store.cs" /><Compile Include="..\..\THL.Host\FuzzySearch.cs" Link="FuzzySearch.cs" /><Compile Include="..\..\THL.Host\PinyinData.cs" Link="PinyinData.cs" /><Compile Include="..\..\THL.Host\PkgSig.cs" Link="PkgSig.cs" /></ItemGroup>
 </Project>
