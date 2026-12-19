@@ -745,5 +745,34 @@ check("print PDF 打印机", ns["pc_pick_pdf_printer"](["HP LaserJet", "Adobe PD
       and ns["pc_pick_pdf_printer"](["HP"]) is None)
 check("print 文件名", ns["pc_safe_name"]("A-01:平面/图") == "A-01_平面_图")
 
+# 风口贴吊顶：选吊顶
+ns = load("diffuser-ceiling")
+cc = ns["choose_ceiling"]
+C = [("a", 0, 0, 10, 10, 9.0), ("b", 0, 0, 10, 10, 12.0), ("c", 20, 0, 30, 10, 9.0)]
+k, z, note = cc((5, 5, 8.0), C, 10)
+check("ceiling 取最近", k == "a" and z == 9.0 and "重叠" in note)
+k, z, note = cc((25, 5, 8.0), C, 10)
+check("ceiling 单个", k == "c" and note == "")
+k, z, note = cc((15, 5, 8.0), C, 10)
+check("ceiling 找不到", k is None and "找不到" in note)
+k, z, note = cc((5, 5, 8.0), C, 2)
+check("ceiling 高差限制", k == "a" and note == "")
+check("ceiling 外包框", ns["box_xy"]([(1, 5), (-2, 3), (4, -1)]) == (-2, -1, 4, 5))
+
+# 门两侧房间写入
+ns = load("door-rooms")
+rt = ns["room_text"]
+check("door 编号名称", rt("101", "办公室", "both", "室外") == "101 办公室" and rt("101", "办公室", "number", "室外") == "101"
+      and rt("101", "办公室", "name", "室外") == "办公室")
+check("door 空房间", rt(None, None, "both", "室外") == "室外" and rt("", "走廊", "number", "室外") == "走廊")
+check("door 合写", ns["pair_text"]("101 办公室", "室外", " → ") == "101 办公室 → 室外")
+
+# 范围框使用情况
+ns = load("scope-box-audit")
+t = ns["tally"]({1: "A区", 2: "B区", 3: "C区"}, [(1, "view", "一层平面"), (1, "datum", "轴网 1"), (2, "view", "二层平面"), (9, "view", "X")])
+check("scope 统计", t[1]["views"] == ["一层平面"] and t[1]["datums"] == ["轴网 1"] and t[3]["views"] == [] and 9 not in t)
+check("scope 未用", ns["unused"](t) == [3])
+check("scope 行", "没有用到" in ns["line"](t[3]) and "1 个视图" in ns["line"](t[2]))
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
