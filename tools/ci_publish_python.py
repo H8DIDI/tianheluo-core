@@ -49,10 +49,15 @@ def build_pkg(pid, out_dir):
     name, cat, ver, glyph, revit = pack_2020.PLUGINS[pid]
     text = pack_2020.expand((ROOT / "python-src" / pid / "script.py").read_text(encoding="utf-8"))
     compile(text, pid, "exec")
-    desc = pack_2020.doc_of(text) or name
+    sf0 = ROOT / "python-src" / pid / "store.json"
+    store0 = json.loads(sf0.read_text(encoding="utf-8")) if sf0.exists() else {}
+    desc = pack_2020.doc_of(text) or store0.get("description") or name
     mf = {"id": pid, "name": name, "version": ver, "description": desc, "category": cat,
           "revit": revit, "hostApi": 1, "type": "python", "script": "script.py", "glyph": glyph}
-    sf = ROOT / "python-src" / pid / "store.json"
+    for k in ("author", "license", "homepage", "tier"):
+        if store0.get(k):
+            mf[k] = store0[k]
+    sf = sf0
     if sf.exists() and json.loads(sf.read_text(encoding="utf-8")).get("network"):
         mf["network"] = True     # 要联网的插件在 plugin.json 里如实声明（见 docs/ai_spec.md 第 9 节）
     pkg = out_dir / f"{pid}_{ver}.thlp"
@@ -83,7 +88,7 @@ def entry(mf, pkg, store, r2020):
         "features": store.get("features", []), "version": mf["version"], "revit": mf["revit"],
         "size": f"{max(1, round(size / 1024))} KB", "status": maturity,
         "sha256": hashlib.sha256(pkg.read_bytes()).hexdigest(), "hostApi": 1, "date": TODAY,
-        "maturity": maturity, "glyph": mf["glyph"], "color": "", "tier": "official",
+        "maturity": maturity, "glyph": mf["glyph"], "color": "", "tier": mf.get("tier", "official"),
         "author": mf.get("author", ""), "license": mf.get("license", ""), "homepage": mf.get("homepage", ""),
         "download": f"/api/dl/r2020-{pid}" if r2020 else f"/api/dl/{pid}",
         "file": f"/dl/r2020/{pkg.name}" if r2020 else f"/dl/{pkg.name}",
