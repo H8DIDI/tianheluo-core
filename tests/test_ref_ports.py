@@ -894,5 +894,26 @@ check("GIM 颜色/文件名", ns["parse_color"]("255,0,0") == (255, 0, 0) and ns
       and ns["parse_color"]("0.5,0.5,0.5") == (128, 128, 128) and ns["safe_file"]("a/b:c") == "a_b_c")
 check("GIM 矩阵乘", ns["mat_point"](ns["mat_mul"](ns["parse_matrix"](T % 3), ns["parse_matrix"](T % 4)), (1, 0, 0)) == (8, 0, 0))
 
+# 回路负荷名称生成
+ns = load("circuit-name")
+check("circuit 模板", ns["render"]("{房间编号}_{标记}", {"房间编号": "101", "标记": "插座3"}) == "101_插座3")
+check("circuit 空值", ns["render"]("{房间编号}_{标记}_{备注}", {"房间编号": "", "标记": "插座3"}) == "插座3"
+      and ns["render"]("{a}_{b}_{c}", {"a": "1", "c": "3"}) == "1_3")
+check("circuit 合并", ns["merge"](["101", "102", "101", "", None]) == "101/102" and ns["tokens"]("{a}-{b c}") == ["a", "b c"])
+
+# 明细表表头批量改
+ns = load("schedule-headers")
+mp = ns["parse_map"]("\ufeffLength=长度\n# 注释\nArea,面积\nCount\t数量\n\n类型，型号")
+check("headers 对照表", mp == {"Length": "长度", "Area": "面积", "Count": "数量", "类型": "型号"}, mp)
+nh = ns["new_heading"]
+check("headers 规则", nh("Length", "长度", "map", mp) == "长度" and nh("长度", "长度", "reset", None) is None
+      and nh("管道 Length", "x", "replace", ("Length", "长度")) == "管道 长度" and nh("宽", "x", "map", mp) is None)
+
+# CAD 导入链接清点
+ns = load("cad-audit")
+check("cad 行", ns["row"]("a.dwg", False, "一层", True) == "导入  a.dwg  ·  一层  · 已锁定" and "三维" in ns["row"]("b.dwg", True, "", False))
+check("cad 线型", ns["is_imported_pattern"]("IMPORT-DASH") and ns["is_imported_pattern"]("import_x") and not ns["is_imported_pattern"]("划线"))
+check("cad 统计", ns["summary"]([True, False, False]) == (2, 1))
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
