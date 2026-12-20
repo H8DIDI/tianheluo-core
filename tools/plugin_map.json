@@ -422,6 +422,9 @@
     "gim-family": {"group": "参数与族", "status": "beta"},
     "circuit-name": {"group": "参数与族", "status": "beta"},
     "schedule-headers": {"group": "图纸与导出", "status": "beta"},
-    "cad-audit": {"group": "模型检查与清理", "status": "beta"}
+    "cad-audit": {"group": "模型检查与清理", "status": "beta"},
+    "vt-usage": {"group": "模型检查与清理", "status": "beta"},
+    "room-batch": {"group": "参数与族", "status": "beta"},
+    "elev-marker-clean": {"group": "模型检查与清理", "status": "beta"}
   }
 }
