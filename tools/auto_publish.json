@@ -133,7 +133,10 @@
     "beam-end-disallow-join",
     "beam-split-at-cross",
     "project-element-count",
-    "road-builder"
+    "road-builder",
+    "vt-usage",
+    "room-batch",
+    "elev-marker-clean"
   ],
   "dotnet": [
     "bank-break",
