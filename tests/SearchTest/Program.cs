@@ -13,6 +13,7 @@ var items = new List<CatalogItem>
     new() { Id = "family-rename", Name = "族与类型批量改名", Category = "参数与族", Summary = "按规则批量修改族和类型的名称。" },
     new() { Id = "mep-hop", Name = "管线过障翻弯", Category = "管线调整", Summary = "管线遇到障碍时上翻或下翻绕过。" },
     new() { Id = "mep-clash", Name = "管线碰撞检查", Category = "管线调整", Summary = "检查管线与结构的碰撞。" },
+    new() { Id = "road-builder", Name = "道路生成", Category = "建模辅助", Summary = "画几条模型线当道路中心线，自动生成车行道、路缘石和人行道。" },
     new() { Id = "desk-cat", Name = "工位猫", Category = "工位小工具", Summary = "桌面上养一只猫。" },
 };
 string Top(string q) => FuzzySearch.Rank(items, c => c.SearchDoc, q).FirstOrDefault()?.Id ?? "(无)";
@@ -33,6 +34,10 @@ Expect("改个族名字", "family-rename");
 Expect("管子翻弯", "mep-hop");
 Expect("pengzhuang", "mep-clash");
 Expect("管线 碰撞", "mep-clash");      // 多个词
+Expect("daolu", "road-builder");
+Expect("dl", "road-builder");          // 名称开头对上的排前
+Expect("生成道路", "road-builder");    // 词序不同
+Expect("修路", "road-builder");        // 近义词
 Check("对不上的词没有结果", FuzzySearch.Rank(items, c => c.SearchDoc, "钢琴").Count == 0);
 Check("空搜索返回全部且保持原顺序", FuzzySearch.Rank(items, c => c.SearchDoc, "  ").Select(c => c.Id).SequenceEqual(items.Select(c => c.Id)));
 
