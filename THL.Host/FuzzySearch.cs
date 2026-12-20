@@ -49,6 +49,8 @@ public static class FuzzySearch
         new[] { "截图", "截屏", "图片" },
         new[] { "二维码", "扫码", "qr" },
         new[] { "摸鱼", "休息", "放松" },
+        new[] { "道路", "马路", "修路", "画路", "路网", "road" },
+        new[] { "生成", "创建", "新建", "自动建" },
     };
 
     // 口头词：「帮我把…」「改个…」这类字不参与「一句话描述」的比对
@@ -128,7 +130,7 @@ public static class FuzzySearch
     });
 
     // 拼音串 s 能不能对上这段文字。mode 0 严格（全拼，最后一个字可只打一半）；1 宽松（加首字母、zh/ch/sh）；2 跳字（宽松 + 中间可跳过字）
-    static bool PyMatch(Field f, string s, int mode)
+    static int PyMatch(Field f, string s, int mode)
     {
         int n = f.T.Length, m = s.Length;
         bool loose = mode > 0, gap = mode > 1;
@@ -155,8 +157,8 @@ public static class FuzzySearch
             if (!ok) bad.Add(key);
             return ok;
         }
-        for (int i = 0; i < n; i++) if ((f.R[i] != null || f.T[i] == s[0]) && Go(i, 0)) return true;
-        return false;
+        for (int i = 0; i < n; i++) if ((f.R[i] != null || f.T[i] == s[0]) && Go(i, 0)) return i;
+        return -1;
     }
 
     // 含汉字的词 → 拼音串（多音字各种读法，最多 8 种）；有表里没有的字就返回空
@@ -218,9 +220,11 @@ public static class FuzzySearch
         foreach (var s in q.Syn) if (Has(f.T, s)) return 0.85;
         if (q.Py.Count == 0) return 0;
         double k = q.Han ? 0.8 : 1;   // 中文词靠拼音对上的（同音错字）比直接打拼音的分低一点
-        foreach (var s in q.Py) if (PyMatch(f, s, 0)) return 0.75 * k;
-        if (f.W >= 4) foreach (var s in q.Py) if (PyMatch(f, s, 1)) return 0.7 * k;
-        if (f.W >= 9) foreach (var s in q.Py) if (PyMatch(f, s, 2)) return 0.5 * k;
+        // 从字段开头就对上的（名称以它开头）多给一点，同分时排前
+        int at;
+        foreach (var s in q.Py) if ((at = PyMatch(f, s, 0)) >= 0) return (at == 0 ? 0.8 : 0.75) * k;
+        if (f.W >= 4) foreach (var s in q.Py) if ((at = PyMatch(f, s, 1)) >= 0) return (at == 0 ? 0.75 : 0.7) * k;
+        if (f.W >= 9) foreach (var s in q.Py) if ((at = PyMatch(f, s, 2)) >= 0) return (at == 0 ? 0.55 : 0.5) * k;
         return 0;
     }
 
@@ -250,7 +254,8 @@ public static class FuzzySearch
         {
             if (f.W < 6) continue;
             int hit = cs.Count(c => f.T.IndexOf(c) >= 0);
-            if (hit >= 2 && (double)hit / cs.Count >= 0.6) best = Math.Max(best, (double)hit / cs.Count * 0.4 * f.W);
+            double r = (double)hit / cs.Count;   // 字全在（只是顺序不同，如「生成道路」→ 道路生成）给高分
+            if (hit >= 2 && r >= 0.6) best = Math.Max(best, hit == cs.Count ? 0.6 * f.W : r * 0.4 * f.W);
         }
         return best;
     }
@@ -262,7 +267,8 @@ public static class FuzzySearch
         {
             double best = 0;
             foreach (var f in d.Fields) { var v = TermField(q, f) * f.W; if (v > best) best = v; }
-            if (best == 0) best = Math.Max(Bigram(q, d.All) * 4, CharCover(q, d));
+            best = Math.Max(best, CharCover(q, d));
+            if (best == 0) best = Bigram(q, d.All) * 4;
             if (best > 0) got++; else if (need) return 0;
             sum += best;
         }
