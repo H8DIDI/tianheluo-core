@@ -132,7 +132,8 @@
     "select-by-family-type",
     "beam-end-disallow-join",
     "beam-split-at-cross",
-    "project-element-count"
+    "project-element-count",
+    "road-builder"
   ],
   "dotnet": [
     "bank-break",

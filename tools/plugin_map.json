@@ -392,6 +392,7 @@
     "crop-copy": {"group": "视图与显示", "status": "beta"},
     "filter-audit": {"group": "视图与显示", "status": "beta"},
     "room-mass": {"group": "视图与显示", "status": "beta"},
+    "road-builder": {"group": "建模辅助", "status": "beta"},
     "lpd-calc": {"group": "管线调整", "status": "beta"},
     "workset-check": {"group": "模型检查与清理", "status": "beta"},
     "space-from-rooms": {"group": "管线调整", "status": "beta"},
