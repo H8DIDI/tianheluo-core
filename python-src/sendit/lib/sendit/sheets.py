@@ -70,11 +70,14 @@ def render_template(doc, sheet, template, extra_tokens=None):
 def export_pdf(doc, sheets, folder, template=None, combine=False,
                combined_name=None, extra_tokens=None):
     """Export sheets to PDF (native Revit 2022+ PDF export).
+    天河落：Revit 2018~2021 没有 PDFExportOptions，改用系统 PDF 打印机（Microsoft Print to PDF）打印成 PDF。
 
     Returns:
         (exported_files, failures): list of created file names and a list of
         per-sheet error strings.
     """
+    if not hasattr(DB, "PDFExportOptions"):
+        return print_pdf(doc, sheets, folder, template, combine, combined_name, extra_tokens)
     opts = DB.PDFExportOptions()
     opts.HideCropBoundaries = True
     opts.HideScopeBoxes = True
@@ -143,3 +146,18 @@ def export_dwg(doc, sheets, folder, template=None, extra_tokens=None,
         except Exception as ex:
             fail.append("{0}: {1}".format(s.SheetNumber, ex))
     return done, fail
+
+
+def print_pdf(doc, sheets, folder, template=None, combine=False, combined_name=None, extra_tokens=None):
+    """天河落补：Revit 2018~2021 用 PDF 打印机把图纸/视图打印成 PDF。返回值同 export_pdf。"""
+    from sendit import print_core as pc
+    printer = pc.pc_pick_pdf_printer(pc.pc_printers())
+    if printer is None:
+        return [], [u"Revit 2021 及更早版本没有自带 PDF 导出，需要系统里有「Microsoft Print to PDF」打印机"
+                    u"（Windows 设置 → 打印机和扫描仪 → 添加）。"]
+    opt = {"zoom": "fit", "color": "color"}
+    name_fn = lambda s: render_template(doc, s, template or "{number} {name}", extra_tokens)
+    ok, bad = pc.pc_print_sheets(doc, list(sheets), printer, opt, folder=folder, name_fn=name_fn,
+                                 combine_name=(sanitize(combined_name) if combine else None))
+    import os
+    return [os.path.basename(p) for p in ok], bad

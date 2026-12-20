@@ -17,6 +17,8 @@ import codecs
 
 from pyrevit import DB
 
+from sendit.compat import eidv
+
 # BuiltInParameters for the three bulk-editable view fields. Their ids are
 # negative and identical in every Revit model, so they're portable in JSON.
 P_SCALE = DB.BuiltInParameter.VIEW_SCALE
@@ -133,7 +135,7 @@ def sheet_of_view(doc):
         try:
             sheet = doc.GetElement(vp.SheetId)
             if sheet is not None:
-                placed[vp.ViewId.Value] = sheet.SheetNumber
+                placed[eidv(vp.ViewId)] = sheet.SheetNumber
         except Exception:
             pass
     for si in (DB.FilteredElementCollector(doc)
@@ -141,7 +143,7 @@ def sheet_of_view(doc):
         try:
             sheet = doc.GetElement(si.OwnerViewId)
             if isinstance(sheet, DB.ViewSheet):
-                placed[si.ScheduleId.Value] = sheet.SheetNumber
+                placed[eidv(si.ScheduleId)] = sheet.SheetNumber
         except Exception:
             pass
     return placed
@@ -159,7 +161,7 @@ def template_usage(doc):
                 continue
             tid = v.ViewTemplateId
             if tid and tid != DB.ElementId.InvalidElementId:
-                counts[tid.Value] = counts.get(tid.Value, 0) + 1
+                counts[eidv(tid)] = counts.get(eidv(tid), 0) + 1
         except Exception:
             pass
     return counts
@@ -168,8 +170,8 @@ def template_usage(doc):
 def controlled_param_ids(template):
     """ElementIds the template controls (the ticked 'include' boxes)."""
     try:
-        allp = set(p.Value for p in template.GetTemplateParameterIds())
-        off = set(p.Value for p in template.GetNonControlledTemplateParameterIds())
+        allp = set(eidv(p) for p in template.GetTemplateParameterIds())
+        off = set(eidv(p) for p in template.GetNonControlledTemplateParameterIds())
         return allp - off
     except Exception:
         return set()
@@ -182,7 +184,7 @@ def template_controls_param(doc, view, builtin_param):
         if not tid or tid == DB.ElementId.InvalidElementId:
             return False
         template = doc.GetElement(tid)
-        pid = DB.ElementId(builtin_param).Value
+        pid = eidv(DB.ElementId(builtin_param))
         return pid in controlled_param_ids(template)
     except Exception:
         return False
@@ -191,7 +193,7 @@ def template_controls_param(doc, view, builtin_param):
 def param_label(doc, eid):
     """Human label for a (possibly built-in) parameter ElementId."""
     try:
-        v = eid.Value
+        v = eidv(eid)
         if v < 0:
             return _bip_label(v)         # built-in: portable name
         el = doc.GetElement(eid)         # project/shared param element
@@ -204,7 +206,7 @@ def _bip_label(value):
     # map the negative id back to the BuiltInParameter name
     for name in dir(DB.BuiltInParameter):
         try:
-            if DB.ElementId(getattr(DB.BuiltInParameter, name)).Value == value:
+            if eidv(DB.ElementId(getattr(DB.BuiltInParameter, name))) == value:
                 return name
         except Exception:
             continue
@@ -255,7 +257,7 @@ def export_templates(doc, templates):
     for t in templates:
         controlled = []
         for eid in controlled_param_ids_as_ids(t):
-            controlled.append({"id": eid.Value, "name": param_label(doc, eid)})
+            controlled.append({"id": eidv(eid), "name": param_label(doc, eid)})
         out.append({
             "name": _safe_name(t),
             "view_type": view_type_name(t),
@@ -271,8 +273,8 @@ def export_templates(doc, templates):
 def controlled_param_ids_as_ids(template):
     try:
         allp = list(template.GetTemplateParameterIds())
-        off = set(p.Value for p in template.GetNonControlledTemplateParameterIds())
-        return [p for p in allp if p.Value not in off]
+        off = set(eidv(p) for p in template.GetNonControlledTemplateParameterIds())
+        return [p for p in allp if eidv(p) not in off]
     except Exception:
         return []
 
