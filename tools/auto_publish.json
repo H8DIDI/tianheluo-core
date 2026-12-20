@@ -127,7 +127,12 @@
     "gim-family",
     "circuit-name",
     "schedule-headers",
-    "cad-audit"
+    "cad-audit",
+    "annotation-visibility",
+    "select-by-family-type",
+    "beam-end-disallow-join",
+    "beam-split-at-cross",
+    "project-element-count"
   ],
   "dotnet": [
     "bank-break",
