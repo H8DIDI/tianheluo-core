@@ -124,7 +124,10 @@
     "assembly-auto",
     "mep-arrange",
     "well-round",
-    "gim-family"
+    "gim-family",
+    "circuit-name",
+    "schedule-headers",
+    "cad-audit"
   ],
   "dotnet": [
     "bank-break",

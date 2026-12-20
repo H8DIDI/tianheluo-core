@@ -127,6 +127,9 @@ PLUGINS = {
     "风口贴吊顶": ("diffuser-ceiling", "管线调整", "顶"),
     "门两侧房间写入": ("door-rooms", "参数与族", "门"),
     "范围框使用情况": ("scope-box-audit", "模型检查与清理", "框"),
+    "回路负荷名称生成": ("circuit-name", "参数与族", "路"),
+    "明细表表头批量改": ("schedule-headers", "图纸与导出", "表"),
+    "CAD 导入链接清点": ("cad-audit", "模型检查与清理", "清"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
