@@ -22,6 +22,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Collections.Generic import List
 
 from sendit import theme, dialogs, views, bulk
+from sendit.compat import eidv
 from sendit.bindable import Notifiable
 
 doc    = revit.doc
@@ -46,7 +47,7 @@ class ViewRow(Notifiable):
         self.Detail = views.detail_of(view)
         self.Discipline = views.discipline_of(view)
         self.Template = views.template_name(doc, view)
-        self.OnSheet = sheet_map.get(view.Id.Value, u"")
+        self.OnSheet = sheet_map.get(eidv(view.Id), u"")
 
     def is_dirty(self):
         return self._name != views._safe_name(self.view)
@@ -76,7 +77,7 @@ class TemplateRow(Notifiable):
         self._name = views._safe_name(template)
         self._scale = views.scale_of(template)
         self.Type = views.view_type_name(template)
-        self.Used = usage.get(template.Id.Value, 0)
+        self.Used = usage.get(eidv(template.Id), 0)
 
     def is_dirty(self):
         return (self._name != views._safe_name(self.template)
@@ -265,12 +266,12 @@ class TemplateEditor(forms.WPFWindow):
         # staged (not yet applied) edits survive a reload unless the caller drops them
         staged = {}
         if keep_staged:
-            staged = dict((r.template.Id.Value, (r.Name, r.Scale))
+            staged = dict((eidv(r.template.Id), (r.Name, r.Scale))
                           for r in self.rows if r.is_dirty())
         usage = views.template_usage(doc)
         self.rows = [TemplateRow(t, usage) for t in views.collect_templates(doc)]
         for r in self.rows:
-            key = r.template.Id.Value
+            key = eidv(r.template.Id)
             if key in staged:
                 r.Name, r.Scale = staged[key]
             r.add_PropertyChanged(self.on_row_changed)
@@ -355,17 +356,17 @@ class TemplateEditor(forms.WPFWindow):
             labels.append(lbl)
             label_to_id[lbl] = eid
         controlled = views.controlled_param_ids(t)
-        pre = [lbl for lbl in labels if label_to_id[lbl].Value in controlled]
+        pre = [lbl for lbl in labels if eidv(label_to_id[lbl]) in controlled]
         picked = dialogs.pick_checks(
             "Included parameters - {0}".format(row.Name), sorted(labels),
             checked=pre, owner=self,
             message="Ticked parameters are controlled by this template.")
         if picked is None:
             return
-        picked_ids = set(label_to_id[lbl].Value for lbl in picked)
+        picked_ids = set(eidv(label_to_id[lbl]) for lbl in picked)
         non_controlled = List[DB.ElementId](
             [label_to_id[lbl] for lbl in labels
-             if label_to_id[lbl].Value not in picked_ids])
+             if eidv(label_to_id[lbl]) not in picked_ids])
         try:
             with revit.Transaction("View Manager: template includes"):
                 t.SetNonControlledTemplateParameterIds(non_controlled)
@@ -499,10 +500,10 @@ class TemplateEditor(forms.WPFWindow):
         for r in self.rows:
             try:
                 for eid in r.template.GetTemplateParameterIds():
-                    if eid.Value < 0:
-                        builtins.add(eid.Value)
+                    if eidv(eid) < 0:
+                        builtins.add(eidv(eid))
                     else:
-                        by_name[views.param_label(doc, eid)] = eid.Value
+                        by_name[views.param_label(doc, eid)] = eidv(eid)
             except Exception:
                 pass
         return {"builtins": builtins, "by_name": by_name}
@@ -522,7 +523,7 @@ class TemplateEditor(forms.WPFWindow):
             all_ids = list(target.GetTemplateParameterIds())
             keep = set(matched_param_ids)
             non_controlled = List[DB.ElementId](
-                [eid for eid in all_ids if eid.Value not in keep])
+                [eid for eid in all_ids if eidv(eid) not in keep])
             target.SetNonControlledTemplateParameterIds(non_controlled)
         except Exception as ex:
             problems.append(u"controlled parameters not set: {0}".format(ex))
@@ -684,11 +685,11 @@ class ViewManagerWindow(forms.WPFWindow):
     # ---- data ----
     def reload(self):
         # staged name edits survive a reload; a successful Apply edits clears them
-        staged = dict((r.view.Id.Value, r.Name) for r in self.all_rows if r.is_dirty())
+        staged = dict((eidv(r.view.Id), r.Name) for r in self.all_rows if r.is_dirty())
         sheet_map = views.sheet_of_view(doc)
         self.all_rows = [ViewRow(v, sheet_map) for v in views.collect_views(doc)]
         for r in self.all_rows:
-            key = r.view.Id.Value
+            key = eidv(r.view.Id)
             if key in staged:
                 r.Name = staged[key]
             r.add_PropertyChanged(self.on_row_changed)
