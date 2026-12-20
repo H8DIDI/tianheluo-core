@@ -951,5 +951,23 @@ check("road 轮廓排序", len(cl) == 1 and len(cl[0]) == 4 and len(op) == 1)
 check("road 禁停网格", len(ns["box_junction"]((0, 0), (6, 4))) > 6)
 check("road 斑马线条数", len(ns["zebra"]((0, 0), (1, 0), 8.0)) == 7)
 
+# 视图样板使用情况
+ns = load("vt-usage")
+t = ns["tally"]({1: "平面样板", 2: "立面样板", 3: "旧样板"}, [(1, "一层", False), (2, "楼层平面", True), (7, "x", False)])
+check("vt 统计", t[1]["views"] == ["一层"] and t[2]["defaults"] == ["楼层平面"] and 7 not in t)
+check("vt 未用", ns["unused"](t) == [3] and "没有用到" in ns["line"](t[3]) and "默认" in ns["line"](t[2]))
+
+# 房间清单批量创建
+ns = load("room-batch")
+rows, bad = ns["parse_rooms"]("\ufeff编号,名称,部门\n101,办公室,行政\n102\t会议室\n103，茶水间\n101,重复\n# 注释\n\n104\n,无编号")
+check("room 解析", rows == [("101", "办公室", "行政"), ("102", "会议室", ""), ("103", "茶水间", "")], rows)
+check("room 坏行", [b[0] for b in bad] == [8, 9], bad)
+
+# 空立面符号清理
+ns = load("elev-marker-clean")
+cl = ns["classify"]
+check("elev 分类", cl(0, 4) == "empty" and cl(2, 4) == "partial" and cl(4, 4) == "full" and cl(1, 1) == "full")
+check("elev 报告", ns["report"](["empty", "full", "partial", "empty"]) == "共 4 个立面符号：空的 2 个，部分立面 1 个，完整 1 个。")
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
