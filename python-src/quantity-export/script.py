@@ -124,11 +124,13 @@ FIELD_MODES = [(u'group', u'分组'), (u'sum', u'求和')]
 QTO_DEFAULTS = {
     u'说明': (u'scope：各统计范围开关（true 统计）；extra_cats：另外要统计的类别（BuiltInCategory 名，进「其他构件」表）；'
             u'fields：自定义字段 [{"name": 参数名, "mode": "group" 分组 / "sum" 求和}]；'
-            u'well_vol_params：井体积参数名，按顺序找第一个有值的，都没有就按模型实体体积算。'),
+            u'well_vol_params：井体积参数名，按顺序找第一个有值的，都没有就按模型实体体积算；'
+            u'well_off：不统计的井系列（如「Y- 雨水井」「污水井」）。'),
     u'scope': dict((k, True) for k, l, b in GROUPS),
     u'extra_cats': [],
     u'fields': [],
     u'well_vol_params': [u'井体积', u'体积'],
+    u'well_off': [],
 }
 QCFG = {}
 # 这些类别不是实体构件（线、组、链接、系统、基点等），不列进「未统计」
@@ -153,7 +155,7 @@ def _qcfg_load():
             with io.open(QTO_SET, 'r', encoding='utf-8-sig') as f:
                 d = json.load(f)
             s[u'scope'].update(d.get(u'scope') or {})
-            for k in (u'extra_cats', u'fields', u'well_vol_params'):
+            for k in (u'extra_cats', u'fields', u'well_vol_params', u'well_off'):
                 if isinstance(d.get(k), list):
                     s[k] = d[k]
     except Exception:
@@ -330,7 +332,8 @@ def _group_of(e):
         if g:
             return g
         if name == 'OST_GenericModel':
-            return 'well' if _is_well(e) else 'x:OST_GenericModel'
+            lab = _well_label(e)
+            return (u'well:' + lab) if lab else 'x:OST_GenericModel'
         if name == 'OST_StructuralFraming':
             return 'bank' if _is_bank(e) else 'frame'
         if name == 'OST_StructuralFoundation':
@@ -347,6 +350,8 @@ def _counted(g):
         return False
     if g.startswith('x:'):
         return g[2:] in (QCFG.get(u'extra_cats') or [])
+    if g.startswith(u'well:'):                  # 井按系列单独开关（如不统计雨水井、污水井）
+        return bool((QCFG.get(u'scope') or {}).get('well', True)) and g[5:] not in (QCFG.get(u'well_off') or [])
     return bool((QCFG.get(u'scope') or {}).get(g, True))
 
 
@@ -355,6 +360,8 @@ def _group_label(g, cat_name=u''):
         return GROUP_LABEL[g]
     if g == 'x:OST_GenericModel':
         return u'常规模型（不是井的）'
+    if g.startswith(u'well:'):
+        return u'井 · ' + g[5:]
     return cat_name or g[2:]
 
 
@@ -859,7 +866,7 @@ def _add_one(e, res, g=None):
         row[1] += length_m
         row[2] += kg
         return
-    if g == 'well':
+    if g and g.startswith(u'well:'):
         mk = _mark(e)
         f, t = _ftname(e)
         m = _WELL_LW.search(t) or _WELL_LW.search(f) or _WELL_LW2.search(t)
@@ -1001,17 +1008,15 @@ def _table_rows(res):
     blank = [u''] * (3 + ng)
     nc = 4 + ng
     tables = []
-    if res['conc'] or not (res['steel'] or res['rebar'] or res['wells'] or res['banks'] or res['piles'] or res['other']):
-        tables.append((u'混凝土', [u'楼层', u'构件类别', u'类型', u'材质'] + gf + [u'数量', u'体积(m³)', u'表面积(m²)', u'长/高(m)', u'最低标高(m)', u'最高标高(m)'] + sfh, conc_rows,
-                       [u'合计'] + blank + [sum(r[nc] for r in conc_rows), round(conc_sum, 3), round(ca, 2), round(cl, 2), u'', u'']
-                       + [_sum_col(conc_rows, nc + 6 + j) for j in range(len(sf))]))
-    if res['steel']:
-        tables.append((u'钢材', [u'楼层', u'构件类别', u'类型', u'材质'] + gf + [u'数量', u'重量(t)', u'体积(m³)', u'表面积(m²)', u'长/高(m)', u'最低标高(m)', u'最高标高(m)'] + sfh, steel_rows,
-                       [u'合计'] + blank + [sum(r[nc] for r in steel_rows), round(steel_sum, 3), round(sum(v[1] for v in res['steel'].values()), 3), round(sa, 2), round(sl, 2), u'', u'']
-                       + [_sum_col(steel_rows, nc + 7 + j) for j in range(len(sf))]))
-    if res['rebar']:
-        tables.append((u'钢筋', [u'楼层', u'直径(mm)', u'根数', u'总长(m)', u'重量(kg)'], rebar_rows,
-                       [u'合计', u'', rebar_sum[0], round(rebar_sum[1], 3), round(rebar_sum[2], 3)]))
+    # 混凝土、钢材、钢筋三张表一直显示（没有数据也显示表头）
+    tables.append((u'混凝土', [u'楼层', u'构件类别', u'类型', u'材质'] + gf + [u'数量', u'体积(m³)', u'表面积(m²)', u'长/高(m)', u'最低标高(m)', u'最高标高(m)'] + sfh, conc_rows,
+                   [u'合计'] + blank + [sum(r[nc] for r in conc_rows), round(conc_sum, 3), round(ca, 2), round(cl, 2), u'', u'']
+                   + [_sum_col(conc_rows, nc + 6 + j) for j in range(len(sf))]))
+    tables.append((u'钢材', [u'楼层', u'构件类别', u'类型', u'材质'] + gf + [u'数量', u'重量(t)', u'体积(m³)', u'表面积(m²)', u'长/高(m)', u'最低标高(m)', u'最高标高(m)'] + sfh, steel_rows,
+                   [u'合计'] + blank + [sum(r[nc] for r in steel_rows), round(steel_sum, 3), round(sum(v[1] for v in res['steel'].values()), 3), round(sa, 2), round(sl, 2), u'', u'']
+                   + [_sum_col(steel_rows, nc + 7 + j) for j in range(len(sf))]))
+    tables.append((u'钢筋', [u'楼层', u'直径(mm)', u'根数', u'总长(m)', u'重量(kg)'], rebar_rows,
+                   [u'合计', u'', rebar_sum[0], round(rebar_sum[1], 3), round(rebar_sum[2], 3)]))
     # ---- 小市政：井、排管导管、桩与垫层（没有的不出标签页）
     by, detail = {}, []
     wvol = 0.0
@@ -1264,28 +1269,6 @@ def _fmt(v, nd=2):
     return s.rstrip(u'0').rstrip(u'.') if u'.' in s else s
 
 
-def _cards(summary):
-    """主窗口顶部的几个关键数（没有的不显示）。"""
-    out = []
-    if summary['conc'] > 0:
-        out.append((_fmt(summary['conc'], 2), u'混凝土 m³'))
-    if summary['steel'] > 0:
-        out.append((_fmt(summary['steel'], 3), u'钢材 t'))
-    if summary['rebar'][2] > 0:
-        out.append((_fmt(summary['rebar'][2] / 1000.0, 3), u'钢筋 t'))
-    if summary['wells']:
-        out.append((u'%d' % summary['wells'], u'井 口'))
-        if summary.get('well_vol'):
-            out.append((_fmt(summary['well_vol'], 2), u'井体积 m³'))
-    if summary['banks']:
-        out.append((u'%d' % summary['banks'], u'排管导管 根'))
-    if summary['piles'] or summary['pads']:
-        out.append((u'%d / %d' % (summary['piles'], summary['pads']), u'松木桩 / 垫层'))
-    if summary.get('other'):
-        out.append((u'%d' % summary['other'], u'其他构件 个'))
-    return out
-
-
 def _uncounted_text(unc):
     if not unc:
         return u'范围内的构件都已统计。', False
@@ -1296,22 +1279,13 @@ def _uncounted_text(unc):
 
 
 def _show_window(cands, src_txt, state):
-    """主窗口：顶部几个关键数，中间标签页表格，底部一行「哪些没统计」和几个按钮。复杂的调整都在「设置」里。"""
+    """主窗口：标签页表格，底部一行「哪些没统计」和几个按钮。复杂的调整都在「设置」里。"""
     form = WF.Form()
     form.Font = SD.Font(UI_FONT, 9.0)
     form.Width = 1000
     form.Height = 640
     form.StartPosition = WF.FormStartPosition.CenterScreen
     form.BackColor = SD.Color.White
-
-    head = WF.Panel()
-    head.Height = 74
-    head.BackColor = C_PANEL
-    head.Padding = WF.Padding(12, 8, 12, 8)
-    cards = WF.FlowLayoutPanel()
-    cards.WrapContents = False
-    cards.AutoScroll = True
-    _dock(head, cards, WF.DockStyle.Fill)
 
     tabs = WF.TabControl()
     tabs.Padding = SD.Point(14, 5)
@@ -1384,32 +1358,9 @@ def _show_window(cands, src_txt, state):
             forms.alert(u'选中失败：\n%s' % ex, title=TITLE)
 
     def _fill():
-        """按 state 里的结果刷新卡片、标签页、提示行。"""
-        res, tables, summary = state['res'], state['tables'], state['summary']
+        """按 state 里的结果刷新标签页、提示行。"""
+        res, tables = state['res'], state['tables']
         form.Text = u'%s — %s（统计 %d 个构件）' % (TITLE, src_txt, state['n'])
-        cards.SuspendLayout()
-        cards.Controls.Clear()
-        for val, cap in _cards(summary) or [(u'0', u'没有统计到构件')]:
-            c = WF.Panel()
-            c.Size = SD.Size(150, 56)
-            c.Margin = WF.Padding(0, 0, 10, 0)
-            c.BackColor = SD.Color.White
-            lv = WF.Label()
-            lv.Text = val
-            lv.Font = SD.Font(UI_FONT, 14.0, SD.FontStyle.Bold)
-            lv.ForeColor = SD.Color.FromArgb(30, 41, 59)
-            lv.AutoSize = False
-            lv.Location = SD.Point(10, 4)
-            lv.Size = SD.Size(136, 28)
-            lc = WF.Label()
-            lc.Text = cap
-            lc.ForeColor = C_MUTED
-            lc.Location = SD.Point(11, 33)
-            lc.Size = SD.Size(136, 18)
-            c.Controls.Add(lv)
-            c.Controls.Add(lc)
-            cards.Controls.Add(c)
-        cards.ResumeLayout()
         tabs.SuspendLayout()
         tabs.TabPages.Clear()
         for title, headers, rows, total in tables:
@@ -1447,7 +1398,6 @@ def _show_window(cands, src_txt, state):
     _dock(foot, hint, WF.DockStyle.Fill)
     hint.LinkClicked += WF.LinkLabelLinkClickedEventHandler(lambda s, a: _on_settings(s, a))
 
-    _dock(form, head, WF.DockStyle.Top)
     _dock(form, foot, WF.DockStyle.Bottom)
     _dock(form, tabs, WF.DockStyle.Fill)
     _fill()
@@ -1528,7 +1478,14 @@ def _open_settings(cands=None):
     cen_all = _census(allp)
     cen_now = _census(cands) if cands is not None else None
     extra = set(QCFG.get(u'extra_cats') or [])
-    rows = [(k, l) for k, l, b in GROUPS]
+    woff = set(QCFG.get(u'well_off') or [])
+    wells = sorted(set([g for g in cen_all if g.startswith(u'well:')] + [u'well:' + x for x in woff]))
+    rows = []
+    for k, l, b in GROUPS:                  # 井不作为一行，按系列拆开（雨水井、污水井……可以单独不统计）
+        if k == 'well':
+            rows += [(g, _group_label(g)) for g in wells]
+        else:
+            rows.append((k, l))
     others = [(g, v[1]) for g, v in cen_all.items() if g.startswith('x:')]
     for n in extra:
         if ('x:' + n) not in cen_all:
@@ -1537,7 +1494,12 @@ def _open_settings(cands=None):
     rows += others
     on = {}
     for k, l in rows:
-        on[k] = (k[2:] in extra) if k.startswith('x:') else bool(QCFG[u'scope'].get(k, True))
+        if k.startswith('x:'):
+            on[k] = k[2:] in extra
+        elif k.startswith(u'well:'):
+            on[k] = bool(QCFG[u'scope'].get('well', True)) and k[5:] not in woff
+        else:
+            on[k] = bool(QCFG[u'scope'].get(k, True))
     fields = [{u'name': _u(x[u'name']).strip(), u'mode': x.get(u'mode') or u'group'} for x in QCFG.get(u'fields', [])]
 
     f = WF.Form()
@@ -1801,7 +1763,10 @@ def _open_settings(cands=None):
             WF.MessageBox.Show(u'「深井阈值」要填 0–100 之间的数字（米）。', TITLE)
             tabs.SelectedTab = p3
             return
-        cfg = {u'scope': dict((k, bool(on[k])) for k, l, b in GROUPS),
+        sc = dict((k, bool(on[k])) for k, l, b in GROUPS if k != 'well')
+        sc['well'] = True
+        cfg = {u'scope': sc,
+               u'well_off': [k[5:] for k, l in rows if k.startswith(u'well:') and not on[k]],
                u'extra_cats': [k[2:] for k, l in rows if k.startswith('x:') and on[k]],
                u'fields': fields,
                u'well_vol_params': _split_list(t_vol.Text)}
