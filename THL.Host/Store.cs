@@ -213,6 +213,14 @@ public static class Store
         return 0;
     }
 
+    /// <summary>所有插件 id → 槽位（读一次配置）。插件中心排序用，避免每个插件读一次配置。</summary>
+    public static Dictionary<string, int> SlotMap()
+    {
+        var map = new Dictionary<string, int>();
+        foreach (var kv in LoadConfig().Slots) if (int.TryParse(kv.Key, out var n) && !map.ContainsKey(kv.Value)) map[kv.Value] = n;
+        return map;
+    }
+
     public static string? PluginInSlot(int slot)
     {
         var cfg = LoadConfig();
@@ -234,9 +242,27 @@ public static class Store
         if (!same) { cfg.Slots = compact; SaveConfig(cfg); }
     }
 
+    // config.json 解析结果按文件时间+大小缓存：插件中心排序、功能区同步时每个插件都要查一次槽位，
+    // 装了上百个插件时原来要把这个文件重读重解析上百次。每次调用都给一份新拷贝，调用方改了不保存也不会污染缓存。
+    static string? _cfgText;
+    static (DateTime, long) _cfgStamp;
+    static readonly object _cfgLock = new();
+
     public static Config LoadConfig()
     {
-        try { if (File.Exists(ConfigPath)) return JsonSerializer.Deserialize<Config>(File.ReadAllText(ConfigPath), Json) ?? new(); }
+        try
+        {
+            var fi = new FileInfo(ConfigPath);
+            if (!fi.Exists) return new();
+            string text;
+            lock (_cfgLock)
+            {
+                var stamp = (fi.LastWriteTimeUtc, fi.Length);
+                if (_cfgText == null || _cfgStamp != stamp) { _cfgText = File.ReadAllText(ConfigPath); _cfgStamp = stamp; }
+                text = _cfgText;
+            }
+            return JsonSerializer.Deserialize<Config>(text, Json) ?? new();
+        }
         catch { /* 配置损坏时用默认值 */ }
         return new();
     }
@@ -244,25 +270,41 @@ public static class Store
     public static void SaveConfig(Config c)
     {
         Directory.CreateDirectory(Root);
-        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(c, Json));
+        var text = JsonSerializer.Serialize(c, Json);
+        File.WriteAllText(ConfigPath, text);
+        lock (_cfgLock) { _cfgText = null; }
     }
 
-    /// <summary>扫描所有已安装插件（每次调用都重新读磁盘，所以装完立刻可见）。</summary>
+    // 每个插件的 plugin.json 解析结果按文件时间+大小缓存（装/卸/更新会改文件时间，所以仍然装完立刻可见）
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime, long, Manifest?)> _mfCache = new(StringComparer.OrdinalIgnoreCase);
+
+    static Manifest? ReadManifest(string mf)
+    {
+        var fi = new FileInfo(mf);
+        if (!fi.Exists) return null;
+        if (_mfCache.TryGetValue(mf, out var c) && c.Item1 == fi.LastWriteTimeUtc && c.Item2 == fi.Length) return c.Item3;
+        Manifest? m = null;
+        try { m = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(mf), Json); } catch { /* 损坏的清单当作没有 */ }
+        _mfCache[mf] = (fi.LastWriteTimeUtc, fi.Length, m);
+        return m;
+    }
+
+    /// <summary>扫描所有已安装插件（每次调用都重新看磁盘，所以装完立刻可见；没变的 plugin.json 不重复解析）。</summary>
     public static List<Installed> List()
     {
         var result = new List<Installed>();
         if (!Directory.Exists(PluginsDir)) return result;
         var cfg = LoadConfig();
+        var disabled = new HashSet<string>(cfg.Disabled);
         foreach (var dir in Directory.GetDirectories(PluginsDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
         {
             var mf = Path.Combine(dir, "plugin.json");
-            if (!File.Exists(mf)) continue;
             try
             {
-                var m = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(mf), Json);
+                var m = ReadManifest(mf);
                 if (m == null || string.IsNullOrWhiteSpace(m.Id) || string.IsNullOrWhiteSpace(m.IsPython ? m.Script : m.Dll)) continue;
                 if (!SupportsRevit(m.Revit)) continue; // 不支持当前 Revit 版本的插件不显示、不出按钮
-                result.Add(new Installed { Manifest = m, Dir = dir, Enabled = !cfg.Disabled.Contains(m.Id) });
+                result.Add(new Installed { Manifest = m, Dir = dir, Enabled = !disabled.Contains(m.Id) });
             }
             catch { /* 跳过损坏的清单 */ }
         }
@@ -516,8 +558,20 @@ public static class Store
             if (finalUri != null) baseUri = finalUri;
         }
         var list = ParseCatalog(text);
-        // 存一份到本地：功能区按钮名字、提示用它（离线时也有），不用为改个名字重新发插件包
-        try { Directory.CreateDirectory(Root); File.WriteAllText(CatalogCachePath, text); _cached = null; } catch { }
+        // 存一份到本地：功能区按钮名字、提示用它（离线时也有），不用为改个名字重新发插件包；
+        // 下次打开插件中心时商店页也先拿它秒开，联网刷新完再换成最新的
+        try
+        {
+            Directory.CreateDirectory(Root); File.WriteAllText(CatalogCachePath, text); File.WriteAllText(CatalogBasePath, baseUri.ToString());
+            _cached = null;
+        }
+        catch { }
+        return Usable(list, baseUri);
+    }
+
+    /// <summary>站内相对下载路径补成绝对地址，并去掉计划中的、没有下载地址的、不支持当前 Revit 版本的。</summary>
+    static List<CatalogItem> Usable(List<CatalogItem> list, Uri baseUri)
+    {
         foreach (var c in list) // 站内相对路径（/dl/xxx.thlp）→ 绝对地址
             if (!string.IsNullOrWhiteSpace(c.Download))
             {
@@ -528,13 +582,46 @@ public static class Store
         return list.Where(c => c.Status != "planned" && !string.IsNullOrWhiteSpace(c.Download) && SupportsRevit(c.Revit)).ToList();
     }
 
+    /// <summary>上次联网读到的商店清单（本地缓存）；没有缓存或读不了返回 null。安装时照样校验 SHA256 和签名。</summary>
+    public static List<CatalogItem>? CachedCatalog()
+    {
+        try
+        {
+            if (!File.Exists(CatalogCachePath)) return null;
+            var baseText = File.Exists(CatalogBasePath) ? File.ReadAllText(CatalogBasePath).Trim() : "";
+            var cfgUrl = LoadConfig().CatalogUrl;
+            var baseUri = baseText.Length > 0 ? new Uri(baseText) : new Uri(cfgUrl.Contains("://") ? cfgUrl : new Uri(Path.GetFullPath(cfgUrl)).AbsoluteUri);
+            return Usable(ParseCatalog(File.ReadAllText(CatalogCachePath)), baseUri);
+        }
+        catch { return null; }
+    }
+
     static List<CatalogItem> ParseCatalog(string text)
     {
         using var doc = JsonDocument.Parse(text);
+        if (doc.RootElement.TryGetProperty("groups", out var gs) && gs.ValueKind == JsonValueKind.Array)
+        {
+            var groups = new List<string>();
+            foreach (var g in gs.EnumerateArray())
+                if (g.ValueKind == JsonValueKind.Object && g.TryGetProperty("name", out var n) && n.GetString() is { Length: > 0 } name) groups.Add(name);
+            if (groups.Count > 0) _groups = groups;
+        }
         return JsonSerializer.Deserialize<List<CatalogItem>>(doc.RootElement.GetProperty("plugins").GetRawText(), Json) ?? new();
     }
 
+    static List<string>? _groups;
+    /// <summary>商店的分类顺序（清单里的 groups，与网站一致）；还没读到清单时为空。</summary>
+    public static IReadOnlyList<string> Groups { get { if (_groups == null) Cached(""); return _groups ?? new List<string>(); } }
+
+    /// <summary>插件显示用的分类：以商店清单为准（维护者可以给已发布的插件重新归类），其次插件包里写的。</summary>
+    public static string CategoryOf(Manifest m)
+    {
+        var c = Cached(m.Id)?.Category;
+        return !string.IsNullOrWhiteSpace(c) ? c! : (m.Category ?? "");
+    }
+
     static string CatalogCachePath => Path.Combine(Root, "catalog-cache.json");
+    static string CatalogBasePath => Path.Combine(Root, "catalog-cache.base");
     static Dictionary<string, CatalogItem>? _cached;
 
     /// <summary>上次成功读到的商店清单（本地缓存）里的这个插件；没有缓存返回 null。</summary>

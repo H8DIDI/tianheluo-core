@@ -32,6 +32,15 @@ public sealed class LauncherWindow : Window
     readonly Button _bannerBtn = MakeButton("下载更新", true);
     readonly Button _checkBtn = MakeButton("检查更新", false), _updateAll = MakeButton("全部更新", true);
     bool _busy;
+    /// <summary>这次打开窗口后是否已联网读过商店清单（读过就不再重复下载）。</summary>
+    Task<(List<CatalogItem> Catalog, Dictionary<string, long> Counts)>? _catalogTask;
+    /// <summary>分类筛选：空 = 全部。</summary>
+    string _category = "";
+    readonly WrapPanel _cats = new() { Margin = new Thickness(20, 8, 20, 0) };
+    /// <summary>搜索防抖：停顿一下再刷新列表，连续打字不会每个字都重建一遍。</summary>
+    readonly System.Windows.Threading.DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    /// <summary>每次 Render 加一；分批追加的行发现编号变了就停（已经有更新的一次渲染）。</summary>
+    int _renderGen;
 
     public LauncherWindow()
     {
@@ -47,10 +56,11 @@ public sealed class LauncherWindow : Window
         var top = new Border { Padding = new Thickness(20, 16, 20, 12), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1) };
         _search.FontSize = 18; _search.Background = Brushes.Transparent; _search.Foreground = Fg;
         _search.CaretBrush = Blue; _search.BorderThickness = new Thickness(0); _search.Padding = new Thickness(2, 6, 2, 6);
-        _search.TextChanged += (_, _) => Render();
+        _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); Render(); };
+        _search.TextChanged += (_, _) => { _searchTimer.Stop(); _searchTimer.Start(); };
         _search.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter && !_storeTab) { var first = Filter(Store.List()).FirstOrDefault(p => p.Enabled); if (first != null) Run(first); }
+            if (e.Key == Key.Enter && !_storeTab) { var first = Filter(InstalledInOrder()).FirstOrDefault(p => p.Enabled); if (first != null) Run(first); }
         };
         var ph = new TextBlock { Text = "搜索插件…", Foreground = B("#5D5D69"), FontSize = 18, IsHitTestVisible = false, Margin = new Thickness(8, 6, 0, 0) };
         _search.TextChanged += (_, _) => ph.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -78,8 +88,8 @@ public sealed class LauncherWindow : Window
         // 标签
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 10, 20, 0) };
         StyleTab(_tabInstalled, "已安装"); StyleTab(_tabStore, "商店");
-        _tabInstalled.Click += (_, _) => { _storeTab = false; Render(); };
-        _tabStore.Click += async (_, _) => { _storeTab = true; Render(); await LoadCatalogAsync(); };
+        _tabInstalled.Click += (_, _) => { _storeTab = false; _category = ""; Render(); };
+        _tabStore.Click += async (_, _) => { _storeTab = true; _category = ""; Render(); await LoadCatalogAsync(); };
         tabs.Children.Add(_tabInstalled); tabs.Children.Add(_tabStore);
         // 官网地址：分享插件时别人能找到你。单击打开，右键复制
         const string SiteUrl = "https://tianheluo.com";
@@ -99,6 +109,7 @@ public sealed class LauncherWindow : Window
         DockPanel.SetDock(site, Dock.Right);
         tabRow.Children.Add(site); tabRow.Children.Add(tabs);
         DockPanel.SetDock(tabRow, Dock.Top); root.Children.Add(tabRow);
+        DockPanel.SetDock(_cats, Dock.Top); root.Children.Add(_cats);
 
         // 底栏
         var bottom = new Border { Padding = new Thickness(20, 10, 20, 10), BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -126,6 +137,8 @@ public sealed class LauncherWindow : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Loaded += (_, _) =>
         {
+            // 先用上次存下的商店清单：商店页秒开、更新提示马上有；联网刷新完再换成最新的
+            _catalog ??= Store.CachedCatalog();
             _search.Focus(); Render(); UpdateBanner();
             Flash($"天河落 v{HostUpdater.Current}　·　正在检查更新…");
             _ = CheckAllAsync(true);
@@ -133,12 +146,61 @@ public sealed class LauncherWindow : Window
     }
 
     // ---------- 渲染 ----------
-    IEnumerable<Installed> Filter(IEnumerable<Installed> src)
+    IEnumerable<Installed> Filter(IEnumerable<Installed> src) => ByCategory(Search(src), p => Store.CategoryOf(p.Manifest));
+
+    IEnumerable<Installed> Search(IEnumerable<Installed> src)
     {
         var q = _search.Text.Trim();
         return q.Length == 0 ? src : src.Where(p => (p.Manifest.Name + p.Manifest.Id + p.Manifest.Description + p.Manifest.Category
                 + " " + (Store.Cached(p.Manifest.Id)?.SearchText ?? ""))
             .Contains(q, StringComparison.OrdinalIgnoreCase));
+    }
+
+    IEnumerable<T> ByCategory<T>(IEnumerable<T> src, Func<T, string> cat)
+        => _category.Length == 0 ? src : src.Where(x => cat(x) == _category);
+
+    /// <summary>分类按钮行：「全部」+ 当前页（已按搜索过滤）里出现的分类，顺序同商店；每个带数量。</summary>
+    void RenderCategories(IEnumerable<string> cats)
+    {
+        _cats.Children.Clear();
+        var counts = cats.Where(c => !string.IsNullOrWhiteSpace(c)).GroupBy(c => c).ToDictionary(g => g.Key, g => g.Count());
+        if (_category.Length > 0 && !counts.ContainsKey(_category)) counts[_category] = 0;
+        if (counts.Count < 2 && _category.Length == 0) { _cats.Visibility = Visibility.Collapsed; return; }
+        _cats.Visibility = Visibility.Visible;
+        var order = Store.Groups.ToList();
+        var names = counts.Keys.OrderBy(c => { int i = order.IndexOf(c); return i < 0 ? int.MaxValue : i; }).ThenBy(c => c, StringComparer.CurrentCulture);
+        _cats.Children.Add(CatChip("全部", "", counts.Values.Sum()));
+        foreach (var c in names) _cats.Children.Add(CatChip(c, c, counts[c]));
+    }
+
+    Button CatChip(string text, string value, int n)
+    {
+        bool on = _category == value;
+        var b = new Button
+        {
+            Content = text + "  " + n, FontSize = 12, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand,
+            Foreground = on ? Brushes.White : Mute, Background = on ? Blue : Brushes.Transparent, BorderBrush = on ? Blue : Line, BorderThickness = new Thickness(1),
+        };
+        b.Template = FlatTemplate(10);
+        b.Click += (_, _) => { _category = value; Render(); };
+        return b;
+    }
+
+    /// <summary>先同步放前 20 行（首屏马上可见），其余在界面空闲时分批追加，列表再长也不会卡住窗口。</summary>
+    void AddRows<T>(IReadOnlyList<T> items, Func<T, UIElement> make)
+    {
+        const int First = 20, Batch = 25;
+        int gen = _renderGen;
+        int i = 0;
+        for (; i < items.Count && i < First; i++) _list.Children.Add(make(items[i]));
+        void Next(int start)
+        {
+            if (gen != _renderGen || start >= items.Count) return;
+            int end = Math.Min(items.Count, start + Batch);
+            for (int k = start; k < end; k++) _list.Children.Add(make(items[k]));
+            Dispatcher.BeginInvoke(new Action(() => Next(end)), System.Windows.Threading.DispatcherPriority.Background);
+        }
+        if (i < items.Count) Dispatcher.BeginInvoke(new Action(() => Next(i)), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     void Render()
@@ -148,23 +210,30 @@ public sealed class LauncherWindow : Window
         _tabInstalled.Content = updateCount > 0 ? $"已安装 · {updateCount} 个可更新" : "已安装";
         _updateAll.Visibility = updateCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         _updateAll.Content = $"全部更新 ({updateCount})";
+        _renderGen++;
         _list.Children.Clear();
         if (_storeTab) RenderStore(); else RenderInstalled();
     }
 
     /// <summary>已安装插件按功能区顺序（Store 的 slots）排列；没有槽位的排在后面。</summary>
-    List<Installed> InstalledInOrder() => Store.List()
-        .OrderBy(p => { int s = Store.SlotOf(p.Manifest.Id); return s == 0 ? int.MaxValue : s; })
-        .ThenBy(p => Store.DisplayName(p.Manifest), StringComparer.OrdinalIgnoreCase)
-        .ToList();
+    List<Installed> InstalledInOrder()
+    {
+        var slots = Store.SlotMap();
+        return Store.List()
+            .OrderBy(p => slots.TryGetValue(p.Manifest.Id, out var s) ? s : int.MaxValue)
+            .ThenBy(p => Store.DisplayName(p.Manifest), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
 
     void RenderInstalled()
     {
         var all = InstalledInOrder();
-        var items = Filter(all).ToList();
+        var searched = Search(all).ToList();
+        RenderCategories(searched.Select(p => Store.CategoryOf(p.Manifest)));
+        var items = ByCategory(searched, p => Store.CategoryOf(p.Manifest)).ToList();
         if (items.Count == 0)
         {
-            _list.Children.Add(Empty(Store.List().Count == 0
+            _list.Children.Add(Empty(all.Count == 0
                 ? "还没有安装任何插件。\n到「商店」页一键安装，或点右下角「安装插件包…」选择 .thlp 文件。"
                 : "没有匹配的插件。"));
             return;
@@ -176,7 +245,7 @@ public sealed class LauncherWindow : Window
         head.Children.Add(sortBtn);
         _list.Children.Add(head);
 
-        foreach (var p in items)
+        AddRows(items, p =>
         {
             var pid = p.Manifest.Id;
             var run = MakeButton("运行", true); run.IsEnabled = p.Enabled; run.Click += (_, _) => Run(p);
@@ -212,9 +281,8 @@ public sealed class LauncherWindow : Window
                 }
             }
             var verText = upd != null ? $"v{p.Manifest.Version} → v{upd.Version}" : "v" + p.Manifest.Version;
-            var rowEl = Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, p.Manifest.Category, p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), buttons.ToArray());
-            _list.Children.Add(rowEl);
-        }
+            return Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), buttons.ToArray());
+        });
     }
 
     /// <summary>功能区排序设置：选中插件后置顶/上移/下移/置底（也可 Ctrl+↑/↓），保存后功能区立即按新顺序排列。</summary>
@@ -395,12 +463,14 @@ public sealed class LauncherWindow : Window
 
     void RenderStore()
     {
-        if (_catalog == null) { _list.Children.Add(Empty("正在连接商店…")); return; }
+        if (_catalog == null) { _cats.Visibility = Visibility.Collapsed; _list.Children.Add(Empty("正在连接商店…")); return; }
         var installed = Store.List().ToDictionary(i => i.Manifest.Id, i => i.Manifest.Version);
         var q = _search.Text.Trim();
-        var items = _catalog.Where(c => q.Length == 0 || c.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (items.Count == 0) { _list.Children.Add(Empty("商店里暂时没有可安装的插件。")); return; }
-        foreach (var c in items)
+        var searched = _catalog.Where(c => q.Length == 0 || c.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        RenderCategories(searched.Select(c => c.Category));
+        var items = ByCategory(searched, c => c.Category).ToList();
+        if (items.Count == 0) { _list.Children.Add(Empty(q.Length > 0 || _category.Length > 0 ? "没有匹配的插件。" : "商店里暂时没有可安装的插件。")); return; }
+        AddRows(items, c =>
         {
             string label; bool can = true; bool primary = true;
             if (!installed.TryGetValue(c.Id, out var local)) label = "安装";
@@ -414,15 +484,35 @@ public sealed class LauncherWindow : Window
                 catch (Exception ex) { Flash("安装失败：" + Store.Describe(ex)); }
                 Render();
             };
-            _list.Children.Add(Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, btn));
-        }
+            return Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, btn);
+        });
+    }
+
+    /// <summary>联网读商店清单和下载数。一个窗口只读一次（打开时的自动检查和点「商店」共用同一次下载）；
+    /// force=true（手动「检查更新」）或上次失败时重新读。结果在界面线程上写回。</summary>
+    async Task RefreshCatalogAsync(bool force)
+    {
+        if (force || _catalogTask == null || _catalogTask.IsFaulted || _catalogTask.IsCanceled)
+            _catalogTask = Task.Run(async () =>
+            {
+                var cat = await Store.FetchCatalogAsync();
+                var counts = await Store.FetchDownloadCountsAsync();
+                return (cat, counts);
+            });
+        var r = await _catalogTask;
+        _catalog = r.Catalog; _counts = r.Counts;
     }
 
     async Task LoadCatalogAsync()
     {
-        Flash("正在读取商店…");
-        try { _catalog = await Store.FetchCatalogAsync(); Flash("商店已更新，共 " + _catalog.Count + " 个可安装插件。"); App.SyncRibbon(); }
-        catch (Exception ex) { _catalog = new(); Flash("连接商店失败：" + Store.Describe(ex)); }
+        bool had = _catalogTask is { IsCompleted: true, IsFaulted: false, IsCanceled: false };
+        if (!had) Flash(_catalog == null ? "正在读取商店…" : "正在刷新商店…");
+        try
+        {
+            await RefreshCatalogAsync(false);
+            if (!had) { Flash("商店已更新，共 " + _catalog!.Count + " 个可安装插件。"); App.SyncRibbon(); }
+        }
+        catch (Exception ex) { _catalog ??= new(); Flash("连接商店失败" + (_catalog.Count > 0 ? "（先显示上次的清单）" : "") + "：" + Store.Describe(ex)); }
         if (_storeTab) Render();
     }
 
@@ -451,11 +541,12 @@ public sealed class LauncherWindow : Window
         try
         {
             if (!silent) Flash("正在检查更新…");
-            var tCat = Task.Run(async () =>
+            async Task<string?> Cat()
             {
-                try { _catalog = await Store.FetchCatalogAsync(); _counts = await Store.FetchDownloadCountsAsync(); return (string?)null; }
+                try { await RefreshCatalogAsync(!silent); return null; }
                 catch (Exception ex) { return Store.Describe(ex); }
-            });
+            }
+            var tCat = Cat();
             var tHost = Task.Run(async () =>
             {
                 try { _hostRelease = await HostUpdater.CheckAsync(); return (string?)null; }

@@ -51,17 +51,23 @@ public static class Icons
         return rtb;
     }
 
+    // 画好的图标按内容缓存（插件中心每次刷新列表都要上百个图标，重画很慢）。图标已 Freeze，可跨窗口复用。
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource> _cache = new();
+
     /// <summary>插件图标。优先用插件包里的 icon.png，其次按清单的 glyph/color，最后按名字和分类推断。</summary>
     public static BitmapSource ForPlugin(Installed p, int px)
     {
         var png = Path.Combine(p.Dir, "icon.png");
-        if (File.Exists(png))
+        var fi = new FileInfo(png);
+        if (fi.Exists)
         {
+            var key = "png|" + png + "|" + fi.LastWriteTimeUtc.Ticks + "|" + fi.Length + "|" + px;
+            if (_cache.TryGetValue(key, out var hit)) return hit;
             try
             {
                 var bi = new BitmapImage();
                 bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad; bi.UriSource = new Uri(png); bi.DecodePixelWidth = px; bi.EndInit(); bi.Freeze();
-                return bi;
+                return _cache[key] = bi;
             }
             catch { /* 图片坏了就用生成的 */ }
         }
@@ -71,9 +77,13 @@ public static class Icons
     public static BitmapSource Generate(Manifest m, int px)
     {
         var glyph = !string.IsNullOrWhiteSpace(m.Glyph) ? m.Glyph : GuessGlyph(m.Name);
-        var color = !string.IsNullOrWhiteSpace(m.Color) ? C(m.Color)
-                  : CategoryColor.TryGetValue(m.Category ?? "", out var hex) ? C(hex) : C("#3B9BFF");
-        return Badge(px, glyph, color, fontScale: glyph.Length > 1 ? 0.40 : 0.58, bold: true);
+        var color = !string.IsNullOrWhiteSpace(m.Color) ? m.Color
+                  : CategoryColor.TryGetValue(m.Category ?? "", out var hex) ? hex : "#3B9BFF";
+        var key = "gen|" + glyph + "|" + color + "|" + px;
+        if (_cache.TryGetValue(key, out var hit)) return hit;
+        Color c;
+        try { c = C(color); } catch { c = C("#3B9BFF"); }
+        return _cache[key] = Badge(px, glyph, c, fontScale: glyph.Length > 1 ? 0.40 : 0.58, bold: true);
     }
 
     /// <summary>从名字里挑一个有辨识度的字：去掉“一键/清理/强电”等前缀后的第一个字。</summary>
