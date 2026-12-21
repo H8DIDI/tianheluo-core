@@ -134,6 +134,9 @@ PLUGINS = {
     "视图样板使用情况": ("vt-usage", "模型检查与清理", "样"),
     "房间清单批量创建": ("room-batch", "参数与族", "房"),
     "空立面符号清理": ("elev-marker-clean", "模型检查与清理", "立"),
+    "尺寸文字复制": ("dim-text-copy", "标注与标记", "寸"),
+    "按构件画云线": ("rev-cloud-elements", "图纸与导出", "云"),
+    "图形替换格式刷": ("graphics-match", "视图与显示", "刷"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
