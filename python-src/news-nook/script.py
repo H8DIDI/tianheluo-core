@@ -12,6 +12,7 @@ __doc__ = ("在 Revit 旁边开一个小窗看资讯：科技、建筑设计、B
 import re
 
 # (分组, 名称, 地址)  地址都是各网站公开的 RSS/Atom 订阅地址
+# 第一次打开默认订阅这些；以后版本新加的默认源会自动补进来（用户删过的不再加回）
 DEFAULT_FEEDS = [
     ("科技", "少数派", "https://sspai.com/feed"),
     ("科技", "IT之家", "https://www.ithome.com/rss/"),
@@ -24,9 +25,33 @@ DEFAULT_FEEDS = [
     ("建筑设计", "ArchDaily", "https://feeds.feedburner.com/Archdaily"),
     ("建筑设计", "Dezeen", "https://www.dezeen.com/feed/"),
     ("BIM", "Autodesk Revit Blog", "https://blogs.autodesk.com/revit/feed/"),
+    ("BIM", "Dynamo Blog", "https://dynamobim.org/feed/"),
+    ("BIM", "AEC Magazine", "https://aecmag.com/feed/"),
     ("新闻", "中国新闻网 · 滚动", "https://www.chinanews.com.cn/rss/scroll-news.xml"),
+    ("新闻", "BBC 中文", "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml"),
     ("海外", "Hacker News", "https://hnrss.org/frontpage"),
     ("海外", "The Verge", "https://www.theverge.com/rss/index.xml"),
+]
+
+# 「添加订阅」里可以直接勾选的内置订阅源（不用自己找地址）
+EXTRA_FEEDS = [
+    ("科技", "极客公园", "https://www.geekpark.net/rss"),
+    ("科技", "cnBeta", "https://www.cnbeta.com.tw/backend.php"),
+    ("科技", "开源中国 · 资讯", "https://www.oschina.net/news/rss"),
+    ("科技", "V2EX", "https://www.v2ex.com/index.xml"),
+    ("科技", "GitHub Blog", "https://github.blog/feed/"),
+    ("建筑设计", "designboom", "https://www.designboom.com/feed/"),
+    ("建筑设计", "Dezeen · 建筑", "https://www.dezeen.com/architecture/feed/"),
+    ("建筑设计", "Architizer", "https://architizer.com/blog/feed/"),
+    ("建筑设计", "Archinect 新闻", "https://archinect.com/feed/1/news"),
+    ("BIM", "buildingSMART", "https://www.buildingsmart.org/feed/"),
+    ("BIM", "The Building Coder（Revit API）", "https://jeremytammik.github.io/tbc/a/feed.xml"),
+    ("新闻", "FT中文网", "https://www.ftchinese.com/rss/news"),
+    ("新闻", "纽约时报中文网", "https://cn.nytimes.com/rss/"),
+    ("新闻", "知乎每日精选", "https://www.zhihu.com/rss"),
+    ("海外", "Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"),
+    ("海外", "TechCrunch", "https://techcrunch.com/feed/"),
+    ("海外", "Wired", "https://www.wired.com/feed/rss"),
 ]
 
 _TAG = re.compile(r"<[^>]+>")
@@ -111,6 +136,28 @@ def valid_feed_url(u):
     return bool(re.match(r"^https?://[^\s/]+\.[^\s/]+(/\S*)?$", (u or "").strip()))
 
 
+def sync_default_feeds(cfg, defaults):
+    """把还没见过的默认源补进订阅列表；用户删过的（已见过）不加回。返回新增个数。"""
+    feeds = cfg.setdefault("feeds", [])
+    seen = set(cfg.get("seen_defaults") or [f["url"] for f in feeds])
+    have = set(f["url"] for f in feeds)
+    added = 0
+    for g, n, u in defaults:
+        if u not in seen and u not in have:
+            feeds.append({"group": g, "name": n, "url": u})
+            have.add(u)
+            added += 1
+        seen.add(u)
+    cfg["seen_defaults"] = sorted(seen)
+    return added
+
+
+def catalog_choices(feeds, catalog):
+    """内置源里还没订阅的，按 (显示名, (分组, 名称, 地址)) 列出。"""
+    have = set(f["url"] for f in feeds)
+    return [("%s · %s" % (g, n), (g, n, u)) for g, n, u in catalog if u not in have]
+
+
 def speech_text(title, summary, limit=600):
     return (title + "。" + summary)[:limit]
 
@@ -124,7 +171,9 @@ clr.AddReference("PresentationCore")
 clr.AddReference("WindowsBase")
 clr.AddReference("System.Xml")
 # Revit 2025+（.NET 8）里 WebClient / ServicePointManager 在单独的程序集；2018–2024（.NET Framework）里本来就有
-for _asm in ("System.Net.WebClient", "System.Net.ServicePoint", "System.Net.Requests", "System.Net.Primitives"):
+# System.Uri 在 .NET 8 里也单独放在 System.Private.Uri，不引用就报「'System' object has no attribute 'Uri'」
+for _asm in ("System.Private.Uri", "System.Runtime", "System.Net.WebClient", "System.Net.ServicePoint",
+             "System.Net.Requests", "System.Net.Primitives"):
     try:
         clr.AddReference(_asm)
     except Exception:
@@ -135,6 +184,18 @@ from System.Windows import Visibility, Clipboard
 from System.Windows.Controls import ListBoxItem, TextBlock, StackPanel
 from System.Windows.Media import Brushes
 from pyrevit import forms
+
+
+def make_uri(url):
+    """各版本 Revit 都能用的 System.Uri（2025+ 里命名空间上可能拿不到，就按类型名找）。"""
+    try:
+        return System.Uri(url)
+    except AttributeError:
+        for name in ("System.Uri, System.Private.Uri", "System.Uri, System.Runtime", "System.Uri, System"):
+            t = System.Type.GetType(name)
+            if t is not None:
+                return System.Activator.CreateInstance(t, url)
+        raise
 
 # @include _shared/thl_panel.py
 # @include _shared/thl_voice.py
@@ -192,8 +253,7 @@ class Nook(forms.WPFWindow):
     def __init__(self):
         forms.WPFWindow.__init__(self, XAML, literal_string=True, handle_esc=False)
         self.cfg = panel_load(KEY + "-settings", None) or {}
-        if "feeds" not in self.cfg:
-            self.cfg["feeds"] = [{"group": g, "name": n, "url": u} for g, n, u in DEFAULT_FEEDS]
+        sync_default_feeds(self.cfg, DEFAULT_FEEDS)
         self.cache = panel_load(KEY + "-cache", {})        # url -> [item]
         self.read = set(self.cfg.get("read", []))
         self.only_unread = bool(self.cfg.get("only_unread"))
@@ -264,19 +324,36 @@ class Nook(forms.WPFWindow):
         self.feeds.SelectedItem = sel or self.feeds.Items[0]
 
     def add_feed(self, s, e):
-        url = forms.ask_for_string(default="https://", prompt="RSS / Atom 订阅地址：", title="添加订阅")
-        if not url:
+        CUSTOM = "✎ 自己填 RSS / Atom 地址…"
+        opts = catalog_choices(self.cfg["feeds"], DEFAULT_FEEDS + EXTRA_FEEDS)
+        labels = [CUSTOM] + [lab for lab, _ in opts]
+        picked = forms.SelectFromList.show(labels, title="添加订阅（可多选内置源）", multiselect=True,
+                                           button_name="添加", width=420, height=520)
+        if not picked:
             return
-        url = url.strip()
-        if not valid_feed_url(url):
-            self.status.Text = "地址不对：要以 http:// 或 https:// 开头"
+        by_label = dict(opts)
+        new_urls = []
+        for lab in picked:
+            if lab in by_label:
+                g, n, u = by_label[lab]
+                self.cfg["feeds"].append({"group": g, "name": n, "url": u})
+                new_urls.append(u)
+        if CUSTOM in picked:
+            url = forms.ask_for_string(default="https://", prompt="RSS / Atom 订阅地址：", title="添加订阅")
+            url = (url or "").strip()
+            if url and valid_feed_url(url):
+                name = forms.ask_for_string(default="", prompt="给它起个名字：", title="添加订阅") or url
+                group = forms.ask_for_string(default="我的", prompt="分组：", title="添加订阅") or "我的"
+                self.cfg["feeds"].append({"group": group.strip(), "name": name.strip(), "url": url})
+                new_urls.append(url)
+            elif url and url != "https://":
+                self.status.Text = "地址不对：要以 http:// 或 https:// 开头"
+        if not new_urls:
             return
-        name = forms.ask_for_string(default="", prompt="给它起个名字：", title="添加订阅") or url
-        group = forms.ask_for_string(default="我的", prompt="分组：", title="添加订阅") or "我的"
-        self.cfg["feeds"].append({"group": group.strip(), "name": name.strip(), "url": url})
         self.save()
         self.fill_feeds()
-        self.fetch(url)
+        for u in new_urls:
+            self.fetch(u)
 
     def del_feed(self, s, e):
         it = self.feeds.SelectedItem
@@ -325,7 +402,7 @@ class Nook(forms.WPFWindow):
         wc.DownloadDataCompleted += done
         self.pending += 1
         self.status.Text = "正在更新 %d 个订阅…" % self.pending
-        wc.DownloadDataAsync(System.Uri(url))
+        wc.DownloadDataAsync(make_uri(url))
 
     def on_fetched(self, url, data, why):
         self.pending = max(0, self.pending - 1)
