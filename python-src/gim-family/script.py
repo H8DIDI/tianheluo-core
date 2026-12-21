@@ -757,6 +757,17 @@ def find_template(cfg):
     return None
 
 
+def ds_ok(ds, g):
+    """DirectShape 能不能放这块几何。IsValidGeometry 只认实体，网格要用 IsValidShape。"""
+    try:
+        return ds.IsValidShape(List[DB.GeometryObject]([g]))
+    except Exception:
+        try:
+            return ds.IsValidGeometry(g)
+        except Exception:
+            return False
+
+
 def make_family(template, out_path, solids, meshes, cat_name):
     fdoc = app.NewFamilyDocument(template)
     try:
@@ -786,7 +797,7 @@ def make_family(template, out_path, solids, meshes, cat_name):
                 st.Start()
                 try:
                     ds = DB.DirectShape.CreateElement(fdoc, thl_make_eid(DB.BuiltInCategory.OST_GenericModel))
-                    ok = [g for g in meshes if ds.IsValidGeometry(g)]
+                    ok = [g for g in meshes if ds_ok(ds, g)]
                     if ok:
                         ds.SetShape(List[DB.GeometryObject](ok))
                         n += len(ok)
@@ -816,7 +827,7 @@ def to_project(graph, devs, stats):
             if not geo:
                 continue
             ds = DB.DirectShape.CreateElement(doc, thl_make_eid(DB.BuiltInCategory.OST_GenericModel))
-            ok = [g for g in geo if ds.IsValidGeometry(g)]
+            ok = [g for g in geo if ds_ok(ds, g)]
             if not ok:
                 doc.Delete(ds.Id)
                 continue

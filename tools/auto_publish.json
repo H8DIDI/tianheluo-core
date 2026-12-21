@@ -140,7 +140,10 @@
     "elev-marker-clean",
     "dim-text-copy",
     "rev-cloud-elements",
-    "graphics-match"
+    "graphics-match",
+    "project-family-upload",
+    "zu-cloud",
+    "model-to-family"
   ],
   "dotnet": [
     "bank-break",

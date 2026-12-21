@@ -1,0 +1,12 @@
+zu.tianheluo.com {
+	encode gzip
+	request_body {
+		max_size 210MB
+	}
+	reverse_proxy 127.0.0.1:8090 {
+		transport http {
+			read_timeout 30m
+			write_timeout 30m
+		}
+	}
+}

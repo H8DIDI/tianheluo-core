@@ -996,5 +996,58 @@ check("cloud 角点", ns["corners"]((0, 0, 2, 1)) == [(0, 0), (2, 0), (2, 1), (0
 ns = load("graphics-match")
 check("match 目标", ns["targets"](5, [3, 5, 4, 3]) == [3, 4] and ns["targets"](5, [5]) == [])
 
+# 项目族一键上传
+ns = load("project-family-upload")
+check("famup 备份跳过", ns["is_family_file"]("门.rfa") and not ns["is_family_file"]("门.0003.rfa") and not ns["is_family_file"]("x.rvt"))
+check("famup 文件名", ns["safe_filename"]('a/b:c*?.') == "a_b_c__")
+check("famup 汇总", ns["summary_text"](2, 1, ["x（HTTP 500）"]).startswith("新上传 2 个，族库里已有（跳过）1 个，失败 1 个。"))
+
+# 云族库搜索载入
+ns = load("zu-cloud")
+lab = ns["item_label"]({"id": 12, "name": "感烟探测器", "discipline": "电气", "revit_category": "照明设备", "revit_version": 2020, "type_count": 2})
+check("zu 列表行", lab == "电气 ｜ 感烟探测器（照明设备 · 2020 版 · 2 个类型） #12", lab)
+check("zu 反查 id", ns["label_id"](lab) == 12 and ns["label_id"]("x") is None)
+
+# SU/犀牛转族
+ns = load("model-to-family")
+m = ns["parse_obj"]("mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nusemtl 红\nf 1/1/1 2/2/2 3/3/3 4/4/4\nusemtl 空\nf -1 -2 -3\n")
+check("m2f OBJ 四边形拆三角", m["groups"]["红"] == [(0, 1, 2), (0, 2, 3)], m)
+check("m2f OBJ 负索引", m["groups"]["空"] == [(3, 2, 1)] and m["mtllib"] == ["a.mtl"])
+mt = ns["parse_mtl"]("newmtl 红\nKd 1 0 0\nd 0.5\n")
+check("m2f MTL", mt["红"]["rgb"] == (255, 0, 0) and abs(mt["红"]["alpha"] - 0.5) < 1e-9, mt)
+import struct as _st
+stl = b"\0" * 80 + _st.pack("<I", 1) + _st.pack("<12fH", 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0)
+tris = ns["parse_stl"](stl)
+check("m2f STL 二进制", tris == [((0, 0, 0), (1, 0, 0), (0, 1, 0))], tris)
+check("m2f STL 文字", len(ns["parse_stl"](b"solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n")) == 1)
+check("m2f 猜单位", ns["guess_unit"]([(0, 0, 0), (2, 1, 0.8)]) == "m" and ns["guess_unit"]([(0, 0, 0), (2000, 0, 0)]) == "mm")
+tv = ns["transform_verts"]([(0, 0, 0), (2, 1, 3)], 1000.0, True, True)
+check("m2f Y 朝上转 Z 朝上并落到原点", tv == [(-1000.0, 1500.0, 0.0), (1000.0, -1500.0, 1000.0)], tv)
+vw, gw = ns["weld"]([(0, 0, 0), (1, 0, 0), (0, 1, 0), (1.004, 0, 0), (0, 1, 0)], {"a": [(0, 1, 2), (3, 4, 0), (1, 3, 2)]})
+check("m2f 合并顶点", len(vw) == 3 and gw == {"a": [(0, 1, 2), (1, 2, 0)]}, (vw, gw))
+comps = ns["split_components"]([(0, 1, 2), (2, 3, 4), (5, 6, 7)])
+check("m2f 分块", [len(c) for c in comps] == [2, 1], comps)
+check("m2f 参数名清洗", ns["clean_param_name"]("长度[mm]: a|b") == "长度_mm__ a_b")
+cp = ns["clean_params"]({"_lenx_units": "INCHES", "宽": 600.0, "可见": True, "x": None, "lst": [1, 2]})
+check("m2f 参数值", cp == {"宽": "600", "可见": "是", "x": "", "lst": "[1, 2]"}, cp)
+items, info = ns["read_manifest"]('{"format":"thl-model-pack","unit":"mm","origin":"component","source":"sketchup","items":[{"name":"椅子","obj":"椅子.obj","params":{"材料":"木"},"types":[{"name":"A","params":{"高":"450 mm"}}]},{"name":"无文件"}]}')
+check("m2f 导出包", len(items) == 1 and items[0]["types"][0]["params"] == {"高": "450 mm"} and info["origin"] == "component", (items, info))
+try:
+    ns["read_manifest"]('{"format":"x"}')
+    check("m2f 导出包格式检查", False)
+except ValueError:
+    check("m2f 导出包格式检查", True)
+used = set()
+check("m2f 重名", [ns["unique_name"]("a", used), ns["unique_name"]("A", used)] == ["a", "A (2)"])
+back = ns["parse_obj"](ns["obj_text"]([(0, 0, 0), (1, 0, 0), (0, 1, 0)], {"木": [(0, 1, 2)]}))
+check("m2f OBJ 写回读", back["groups"] == {"木": [(0, 1, 2)]} and len(back["v"]) == 3, back)
+check("m2f MTL 写", "Kd 1.0000 0.0000 0.0000" in ns["mtl_text"]({"红": (255, 0, 0, 1.0)}))
+
+# SU/犀牛导出脚本嵌入插件的副本要和 exporters/ 一致
+sys.path.insert(0, str(ROOT / "tools"))
+import gen_model_exporters as _gme
+check("m2f 导出脚本已同步（改了 exporters/ 要跑 tools/gen_model_exporters.py）",
+      (SRC / "_shared" / "model_exporters.py").read_text(encoding="utf-8") == _gme.build())
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
