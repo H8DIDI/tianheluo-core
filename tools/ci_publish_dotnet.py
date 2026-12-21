@@ -25,7 +25,7 @@ sys.path.insert(0, str(TOOLS))
 import detzip                 # noqa: E402
 import thl_sign               # noqa: E402
 import check_plugin_years     # noqa: E402
-from ci_publish_python import SITE, TODAY, host_kid, upsert, find, live_version, ver_tuple   # noqa: E402
+from ci_publish_python import SITE, TODAY, CONTENT_KEYS, host_kid, upsert, find, live_version, ver_tuple   # noqa: E402
 
 PMAP = json.loads((TOOLS / "plugin_map.json").read_text(encoding="utf-8"))["plugins"]
 FLAVORS = (
@@ -86,7 +86,7 @@ def entry(mf, pkg, r2020):
         "summary": first, "description": mf.get("description", ""), "version": mf["version"], "revit": mf["revit"],
         "size": f"{max(1, round(size / 1024))} KB", "status": maturity,
         "sha256": hashlib.sha256(pkg.read_bytes()).hexdigest(), "hostApi": mf.get("hostApi", 1), "date": TODAY,
-        "maturity": maturity, "glyph": mf.get("glyph", ""), "color": mf.get("color", ""), "tier": "official",
+        "maturity": maturity, "glyph": mf.get("glyph", ""), "color": mf.get("color", ""), "tier": mf.get("tier", "official"),
         "author": mf.get("author", ""), "license": mf.get("license", ""),
         "source": f"https://github.com/H8DIDI/tianheluo-core/tree/main/plugins/{pid}",
         "download": f"/api/dl/r2020-{pid}" if r2020 else f"/api/dl/{pid}",
@@ -149,6 +149,15 @@ def main():
             (site_dir / pkg.name).write_bytes(pkg.read_bytes())
             other = find(SITE / ("plugins.json" if cat == "plugins2020.json" else "plugins2020.json"), pid)
             upsert(SITE / cat, entry(mf, site_dir / pkg.name, cat == "plugins2020.json"), other)
+        # plugins/<id>/store.json 有商店文案就生成 content/plugins/<id>.json（已有的不覆盖）
+        sf = d / "store.json"
+        cf = SITE / "content" / "plugins" / f"{pid}.json"
+        if sf.exists() and not cf.exists():
+            store = json.loads(sf.read_text(encoding="utf-8"))
+            content = {k: store[k] for k in CONTENT_KEYS if k in store}
+            if content:
+                cf.parent.mkdir(parents=True, exist_ok=True)
+                cf.write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         published.append(f"{pid} {m['version']}")
     if published and not dry:
         for t in ("build_seo.py", "check_site.py"):
