@@ -429,8 +429,6 @@
     "dim-text-copy": {"group": "标注与标记", "status": "beta"},
     "rev-cloud-elements": {"group": "图纸与导出", "status": "beta"},
     "graphics-match": {"group": "视图与显示", "status": "beta"},
-    "project-family-upload": {"group": "参数与族", "status": "beta"},
-    "zu-cloud": {"group": "参数与族", "status": "beta"},
-    "model-to-family": {"group": "参数与族", "status": "beta"}
+    "zu-cloud": {"group": "参数与族", "status": "beta"}
   }
 }

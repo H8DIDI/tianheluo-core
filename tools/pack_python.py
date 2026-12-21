@@ -137,9 +137,7 @@ PLUGINS = {
     "尺寸文字复制": ("dim-text-copy", "标注与标记", "寸"),
     "按构件画云线": ("rev-cloud-elements", "图纸与导出", "云"),
     "图形替换格式刷": ("graphics-match", "视图与显示", "刷"),
-    "项目族一键上传": ("project-family-upload", "参数与族", "传"),
-    "云族库搜索载入": ("zu-cloud", "参数与族", "云"),
-    "SU/犀牛转族": ("model-to-family", "参数与族", "转"),
+    "云族库": ("zu-cloud", "参数与族", "云"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

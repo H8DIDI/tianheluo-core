@@ -997,9 +997,9 @@ ns = load("graphics-match")
 check("match 目标", ns["targets"](5, [3, 5, 4, 3]) == [3, 4] and ns["targets"](5, [5]) == [])
 
 # 项目族一键上传
-ns = load("project-family-upload")
+ns = load("zu-cloud")
 check("famup 备份跳过", ns["is_family_file"]("门.rfa") and not ns["is_family_file"]("门.0003.rfa") and not ns["is_family_file"]("x.rvt"))
-check("famup 文件名", ns["safe_filename"]('a/b:c*?.') == "a_b_c__")
+check("famup 文件名", ns["fam_filename"]('a/b:c*?.') == "a_b_c__")
 check("famup 汇总", ns["summary_text"](2, 1, ["x（HTTP 500）"]).startswith("新上传 2 个，族库里已有（跳过）1 个，失败 1 个。"))
 
 # 云族库搜索载入
@@ -1009,7 +1009,7 @@ check("zu 列表行", lab == "电气 ｜ 感烟探测器（照明设备 · 2020 
 check("zu 反查 id", ns["label_id"](lab) == 12 and ns["label_id"]("x") is None)
 
 # SU/犀牛转族
-ns = load("model-to-family")
+ns = load("zu-cloud")
 m = ns["parse_obj"]("mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nusemtl 红\nf 1/1/1 2/2/2 3/3/3 4/4/4\nusemtl 空\nf -1 -2 -3\n")
 check("m2f OBJ 四边形拆三角", m["groups"]["红"] == [(0, 1, 2), (0, 2, 3)], m)
 check("m2f OBJ 负索引", m["groups"]["空"] == [(3, 2, 1)] and m["mtllib"] == ["a.mtl"])
