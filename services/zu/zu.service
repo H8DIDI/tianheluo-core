@@ -1,0 +1,22 @@
+[Unit]
+Description=天河落族库 zu.tianheluo.com
+After=network.target
+
+[Service]
+User=zu
+Group=zu
+WorkingDirectory=/opt/zu
+Environment=ZU_DATA=/var/lib/zu
+Environment=ZU_PORT=8090
+Environment=PYTHONUNBUFFERED=1
+# 后台密码用 systemctl edit zu 写在覆盖文件里，不要写进这个文件
+ExecStart=/usr/bin/python3 /opt/zu/app.py serve
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/zu
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
