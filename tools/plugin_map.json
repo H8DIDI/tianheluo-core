@@ -9,7 +9,12 @@
     {
       "name": "井与管线",
       "color": "#3FA9FF",
-      "desc": "井和排管建模整理：编号、井深、排管贴井、分区、族、垫层、控制点、纵断面、地形，以及井表核对和 RFI 取证。"
+      "desc": "井和排管建模整理：编号、井深、排管贴井、分区、族、垫层、纵断面，以及井表核对和 RFI 取证。"
+    },
+    {
+      "name": "场地与道路",
+      "color": "#F59E0B",
+      "desc": "室外场地建模：测量点生成地形、控制点坐标导入导出、道路生成，按项目共享坐标落位。"
     },
     {
       "name": "管线调整",
@@ -195,7 +200,7 @@
       "status": "proven"
     },
     "control-points": {
-      "group": "井与管线",
+      "group": "场地与道路",
       "status": "tested"
     },
     "rebar-cage": {
@@ -372,7 +377,7 @@
     "family-lib": {"group": "参数与族", "status": "beta"},
     "param-bind": {"group": "参数与族", "status": "beta"},
     "pipe-profile": {"group": "井与管线", "status": "beta"},
-    "survey-topo": {"group": "井与管线", "status": "beta"},
+    "survey-topo": {"group": "场地与道路", "status": "beta"},
     "bi-feed": {"group": "协同联结", "status": "beta"},
     "clash-back": {"group": "协同联结", "status": "beta"},
     "lan-view": {"group": "协同联结", "status": "beta"},
@@ -392,7 +397,7 @@
     "crop-copy": {"group": "视图与显示", "status": "beta"},
     "filter-audit": {"group": "视图与显示", "status": "beta"},
     "room-mass": {"group": "视图与显示", "status": "beta"},
-    "road-builder": {"group": "井与管线", "status": "beta"},
+    "road-builder": {"group": "场地与道路", "status": "beta"},
     "lpd-calc": {"group": "管线调整", "status": "beta"},
     "workset-check": {"group": "模型检查与清理", "status": "beta"},
     "space-from-rooms": {"group": "管线调整", "status": "beta"},
