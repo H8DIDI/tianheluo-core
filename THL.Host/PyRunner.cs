@@ -20,7 +20,7 @@ internal static class PyRunner
     /// <summary>建一个与插件运行时完全相同的 IronPython 引擎（标准库、pyrevit 兼容层、Revit API 都已登记）。AI 端口也用它。</summary>
     internal static ScriptEngine NewEngine(params string[] extraDirs)
     {
-        WriteShim();
+        if (!_shimWritten) { WriteShim(); _shimWritten = true; }
         var engine = Python.CreateEngine();
         var paths = engine.GetSearchPaths().ToList();
         var hostDir = Path.GetDirectoryName(typeof(PyRunner).Assembly.Location)!;
@@ -47,6 +47,77 @@ internal static class PyRunner
         return engine;
     }
 
+    static bool _shimWritten;
+
+    /// <summary>
+    /// 每个插件一套引擎 + 编译好的脚本，第二次点同一个插件时直接复用：省掉新建引擎、重新编译脚本和
+    /// 重新导入标准库（IronPython 没有 .pyc 缓存，json/re/os 每次都要从源码编译）的几百毫秒到几秒。
+    /// 为了和以前「每次全新运行」的结果一致：每次运行用新的 scope，并把插件目录里导入的模块从 sys.modules 清掉
+    /// （下次 import 重新执行）；脚本内容变了（更新插件）、上次运行出错，都会丢掉旧引擎重建。最多留几个，最久没用的先丢。
+    /// </summary>
+    sealed class Cached
+    {
+        public ScriptEngine Engine = null!;
+        public CompiledCode Code = null!;
+        public string Hash = "";
+        public string Dir = "";
+        public long LastUsed;
+    }
+    const int MaxCachedEngines = 6;
+    static readonly Dictionary<string, Cached> _engines = new(StringComparer.OrdinalIgnoreCase);
+    static long _tick;
+
+    static Cached GetCached(Installed p, string script)
+    {
+        var bytes = File.ReadAllBytes(script);
+        string hash;
+        using (var h = System.Security.Cryptography.SHA256.Create()) hash = Convert.ToBase64String(h.ComputeHash(bytes));
+        var key = p.Manifest.Id;
+        if (_engines.TryGetValue(key, out var c) && c.Hash == hash && string.Equals(c.Dir, p.Dir, StringComparison.OrdinalIgnoreCase))
+        {
+            c.LastUsed = ++_tick;
+            return c;
+        }
+        Drop(key);
+        var engine = NewEngine(p.Dir);
+        // 关键：必须在编译选项里把模块名设成 __main__，脚本末尾的
+        // `if __name__ == '__main__': main()` 才会执行（仅 SetVariable 无效，会得到 "<module>"）。
+        // 编译结果在同一引擎的新 scope 里重复执行，__name__ 仍是 __main__。
+        var opts = (IronPython.Compiler.PythonCompilerOptions)engine.GetCompilerOptions(engine.CreateScope());
+        opts.ModuleName = "__main__";
+        var code = engine.CreateScriptSourceFromFile(script, System.Text.Encoding.UTF8).Compile(opts);
+        c = new Cached { Engine = engine, Code = code, Hash = hash, Dir = p.Dir, LastUsed = ++_tick };
+        _engines[key] = c;
+        while (_engines.Count > MaxCachedEngines)
+            Drop(_engines.OrderBy(kv => kv.Value.LastUsed).First().Key);
+        return c;
+    }
+
+    static void Drop(string key)
+    {
+        if (!_engines.TryGetValue(key, out var c)) return;
+        _engines.Remove(key);   // 不调 Shutdown：插件开着的常驻小窗可能还在用这套引擎，交给垃圾回收
+    }
+
+    /// <summary>把插件目录里的模块（含上次的 __main__）从 sys.modules 去掉，下次 import 重新执行，模块级变量不会带到下一次。</summary>
+    static void ForgetPluginModules(ScriptEngine engine, string dir)
+    {
+        try
+        {
+            var root = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (engine.GetSysModule().GetVariable("modules") is not IronPython.Runtime.PythonDictionary mods) return;
+            var drop = new List<object>();
+            foreach (var kv in mods)
+            {
+                string? f = null;
+                try { if (kv.Value is IronPython.Runtime.PythonModule && engine.Operations.TryGetMember(kv.Value, "__file__", out object v)) f = v as string; } catch { }
+                if (f != null && Path.GetFullPath(f).StartsWith(root, StringComparison.OrdinalIgnoreCase)) drop.Add(kv.Key);
+            }
+            foreach (var k in drop) mods.Remove(k);
+        }
+        catch { /* 清不掉就按原样运行 */ }
+    }
+
     public static Result Run(Installed p, ExternalCommandData data, ref string message)
     {
         var script = Path.Combine(p.Dir, p.Manifest.Script);
@@ -57,7 +128,9 @@ internal static class PyRunner
         ScriptEngine? engine = null;
         try
         {
-            engine = NewEngine(p.Dir);
+            var cached = GetCached(p, script);
+            engine = cached.Engine;
+            ForgetPluginModules(engine, p.Dir);
 
             var stream = new MemoryStream();
             engine.Runtime.IO.SetOutput(stream, System.Text.Encoding.UTF8);
@@ -67,11 +140,7 @@ internal static class PyRunner
             scope.SetVariable("__revit__", data.Application);
             scope.SetVariable("__file__", script);
 
-            // 关键：必须在编译选项里把模块名设成 __main__，脚本末尾的
-            // `if __name__ == '__main__': main()` 才会执行（仅 SetVariable 无效，会得到 "<module>"）。
-            var opts = (IronPython.Compiler.PythonCompilerOptions)engine.GetCompilerOptions(scope);
-            opts.ModuleName = "__main__";
-            try { engine.CreateScriptSourceFromFile(script, System.Text.Encoding.UTF8).Compile(opts).Execute(scope); }
+            try { cached.Code.Execute(scope); }
             catch (Exception ex) when (IsExit(ex)) { /* sys.exit() 视为正常结束 */ }
 
             SaveLog(p, stream);
@@ -82,6 +151,7 @@ internal static class PyRunner
             string detail;
             try { detail = engine?.GetService<ExceptionOperations>().FormatException(ex) ?? ex.ToString(); }
             catch { detail = ex.ToString(); }
+            Drop(p.Manifest.Id);   // 出错后不复用这套引擎，下次全新开始
             TaskDialog.Show("天河落 · 脚本出错：" + p.Manifest.Name, detail);
             message = ex.Message;
             return Result.Failed;
