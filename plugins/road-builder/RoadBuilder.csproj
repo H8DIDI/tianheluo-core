@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- 社区投稿：行动派 · 胡进「道路生成」Core v1.3.2（原样放入，只去掉了 Loader 壳和行动派 Ribbon，由天河落宿主直接调用 RoadBuilder.RoadBuilderCommand）。 -->
+  <!-- 社区投稿（2026-12-21 起替换天河落自己的 Python 版道路生成 0.1.0）：行动派 · 胡进「道路生成」Core v1.3.2（原样放入，只去掉了 Loader 壳和行动派 Ribbon，由天河落宿主直接调用 RoadBuilder.RoadBuilderCommand）。 -->
   <PropertyGroup>
-    <AssemblyName>RoadBuilderPro</AssemblyName>
+    <AssemblyName>RoadBuilder</AssemblyName>
     <RootNamespace>RoadBuilder</RootNamespace>
     <UseWPF>true</UseWPF>
     <Nullable>disable</Nullable>

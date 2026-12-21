@@ -927,39 +927,7 @@ check("cad 统计", ns["summary"]([True, False, False]) == (2, 1))
 
 
 
-# ---- 道路生成 ----
-ns = load("road-builder")
-nodes, edges = ns["build_network"]([[(0, 0), (100, 0)], [(50, 0), (50, 60)]])
-check("road 丁字路口打断", len(nodes) == 4 and len(edges) == 3, (nodes, edges))
-nodes, edges = ns["build_network"]([[(0, 0), (100, 0)], [(50, -50), (50, 50)]])
-check("road 十字路口打断", len(nodes) == 5 and len(edges) == 4)
-P = ns["default_params"]()
-r = ns["plan_road"]([[(0, 0), (100, 0)], [(50, 0), (50, 60)]], [8.0, 8.0, 8.0], P)
-car = r["layers"]["carriage"]
-a = ns["polygon_area"](ns["loop_points"](car[0][0], 32))
-fil = 2 * (9.0 ** 2 - 3.14159265 * 9.0 ** 2 / 4)
-check("road 丁字面积含转角", len(car) == 1 and abs(a - (800 + 56 * 8 + fil)) < 1.0, a)
-check("road 三条道路一个路口", r["stats"]["roads"] == 3 and r["stats"]["junctions"] == 1, r["stats"])
-check("road 有人行横道和箭头", len(r["marks"]) > 20)
-ok = True
-for lay in r["layers"].values():
-    for outer, holes in lay:
-        for x, y in zip(outer, outer[1:] + outer[:1]):
-            ok = ok and ns["dist"](x[-1], y[1]) < 1e-6
-check("road 轮廓首尾相接", ok)
-r = ns["plan_road"]([[(0, 0), (0, 100)], [(40, 0), (40, 100)], [(0, 30), (40, 30)], [(0, 70), (40, 70)]], [8] * 8, P)
-check("road 环形路网有洞", len(r["layers"]["carriage"]) == 1 and len(r["layers"]["carriage"][0][1]) == 1)
-r = ns["plan_road"]([[(0, 0), (150, 0)], ns["tessellate_arc"]((150, 80), 80, -1.5708, 0.3)], [16, 8], P)
-bb = ns["loops_bbox"](r["layers"]["carriage"])
-check("road 宽度突变不出尖刺", bb[2] < 240, bb)
-check("road 道路列表", [x[:2] for x in ns["road_list"]([[(0, 0), (100, 0)], [(50, 0), (50, 60)]])] == [(1, 1), (1, 2), (1, 3)])
-P2 = dict(P, corner=3, radius=5.0)
-check("road 自定义半径", ns["corner_radius"](P2) == 5.0 and ns["corner_radius"](P) == 9.0)
-check("road 总宽", abs(ns["total_width"](P) - 12.3) < 1e-9)
-cl, op = ns["order_curves"]([((0, 0), (1, 0)), ((1, 1), (1, 0)), ((0, 1), (1, 1)), ((0, 0), (0, 1)), ((5, 5), (6, 6))])
-check("road 轮廓排序", len(cl) == 1 and len(cl[0]) == 4 and len(op) == 1)
-check("road 禁停网格", len(ns["box_junction"]((0, 0), (6, 4))) > 6)
-check("road 斑马线条数", len(ns["zebra"]((0, 0), (1, 0), 8.0)) == 7)
+# 道路生成：2026-12-21 起换成 C# 社区版（plugins/road-builder），Python 版测试已移除
 
 # 视图样板使用情况
 ns = load("vt-usage")

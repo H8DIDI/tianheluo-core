@@ -134,7 +134,6 @@
     "beam-split-at-cross",
     "project-element-count",
     "show-grids-basepoint-3d",
-    "road-builder",
     "vt-usage",
     "room-batch",
     "elev-marker-clean",
@@ -164,7 +163,7 @@
     "season-fx",
     "tag-check",
     "well-depth",
-    "road-builder-pro"
+    "road-builder"
   ],
   "acad": [
     "dwg-audit",
