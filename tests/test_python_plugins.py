@@ -110,5 +110,21 @@ for pid in _AUTO:
     if "GetTaggedLocalElementIds" in t:
         check("2020 兼容（标记取构件有 TaggedLocalElementId 兜底）：" + pid, "TaggedLocalElementId" in t.replace("GetTaggedLocalElementIds", ""))
 
+# ⑦ 分类：自动上架的插件（Python + C#）都要落在 plugin_map.json 的分组里——宿主插件中心和商店按这些分组筛选。
+#    新插件（含社区投稿）：在 plugin_map.json 的 plugins 里写 group，或让包里的 category 就是某个分组名。
+import pack_2020 as _p20
+_PMAP = _json.loads((ROOT / "tools" / "plugin_map.json").read_text(encoding="utf-8"))
+_GROUPS = [g["name"] for g in _PMAP["groups"]]
+_ALL_AUTO = _json.loads((ROOT / "tools" / "auto_publish.json").read_text(encoding="utf-8"))
+for pid in list(_ALL_AUTO.get("plugins", [])) + list(_ALL_AUTO.get("dotnet", [])):
+    cat = _PMAP["plugins"].get(pid, {}).get("group")
+    if not cat:
+        if pid in _p20.PLUGINS:
+            cat = _p20.PLUGINS[pid][1]
+        else:
+            mf = ROOT / "plugins" / pid / "plugin.json"
+            cat = _json.loads(mf.read_text(encoding="utf-8-sig")).get("category", "") if mf.exists() else ""
+    check("分类在分组里：%s（%s）" % (pid, cat or "未填"), cat in _GROUPS, "可选：" + "、".join(_GROUPS))
+
 print("\n%s" % ("全部通过" if not fail else "%d 项失败" % fail))
 sys.exit(1 if fail else 0)

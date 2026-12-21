@@ -63,7 +63,7 @@ my-plugin_0.1.0.thlp  (zip)
   "name": "按类别统计",
   "version": "0.1.0",
   "description": "统计当前视图中各类别构件数量。\n只读，不修改模型。",
-  "category": "数据处理",
+  "category": "参数与族",
   "revit": "2026",
   "type": "python",
   "script": "script.py",
@@ -80,7 +80,7 @@ my-plugin_0.1.0.thlp  (zip)
 | `name` | ✅ | 显示名，≤ 20 字符，中文或英文皆可 |
 | `version` | ✅ | 语义化版本 `x.y.z`；更新插件时必须递增，宿主据此提示更新 |
 | `description` | ✅ | ≤ 400 字符。**第一行是一句话摘要**（商店卡片显示），其后可换行写要点 |
-| `category` | ✅ | `市政管线` `出图打印` `数据处理` `建模辅助` `视图管理` `导出` `其他` 之一 |
+| `category` | ✅ | `井大样出图` `井与管线` `管线调整` `结构与算量` `图纸与导出` `视图与显示` `标注与标记` `参数与族` `模型检查与清理` `协同联结` `工位小工具` 之一（与商店、插件中心的分类一致；拿不准选最接近的，维护者上架时可调整） |
 | `revit` | ✅ | 目前固定 `"2026"` |
 | `type` | ✅ | 社区插件固定 `"python"` |
 | `script` | ✅ | 入口脚本文件名，通常 `script.py` |
@@ -162,7 +162,7 @@ walls = DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Walls
   "name": "你好天河落",
   "version": "0.1.0",
   "description": "最小示例：弹出当前项目的名称和选中构件数量。",
-  "category": "其他",
+  "category": "模型检查与清理",
   "revit": "2026",
   "type": "python",
   "script": "script.py",
