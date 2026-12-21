@@ -4,8 +4,9 @@ __title__ = "一键框选\n提量表格"
 __author__ = "KAIFA"
 __doc__ = ("框选（或整个项目、当前视图）里的构件，先在窗口里按标签页给出表格，看完可导出 Excel（xlsx）：\n"
            "结构：混凝土体积（m³）、钢材重量（t，按材料密度算）、钢筋按直径汇总（根数、总长、重量）；\n"
-           "小市政：井按系列、族类型、深度档汇总并附逐口明细，另有井深统计（最小/最大/平均、缺深度）和深井清单（阈值可设，可一键在模型里选中），排管和导管按族类型汇总根数、长度、孔数、孔·米，松木桩根数和垫层块数、体积。\n"
-           "排管、松木桩、垫层各自单算，不会混进混凝土表。也可以在 Revit 里生成明细表（之后模型改了自动更新）。只读，不改模型（生成明细表除外）。")
+           "小市政：井按系列、族类型、深度档汇总并附逐口明细（含每口井的体积），另有井深统计和深井清单，排管和导管按族类型汇总根数、长度、孔数、孔·米，松木桩根数和垫层块数、体积。\n"
+           "「设置」里可以自选统计范围（哪些类别算、哪些不算，还能加管道、风管等其他类别）、添加自定义统计字段（按参数分组或求和），并列出本项目还有哪些构件没统计。\n"
+           "也可以在 Revit 里生成明细表（之后模型改了自动更新）。只读，不改模型（生成明细表除外）。")
 
 import re
 import json
@@ -78,7 +79,6 @@ SCHEDULE_SPECS = [
 # @include _shared/form_fit.py
 # @include _shared/well_config.py
 # @include _shared/xlsx_lite.py
-# @include _shared/settings_ui.py
 # @include _shared/compat.py
 # @include _shared/compat2020.py
 WCFG = wcfg_load()
@@ -101,27 +101,82 @@ def _depth_cfg():
     return s
 
 
-def _depth_open_settings():
-    cur = _depth_cfg()
-    fields = [
-        {'key': 'params', 'label': u'井深参数名（按顺序找）', 'kind': 'list',
-         'hint': u'逗号分隔。每口井按顺序找第一个有值的参数（实例参数优先，其次类型参数）作为井深。'},
-        {'key': 'deep_m', 'label': u'深井阈值 (m)', 'kind': 'num', 'min': 0, 'max': 100,
-         'hint': u'井深达到这个值的井列进「深井」标签页，可在模型里选中。'},
-    ]
-    res = su_fields_dialog(TITLE + u' · 井深设置', u'改完点保存，重新运行提量后生效。设置文件：' + DEPTH_SET, fields, cur, DEPTH_DEFAULTS,
-                           extra_buttons=[(u'用记事本打开文件', lambda: su_open_file(DEPTH_SET))], width=680, height=380)
-    if res is None:
-        return False
-    out = dict(DEPTH_DEFAULTS)
-    out.update(cur)
-    out.update(res)
+DEPTH_CFG = _depth_cfg()
+
+# ---- 统计范围与自定义字段（在「设置」窗口里改，存在 提量设置.json）
+QTO_SET = os.path.join(OUT_DIR, u'提量设置.json')
+# (键, 显示名, 所在类别)。排管/雨水沟在结构框架里、松木桩/垫层在结构基础里，各自单独开关。
+GROUPS = [
+    ('col', u'结构柱', 'OST_StructuralColumns'),
+    ('frame', u'结构框架（梁）', 'OST_StructuralFraming'),
+    ('wall', u'墙', 'OST_Walls'),
+    ('found', u'结构基础', 'OST_StructuralFoundation'),
+    ('floor', u'楼板', 'OST_Floors'),
+    ('rebar', u'钢筋', 'OST_Rebar'),
+    ('well', u'井', 'OST_GenericModel'),
+    ('bank', u'排管 / 雨水沟', 'OST_StructuralFraming'),
+    ('conduit', u'导管', 'OST_Conduit'),
+    ('pile', u'松木桩', 'OST_StructuralFoundation'),
+    ('pad', u'垫层', 'OST_StructuralFoundation'),
+]
+GROUP_LABEL = dict((k, l) for k, l, b in GROUPS)
+FIELD_MODES = [(u'group', u'分组'), (u'sum', u'求和')]
+QTO_DEFAULTS = {
+    u'说明': (u'scope：各统计范围开关（true 统计）；extra_cats：另外要统计的类别（BuiltInCategory 名，进「其他构件」表）；'
+            u'fields：自定义字段 [{"name": 参数名, "mode": "group" 分组 / "sum" 求和}]；'
+            u'well_vol_params：井体积参数名，按顺序找第一个有值的，都没有就按模型实体体积算。'),
+    u'scope': dict((k, True) for k, l, b in GROUPS),
+    u'extra_cats': [],
+    u'fields': [],
+    u'well_vol_params': [u'井体积', u'体积'],
+}
+QCFG = {}
+# 这些类别不是实体构件（线、组、链接、系统、基点等），不列进「未统计」
+_NOISE_CATS = set(['OST_Lines', 'OST_SketchLines', 'OST_IOSModelGroups', 'OST_RvtLinks', 'OST_Cameras',
+                   'OST_ProjectBasePoint', 'OST_SharedBasePoint', 'OST_IOSSketchGrid', 'OST_Viewers', 'OST_Matchline',
+                   'OST_PointClouds', 'OST_Coordination_Model', 'OST_VolumeOfInterest', 'OST_DuctSystem', 'OST_PipingSystem',
+                   'OST_ElectricalCircuit', 'OST_SwitchSystem', 'OST_ElectricalInternalCircuits', 'OST_CenterLines',
+                   'OST_AnalyticalNodes', 'OST_LinksAnalytical', 'OST_GbXMLFaces', 'OST_MassFloor', 'OST_DSR_CenterlineTickMarkStyleId',
+                   'OST_RoomSeparationLines', 'OST_AreaSchemeLines', 'OST_MEPSpaceSeparationLines', 'OST_SiteProperty',
+                   'OST_SitePropertyLineSegment', 'OST_AnalysisDisplayStyle', 'OST_ReferencePoints', 'OST_Assemblies',
+                   'OST_Sheets', 'OST_SheetCollections', 'OST_Materials', 'OST_DetailComponents', 'OST_ConduitRun',
+                   'OST_PipeSegments', 'OST_HVAC_Zones', 'OST_MEPSpaces', 'OST_Rooms', 'OST_Areas', 'OST_PipeSchedules',
+                   'OST_DuctSchedules', 'OST_PipeMaterials', 'OST_ElectricalLoadClassifications', 'OST_Zones',
+                   'OST_ProjectInformation', 'OST_StructuralFramingSystem'])
+
+
+def _qcfg_load():
+    """读 提量设置.json（缺的项用默认），结果放进 QCFG。"""
+    s = json.loads(json.dumps(QTO_DEFAULTS))
+    try:
+        if os.path.exists(QTO_SET):
+            with io.open(QTO_SET, 'r', encoding='utf-8-sig') as f:
+                d = json.load(f)
+            s[u'scope'].update(d.get(u'scope') or {})
+            for k in (u'extra_cats', u'fields', u'well_vol_params'):
+                if isinstance(d.get(k), list):
+                    s[k] = d[k]
+    except Exception:
+        pass
+    s[u'fields'] = [x for x in s[u'fields'] if isinstance(x, dict) and _u(x.get(u'name')).strip()]
+    QCFG.clear()
+    QCFG.update(s)
+    return QCFG
+
+
+def _qcfg_save(cfg):
     if not os.path.isdir(OUT_DIR):
         os.makedirs(OUT_DIR)
-    with io.open(DEPTH_SET, 'w', encoding='utf-8') as f:
+    out = dict(QTO_DEFAULTS)
+    out.update(cfg)
+    with io.open(QTO_SET, 'w', encoding='utf-8') as f:
         f.write(json.dumps(out, ensure_ascii=False, indent=2))
-    return True
-DEPTH_CFG = _depth_cfg()
+    _qcfg_load()
+
+
+def _field_names(mode):
+    """自定义字段里某种方式（group 分组 / sum 求和）的参数名，按设置里的顺序。"""
+    return [_u(x[u'name']).strip() for x in QCFG.get(u'fields', []) if (x.get(u'mode') or u'group') == mode]
 DEPTH_STEP = 500.0         # 井深度按 500 mm 一档汇总（预制井按档订货）
 _HOLES = re.compile(u'(\\d+)\\s*孔')
 PILE_KEYS = (u'松木桩', u'Φ75')
@@ -134,6 +189,9 @@ def _u(x):
     if x is None:
         return u''
     return x if isinstance(x, type(u'')) else u'%s' % x
+
+
+_qcfg_load()
 
 
 def _eid(x):
@@ -225,26 +283,195 @@ def _pile_or_pad(e):
     return None
 
 
-def _is_qto(e):
+_CAT_CACHE = {}
+
+
+def _cat_info(cat):
+    """(是不是实体模型类别, BuiltInCategory 名)。"""
+    cid = _eid(cat.Id)
+    r = _CAT_CACHE.get(cid)
+    if r is None:
+        ok, name = False, u''
+        try:
+            b = thl_bic(cat)
+            name = u'%s' % b if b is not None else u''
+            ok = (cat.CategoryType == DB.CategoryType.Model and cat.Parent is None and name.startswith(u'OST_')
+                  and name not in _NOISE_CATS)
+        except Exception:
+            pass
+        r = (ok, name)
+        _CAT_CACHE[cid] = r
+    return r
+
+
+def _is_solid_elem(e):
+    """实体模型构件：有类别、类别是实体类别、不是只在某个视图里的（详图、注释）。"""
     try:
-        if e is None or e.Category is None:
-            return False
-        c = _eid(e.Category.Id)
-        if c not in QTO_CAT_IDS:
-            return False
-        if c == int(DB.BuiltInCategory.OST_GenericModel):
-            return _is_well(e)
-        return True
+        return e is not None and e.Category is not None and not e.ViewSpecific and _cat_info(e.Category)[0]
     except Exception:
         return False
 
 
-class _QtoFilter(ISelectionFilter):
+_SIMPLE_GROUPS = {'OST_StructuralColumns': 'col', 'OST_Walls': 'wall', 'OST_Floors': 'floor',
+                  'OST_Rebar': 'rebar', 'OST_Conduit': 'conduit'}
+
+
+def _group_of(e):
+    """构件属于哪个统计范围：GROUPS 里的键；其他实体类别返回 'x:类别名'（不是井的常规模型是 'x:OST_GenericModel'）；
+    不是实体构件返回 None。"""
+    try:
+        cat = e.Category
+        if cat is None:
+            return None
+        ok, name = _cat_info(cat)
+        if not ok:
+            return None
+        g = _SIMPLE_GROUPS.get(name)
+        if g:
+            return g
+        if name == 'OST_GenericModel':
+            return 'well' if _is_well(e) else 'x:OST_GenericModel'
+        if name == 'OST_StructuralFraming':
+            return 'bank' if _is_bank(e) else 'frame'
+        if name == 'OST_StructuralFoundation':
+            k = _pile_or_pad(e)
+            return 'pile' if k == u'松木桩' else ('pad' if k == u'垫层' else 'found')
+        return 'x:' + name
+    except Exception:
+        return None
+
+
+def _counted(g):
+    """这个统计范围在设置里开着没有。"""
+    if not g:
+        return False
+    if g.startswith('x:'):
+        return g[2:] in (QCFG.get(u'extra_cats') or [])
+    return bool((QCFG.get(u'scope') or {}).get(g, True))
+
+
+def _group_label(g, cat_name=u''):
+    if g in GROUP_LABEL:
+        return GROUP_LABEL[g]
+    if g == 'x:OST_GenericModel':
+        return u'常规模型（不是井的）'
+    return cat_name or g[2:]
+
+
+def _is_qto(e):
+    return _counted(_group_of(e))
+
+
+def _census(elems):
+    """按统计范围数构件：{范围键: [数量, 显示名]}（统计的和没统计的都数）。"""
+    out = {}
+    for e in elems:
+        g = _group_of(e)
+        if g is None:
+            continue
+        a = out.get(g)
+        if a is None:
+            try:
+                cn = _u(e.Category.Name)
+            except Exception:
+                cn = u''
+            a = out[g] = [0, _group_label(g, cn)]
+        a[0] += 1
+    return out
+
+
+def _uncounted(census):
+    """没统计的范围：[(显示名, 数量, 键)]，数量多的在前。"""
+    return sorted([(v[1], v[0], g) for g, v in census.items() if not _counted(g)], key=lambda x: (-x[1], x[0]))
+
+
+class _ModelFilter(ISelectionFilter):
+    """框选时实体构件都能选上（不统计的也选上，好在结果里告诉用户哪些没统计）。"""
     def AllowElement(self, e):
-        return _is_qto(e)
+        return _is_solid_elem(e)
 
     def AllowReference(self, r, p):
         return False
+
+
+def _param(e, name):
+    """按名字找参数：实例参数优先，没有值再找类型参数。"""
+    p = e.LookupParameter(name)
+    if p is not None and p.HasValue:
+        return p
+    try:
+        t = doc.GetElement(e.GetTypeId())
+        q = t.LookupParameter(name) if t is not None else None
+        if q is not None and (q.HasValue or p is None):
+            return q
+    except Exception:
+        pass
+    return p
+
+
+_SPEC_K = (('length', FT_TO_M), ('area', FT_TO_M * FT_TO_M), ('volume', FT3_TO_M3))
+
+
+def _fv_num(e, name):
+    """自定义求和字段的数值：长度换成 m、面积 m²、体积 m³，其他数字原样；文字里取第一个数。取不到返回 None。"""
+    p = _param(e, name)
+    if p is None or not p.HasValue:
+        return None
+    try:
+        st = p.StorageType
+        if st == DB.StorageType.Double:
+            v = p.AsDouble()
+            sp = thl_spec_name(p.Definition).lower()
+            for k, f in _SPEC_K:
+                if k in sp:
+                    return v * f
+            return v
+        if st == DB.StorageType.Integer:
+            return float(p.AsInteger())
+        if st == DB.StorageType.String:
+            m = re.search(u'-?\\d+(\\.\\d+)?', p.AsString() or u'')
+            return float(m.group(0)) if m else None
+    except Exception:
+        return None
+    return None
+
+
+def _fv_text(e, name):
+    """自定义分组字段的文字（和 Revit 属性栏里显示的一样）。"""
+    p = _param(e, name)
+    if p is None:
+        return u'(无此参数)'
+    if not p.HasValue:
+        return u'(空)'
+    try:
+        s = p.AsValueString()
+        if not s:
+            st = p.StorageType
+            if st == DB.StorageType.String:
+                s = p.AsString()
+            elif st == DB.StorageType.ElementId:
+                x = doc.GetElement(p.AsElementId())
+                s = _u(x.Name) if x is not None else u''
+            elif st == DB.StorageType.Integer:
+                s = u'%d' % p.AsInteger()
+            elif st == DB.StorageType.Double:
+                s = u'%g' % p.AsDouble()
+        return _u(s).strip() or u'(空)'
+    except Exception:
+        return u'(空)'
+
+
+def _custom(e):
+    """(分组字段的值元组, 求和字段的值列表)。"""
+    return (tuple(_fv_text(e, n) for n in _field_names(u'group')),
+            [_fv_num(e, n) for n in _field_names(u'sum')])
+
+
+def _add_sums(row, i, sums):
+    """把求和字段累加到 row[i:]。"""
+    for j, v in enumerate(sums):
+        if v is not None:
+            row[i + j] += v
 
 
 def _num_mm(p):
@@ -336,6 +563,30 @@ def _type_name(e):
     return _u(e.Name)
 
 
+def _solid_ft3(geom, depth=0):
+    """几何里所有实体的体积（ft³），嵌套族的几何也算进去。"""
+    tot = 0.0
+    if geom is None or depth > 6:
+        return tot
+    for g in geom:
+        try:
+            if isinstance(g, DB.Solid):
+                if g.Volume > 0:
+                    tot += g.Volume
+            elif isinstance(g, DB.GeometryInstance):
+                tot += _solid_ft3(g.GetInstanceGeometry(), depth + 1)
+        except Exception:
+            continue
+    return tot
+
+
+def _geom_m3(e):
+    try:
+        return _solid_ft3(e.get_Geometry(DB.Options())) * FT3_TO_M3
+    except Exception:
+        return 0.0
+
+
 def _volume_m3(e):
     """构件体积（m³）。取不到返回 0。"""
     p = e.get_Parameter(DB.BuiltInParameter.HOST_VOLUME_COMPUTED)
@@ -343,18 +594,32 @@ def _volume_m3(e):
         p = e.LookupParameter(u'Volume')
     if p is not None and p.HasValue and p.AsDouble() > 0:
         return p.AsDouble() * FT3_TO_M3
-    try:                                        # 体积参数取不到（嵌套族等）：累加几何实体
-        tot = 0.0
-        for g in e.get_Geometry(DB.Options()):
-            if isinstance(g, DB.Solid):
-                tot += g.Volume
-            elif isinstance(g, DB.GeometryInstance):
-                for x in g.GetInstanceGeometry():
-                    if isinstance(x, DB.Solid):
-                        tot += x.Volume
-        return tot * FT3_TO_M3
-    except Exception:
-        return 0.0
+    return _geom_m3(e)                          # 体积参数取不到（嵌套族等）：累加几何实体
+
+
+def _well_volume_m3(e):
+    """井的体积（m³）：先按设置里的参数名找（实例优先，其次类型；体积类型的参数换算成 m³，纯数字按 m³），
+    都没有就按模型实体算（井壁、底板等实心部分，不含井内空腔）。返回 (体积, 来源)。"""
+    for n in (QCFG.get(u'well_vol_params') or []):
+        n = _u(n).strip()
+        if not n:
+            continue
+        p = _param(e, n)
+        if p is None or not p.HasValue:
+            continue
+        try:
+            if p.StorageType == DB.StorageType.Double:
+                v = p.AsDouble()
+                if u'volume' in thl_spec_name(p.Definition).lower():
+                    v *= FT3_TO_M3
+            else:
+                v = _fv_num(e, n)
+            if v is not None and v > 0:
+                return v, u'参数「%s」' % n
+        except Exception:
+            continue
+    v = _geom_m3(e)
+    return (v, u'模型实体') if v > 0 else (None, u'')
 
 
 def _density(e):
@@ -387,36 +652,51 @@ def _material_name(e):
     return u''
 
 
-_DROPPED = [0]      # 选中了但不在提量范围里的构件数（窗口标题里写出来，不悄悄丢）
+def _model_elems(col):
+    """收集器里的全部实体构件（统计的、不统计的都要，用来列出哪些没统计）。"""
+    bics = List[DB.BuiltInCategory]()
+    for c in doc.Settings.Categories:
+        try:
+            ok, name = _cat_info(c)
+            b = thl_bic_by_name(name) if ok else None
+            if b is not None:
+                bics.Add(b)
+        except Exception:
+            continue
+    if bics.Count == 0:
+        return []
+    return [e for e in col.WherePasses(DB.ElementMulticategoryFilter(bics)).WhereElementIsNotElementType().ToElements()
+            if _is_solid_elem(e)]
+
+
+SCOPE_PICK = u'现在框选'
+SCOPE_ALL = u'整个项目'
+SCOPE_VIEW = u'当前视图'
+SCOPE_SET = u'⚙ 统计设置…'
 
 
 def _pick_elements(sel_ids):
-    """要统计的构件：有选中就用选中的；没有就问：现在框选 / 整个项目 / 当前视图。取消返回 (None, None)。"""
+    """要统计的范围里的全部实体构件：有选中就用选中的；没有就问：现在框选 / 整个项目 / 当前视图（也可以先进设置）。
+    返回 (构件列表, 范围说明)；取消返回 (None, None)。哪些算、哪些不算由设置决定（_is_qto）。"""
     if sel_ids:
         got = [doc.GetElement(i) for i in sel_ids]
-        elems = [e for e in got if _is_qto(e)]
-        _DROPPED[0] = len(got) - len(elems)
-        return elems, u'框选的构件'
-    options = [u'现在框选', u'整个项目', u'当前视图']
-    pick = forms.CommandSwitchWindow.show(options, message=u'没有选中构件，统计哪个范围？')
-    if not pick:
-        return None, None
-    if pick == u'现在框选':
+        return [e for e in got if _is_solid_elem(e)], u'框选的构件'
+    while True:
+        pick = forms.CommandSwitchWindow.show([SCOPE_PICK, SCOPE_ALL, SCOPE_VIEW, SCOPE_SET], message=u'没有选中构件，统计哪个范围？')
+        if not pick:
+            return None, None
+        if pick != SCOPE_SET:
+            break
+        _open_settings()
+    if pick == SCOPE_PICK:
         try:
-            got = list(uidoc.Selection.PickElementsByRectangle(_QtoFilter(), u'框选要统计的构件（梁柱墙板基础、钢筋、井、排管、导管、松木桩、垫层），框完点 Finish'))
+            got = list(uidoc.Selection.PickElementsByRectangle(_ModelFilter(), u'框选要统计的构件，框完点「完成」'))
         except Exception:
             return None, None
-        elems = [e for e in got if _is_qto(e)]
-        _DROPPED[0] = len(got) - len(elems)
-        return elems, u'框选的构件'
-    if pick == u'当前视图':
-        col = DB.FilteredElementCollector(doc, uidoc.ActiveView.Id)
-        src = u'当前视图'
-    else:
-        col = DB.FilteredElementCollector(doc)
-        src = u'整个项目'
-    flt = DB.ElementMulticategoryFilter(List[DB.BuiltInCategory](QTO_BICS))
-    return [e for e in col.WherePasses(flt).WhereElementIsNotElementType().ToElements() if _is_qto(e)], src
+        return got, u'框选的构件'
+    if pick == SCOPE_VIEW:
+        return _model_elems(DB.FilteredElementCollector(doc, uidoc.ActiveView.Id)), u'当前视图'
+    return _model_elems(DB.FilteredElementCollector(doc)), u'整个项目'
 
 
 # ---- 要排除的楼板（场地里的道路、绿化、开挖范围、遮罩这类面层，不是结构混凝土）
@@ -534,9 +814,11 @@ def _well_elev_m(e):
 
 
 def _quantities(elems):
-    """汇总：混凝土（楼层、类别、类型、材质）、钢材（同上，含重量）、钢筋（楼层、直径），以及井、排管导管、桩垫层、被排除的楼板。
+    """汇总：混凝土（楼层、类别、类型、材质）、钢材（同上，含重量）、钢筋（楼层、直径），以及井、排管导管、桩垫层、
+    被排除的楼板、设置里另加的类别（其他构件）。设置里关掉的范围跳过。
     构件多时显示进度条（读几何较慢），可以取消；取消返回 None（只读，不改模型）。"""
-    res = {'conc': {}, 'steel': {}, 'rebar': {}, 'wells': [], 'banks': {}, 'piles': {}, 'excluded': {}, 'skipped': 0}
+    res = {'conc': {}, 'steel': {}, 'rebar': {}, 'wells': [], 'banks': {}, 'piles': {}, 'excluded': {}, 'other': {},
+           'skipped': 0, 'gf': _field_names(u'group'), 'sf': _field_names(u'sum')}
     pb = forms.ProgressBar(title=u'正在统计工程量…（点取消可停止）', cancellable=True) if len(elems) > 300 else None
     try:
         for i, e in enumerate(elems):
@@ -545,7 +827,9 @@ def _quantities(elems):
                 if pb.cancelled:
                     return None
             try:
-                _add_one(e, res)
+                g = _group_of(e)
+                if _counted(g):
+                    _add_one(e, res, g)
             except Exception:
                 res['skipped'] += 1
     finally:
@@ -557,9 +841,11 @@ def _quantities(elems):
     return res
 
 
-def _add_one(e, res):
-    """把一个构件的量累加进汇总表。"""
-    if _eid(e.Category.Id) == int(DB.BuiltInCategory.OST_Rebar):
+def _add_one(e, res, g=None):
+    """把一个构件的量累加进汇总表。g 是 _group_of(e)，不给就现算。"""
+    if g is None:
+        g = _group_of(e)
+    if g == 'rebar':
         lvl = _level_name(e)
         t = doc.GetElement(e.GetTypeId())
         d_ft = thl2_bar_dia(t)
@@ -573,19 +859,20 @@ def _add_one(e, res):
         row[1] += length_m
         row[2] += kg
         return
-
-    c = _eid(e.Category.Id)
-    if c == int(DB.BuiltInCategory.OST_GenericModel):          # 井
+    if g == 'well':
         mk = _mark(e)
         f, t = _ftname(e)
         m = _WELL_LW.search(t) or _WELL_LW.search(f) or _WELL_LW2.search(t)
         bot, top = _well_elev_m(e)
+        vol, vsrc = _well_volume_m3(e)
+        gv, sv = _custom(e)
+        # 0 井号 1 系列 2 族 3 类型 4 深度mm 5 ID 6 长 7 宽 8 井底 9 井盖面 10 体积m³ 11 体积来源 12 自定义分组值 13 自定义求和值
         res['wells'].append((mk, _well_label(e) or u'其他', f, t, _depth_mm(e), thl_eid(e.Id),
-                             int(m.group(1)) if m else None, int(m.group(2)) if m else None, bot, top))
+                             int(m.group(1)) if m else None, int(m.group(2)) if m else None, bot, top, vol, vsrc, gv, sv))
         return
-    if c == int(DB.BuiltInCategory.OST_Conduit) or (c == int(DB.BuiltInCategory.OST_StructuralFraming) and _is_bank(e)):
+    if g in ('conduit', 'bank'):
         f, t = _ftname(e)
-        is_conduit = (c == int(DB.BuiltInCategory.OST_Conduit))
+        is_conduit = (g == 'conduit')
         cat = u'导管' if is_conduit else (u'雨水沟' if f.startswith(u'雨水沟') else u'排管')
         a = res['banks'].setdefault((cat, f, t), [0, 0.0, 0, 0.0, None, None])      # 根数 长度 孔数 体积 最低 最高
         a[0] += 1
@@ -598,20 +885,32 @@ def _add_one(e, res):
         lo, hi = _zrange_m(e)
         _merge_z(a, 4, lo, hi)
         return
-    if c == int(DB.BuiltInCategory.OST_StructuralFoundation):
-        kind = _pile_or_pad(e)
-        if kind:
-            f, t = _ftname(e)
-            key = (f + u' / ' + t) if (f or t) else _u(e.Name)
-            a = res['piles'].setdefault((kind, key), [0, 0.0, 0.0, None, None])          # 数量 体积 总长(桩) 最低 最高
-            a[0] += 1
-            lo, hi = _zrange_m(e)
-            if kind == u'垫层':
-                a[1] += _volume_m3(e)
-            elif lo is not None:
-                a[2] += hi - lo
-            _merge_z(a, 3, lo, hi)
-            return
+    if g in ('pile', 'pad'):
+        kind = u'松木桩' if g == 'pile' else u'垫层'
+        f, t = _ftname(e)
+        key = (f + u' / ' + t) if (f or t) else _u(e.Name)
+        a = res['piles'].setdefault((kind, key), [0, 0.0, 0.0, None, None])          # 数量 体积 总长(桩) 最低 最高
+        a[0] += 1
+        lo, hi = _zrange_m(e)
+        if kind == u'垫层':
+            a[1] += _volume_m3(e)
+        elif lo is not None:
+            a[2] += hi - lo
+        _merge_z(a, 3, lo, hi)
+        return
+    gv, sv = _custom(e)
+    if g and g.startswith('x:'):                                # 设置里另加的类别
+        f, t = _ftname(e)
+        typ = (f + u' / ' + t) if (f and t) else (t or f or _type_name(e))
+        a = res['other'].setdefault((_group_label(g, _u(e.Category.Name)), typ) + gv, [0, 0.0, 0.0, 0.0] + [0.0] * len(sv))
+        a[0] += 1                                               # 数量 体积 长度 面积 求和字段…
+        a[1] += _volume_m3(e)
+        a[2] += _length_m(e)
+        ap = e.get_Parameter(DB.BuiltInParameter.HOST_AREA_COMPUTED)
+        if ap is not None and ap.HasValue:
+            a[3] += ap.AsDouble() * FT_TO_M * FT_TO_M
+        _add_sums(a, 4, sv)
+        return
     why = _exclude_reason(e)
     if why:
         cat = _u(e.Category.Name)
@@ -635,20 +934,22 @@ def _add_one(e, res):
         dens is None and (u'钢' in mname or u'steel' in mname.lower()))
     if is_steel:
         d = dens if (dens is not None and dens >= STEEL_MIN_DENSITY) else STEEL_DENSITY
-        row = res['steel'].setdefault((lvl, cat, typ, mname), [0, 0.0, 0.0, 0.0, 0.0, None, None])
+        row = res['steel'].setdefault((lvl, cat, typ, mname) + gv, [0, 0.0, 0.0, 0.0, 0.0, None, None] + [0.0] * len(sv))
         row[0] += 1
         row[1] += vol
         row[2] += vol * d  # kg，导出时再换算成 t
         row[3] += area
         row[4] += span
         _merge_z(row, 5, lo, hi)
+        _add_sums(row, 7, sv)
     else:
-        row = res['conc'].setdefault((lvl, cat, typ, mname), [0, 0.0, 0.0, 0.0, None, None])
+        row = res['conc'].setdefault((lvl, cat, typ, mname) + gv, [0, 0.0, 0.0, 0.0, None, None] + [0.0] * len(sv))
         row[0] += 1
         row[1] += vol
         row[2] += area
         row[3] += span
         _merge_z(row, 4, lo, hi)
+        _add_sums(row, 6, sv)
 
 
 # ============================================================
@@ -658,21 +959,35 @@ def _r(v, nd=3):
     return u'' if v is None else round(v, nd)
 
 
+def _sum_col(rows, i):
+    return round(sum(r[i] for r in rows if isinstance(r[i], (int, float))), 3)
+
+
 def _table_rows(res):
-    """返回若干张表：[(标题, 表头, 行, 合计行)]。行和合计行的数字都已经是最终显示的单位。"""
+    """返回若干张表：[(标题, 表头, 行, 合计行)]。行和合计行的数字都已经是最终显示的单位。
+    设置里的自定义字段：分组字段插在「材质」后面（按值分行），求和字段加在最后。"""
+    gf = list(res.get('gf') or [])
+    sf = list(res.get('sf') or [])
+    ng = len(gf)
+    sfh = [n + u'（合计）' for n in sf]
+
+    def _sums(v, i):
+        return [round(x, 3) for x in v[i:i + len(sf)]]
     conc_rows = []
     conc_sum = 0.0
     ca = cl = 0.0
-    for (lvl, cat, typ, mat), (n, vol, area, span, lo, hi) in sorted(res['conc'].items()):
-        conc_rows.append([lvl, cat, typ, mat, n, round(vol, 3), round(area, 2), round(span, 2), _r(lo), _r(hi)])
+    for k, v in sorted(res['conc'].items()):
+        n, vol, area, span, lo, hi = v[:6]
+        conc_rows.append(list(k[:4]) + list(k[4:4 + ng]) + [n, round(vol, 3), round(area, 2), round(span, 2), _r(lo), _r(hi)] + _sums(v, 6))
         conc_sum += vol
         ca += area
         cl += span
     steel_rows = []
     steel_sum = 0.0
     sa = sl = 0.0
-    for (lvl, cat, typ, mat), (n, vol, kg, area, span, lo, hi) in sorted(res['steel'].items()):
-        steel_rows.append([lvl, cat, typ, mat, n, round(kg / 1000.0, 3), round(vol, 3), round(area, 2), round(span, 2), _r(lo), _r(hi)])
+    for k, v in sorted(res['steel'].items()):
+        n, vol, kg, area, span, lo, hi = v[:7]
+        steel_rows.append(list(k[:4]) + list(k[4:4 + ng]) + [n, round(kg / 1000.0, 3), round(vol, 3), round(area, 2), round(span, 2), _r(lo), _r(hi)] + _sums(v, 7))
         steel_sum += kg / 1000.0
         sa += area
         sl += span
@@ -683,37 +998,57 @@ def _table_rows(res):
         rebar_sum[0] += bars
         rebar_sum[1] += length_m
         rebar_sum[2] += kg
-    tables = [
-        (u'混凝土', [u'楼层', u'构件类别', u'类型', u'材质', u'数量', u'体积(m³)', u'表面积(m²)', u'长/高(m)', u'最低标高(m)', u'最高标高(m)'], conc_rows,
-         [u'合计', u'', u'', u'', sum(r[4] for r in conc_rows), round(conc_sum, 3), round(ca, 2), round(cl, 2), u'', u'']),
-        (u'钢材', [u'楼层', u'构件类别', u'类型', u'材质', u'数量', u'重量(t)', u'体积(m³)', u'表面积(m²)', u'长/高(m)', u'最低标高(m)', u'最高标高(m)'], steel_rows,
-         [u'合计', u'', u'', u'', sum(r[4] for r in steel_rows), round(steel_sum, 3), round(sum(v[1] for v in res['steel'].values()), 3), round(sa, 2), round(sl, 2), u'', u'']),
-        (u'钢筋', [u'楼层', u'直径(mm)', u'根数', u'总长(m)', u'重量(kg)'], rebar_rows,
-         [u'合计', u'', rebar_sum[0], round(rebar_sum[1], 3), round(rebar_sum[2], 3)]),
-    ]
+    blank = [u''] * (3 + ng)
+    nc = 4 + ng
+    tables = []
+    if res['conc'] or not (res['steel'] or res['rebar'] or res['wells'] or res['banks'] or res['piles'] or res['other']):
+        tables.append((u'混凝土', [u'楼层', u'构件类别', u'类型', u'材质'] + gf + [u'数量', u'体积(m³)', u'表面积(m²)', u'长/高(m)', u'最低标高(m)', u'最高标高(m)'] + sfh, conc_rows,
+                       [u'合计'] + blank + [sum(r[nc] for r in conc_rows), round(conc_sum, 3), round(ca, 2), round(cl, 2), u'', u'']
+                       + [_sum_col(conc_rows, nc + 6 + j) for j in range(len(sf))]))
+    if res['steel']:
+        tables.append((u'钢材', [u'楼层', u'构件类别', u'类型', u'材质'] + gf + [u'数量', u'重量(t)', u'体积(m³)', u'表面积(m²)', u'长/高(m)', u'最低标高(m)', u'最高标高(m)'] + sfh, steel_rows,
+                       [u'合计'] + blank + [sum(r[nc] for r in steel_rows), round(steel_sum, 3), round(sum(v[1] for v in res['steel'].values()), 3), round(sa, 2), round(sl, 2), u'', u'']
+                       + [_sum_col(steel_rows, nc + 7 + j) for j in range(len(sf))]))
+    if res['rebar']:
+        tables.append((u'钢筋', [u'楼层', u'直径(mm)', u'根数', u'总长(m)', u'重量(kg)'], rebar_rows,
+                       [u'合计', u'', rebar_sum[0], round(rebar_sum[1], 3), round(rebar_sum[2], 3)]))
     # ---- 小市政：井、排管导管、桩与垫层（没有的不出标签页）
     by, detail = {}, []
-    for mk, lab, f, t, d, eid, L, W, bot, top in sorted(res['wells'], key=lambda w: wcfg_well_sort_key(w[0], WCFG)):
+    wvol = 0.0
+    wells = sorted(res['wells'], key=lambda w: wcfg_well_sort_key(w[0], WCFG))
+    for w in wells:
+        mk, lab, f, t, d, eid, L, W, bot, top = w[:10]
+        vol = w[10] if len(w) > 10 else None
+        vsrc = w[11] if len(w) > 11 else u''
+        gv = w[12] if len(w) > 12 else ()
+        sv = w[13] if len(w) > 13 else []
         step = (math.ceil((d - 1e-6) / DEPTH_STEP) * DEPTH_STEP) if d else None
-        a = by.setdefault((lab, f, t, L, W, step), [0, None, None, None])      # 口数 最小深 最大深 最低井底
+        a = by.setdefault((lab, f, t, L, W, step), [0, None, None, None, 0.0])      # 口数 最小深 最大深 最低井底 体积
         a[0] += 1
         if d:
             a[1] = d if a[1] is None else min(a[1], d)
             a[2] = d if a[2] is None else max(a[2], d)
         if bot is not None:
             a[3] = bot if a[3] is None else min(a[3], bot)
-        detail.append([mk, lab, f, t, L if L else u'', W if W else u'', round(d) if d else u'', int(step) if step else u'', _r(bot), _r(top), eid])
+        if vol:
+            a[4] += vol
+            wvol += vol
+        detail.append([mk, lab, f, t, L if L else u'', W if W else u'', round(d) if d else u'', int(step) if step else u'',
+                       _r(vol), vsrc, _r(bot), _r(top)] + list(gv) + [(round(x, 3) if x is not None else u'') for x in sv] + [eid])
     if by:
         def _k(k):
             return (k[0], k[1], k[2], k[3] or 0, k[4] or 0, k[5] or 0)
         wrows = []
         for k in sorted(by, key=_k):
-            n, dmin, dmax, bmin = by[k]
+            n, dmin, dmax, bmin, vs = by[k]
             wrows.append([k[0], k[1], k[2], k[3] or u'', k[4] or u'', int(k[5]) if k[5] else u'未取到深度', n,
-                          round(dmin) if dmin else u'', round(dmax) if dmax else u'', _r(bmin)])
-        tables.append((u'井汇总', [u'系列', u'族', u'类型', u'长(mm)', u'宽(mm)', u'深度档(mm)', u'数量', u'最小井深(mm)', u'最大井深(mm)', u'最低井底标高(m)'], wrows,
-                       [u'合计', u'', u'', u'', u'', u'', len(res['wells']), u'', u'', u'']))
-        tables.append((u'井明细', [u'井号', u'系列', u'族', u'类型', u'长(mm)', u'宽(mm)', u'井内深度(mm)', u'深度档(mm)', u'井底标高(m)', u'井盖面标高(m)', u'构件ID'], detail, None))
+                          round(dmin) if dmin else u'', round(dmax) if dmax else u'', _r(bmin), round(vs, 3) if vs else u''])
+        tables.append((u'井汇总', [u'系列', u'族', u'类型', u'长(mm)', u'宽(mm)', u'深度档(mm)', u'数量', u'最小井深(mm)', u'最大井深(mm)', u'最低井底标高(m)', u'体积合计(m³)'], wrows,
+                       [u'合计', u'', u'', u'', u'', u'', len(res['wells']), u'', u'', u'', round(wvol, 3)]))
+        tables.append((u'井明细', [u'井号', u'系列', u'族', u'类型', u'长(mm)', u'宽(mm)', u'井内深度(mm)', u'深度档(mm)', u'体积(m³)', u'体积来源',
+                                 u'井底标高(m)', u'井盖面标高(m)'] + gf + sf + [u'构件ID'], detail,
+                       [u'合计', u'', u'', u'', u'', u'', u'', u'', round(wvol, 3), u'', u'', u''] + [u''] * ng
+                       + [_sum_col(detail, 12 + ng + j) for j in range(len(sf))] + [u'']))
     if by:
         def _stat(vs):
             v = [x for x in vs if x]
@@ -722,7 +1057,8 @@ def _table_rows(res):
             return [len(vs), len(v), round(min(v)), round(max(v)), round(sum(v) / len(v)), len(set(round(x) for x in v)), len(vs) - len(v)]
         sg = {}
         sord = []
-        for mk, lab, f, t, d, eid, L, W, bot, top in sorted(res['wells'], key=lambda w: wcfg_well_sort_key(w[0], WCFG)):
+        for w in wells:
+            lab, f, t, d = w[1], w[2], w[3], w[4]
             for key in ((lab, u'（该系列全部）', u''), (lab, f, t)):
                 if key not in sg:
                     sg[key] = []
@@ -731,8 +1067,8 @@ def _table_rows(res):
         srows = [[k[0], k[1], k[2]] + _stat(sg[k]) for k in sorted(sord, key=lambda k: (k[0], k[1] != u'（该系列全部）', k[1], k[2]))]
         tables.append((u'井深统计', [u'系列', u'族', u'类型', u'口数', u'有深度', u'最小(mm)', u'最大(mm)', u'平均(mm)', u'不同取值数', u'缺深度'], srows, None))
         deep_mm = float(DEPTH_CFG.get(u'deep_m', 4.0)) * 1000.0
-        drows = [[mk, lab, f, t, round(d), _r(bot), eid] for mk, lab, f, t, d, eid, L, W, bot, top in
-                 sorted(res['wells'], key=lambda w: -(w[4] or 0)) if d and d >= deep_mm - 1e-6]
+        drows = [[w[0], w[1], w[2], w[3], round(w[4]), _r(w[8]), w[5]] for w in
+                 sorted(res['wells'], key=lambda w: -(w[4] or 0)) if w[4] and w[4] >= deep_mm - 1e-6]
         if drows:
             tables.append((u'深井≥%gm' % (deep_mm / 1000.0), [u'井号', u'系列', u'族', u'类型', u'井深(mm)', u'井底标高(m)', u'构件ID'], drows, None))
     if res['banks']:
@@ -754,6 +1090,15 @@ def _table_rows(res):
             prows.append([k[0], k[1], v[0], round(v[1], 3) if k[0] == u'垫层' else u'', _r(area, 1), round(v[2], 2) if k[0] == u'松木桩' else u'',
                           _r(v[3]), _r(v[4])])
         tables.append((u'桩与垫层', [u'项目', u'族 / 类型', u'数量', u'体积(m³)', u'面积(m²，体积÷厚度)', u'桩总长(m)', u'最低标高(m)', u'最高标高(m)'], prows, None))
+    if res['other']:
+        orows = []
+        for k, v in sorted(res['other'].items()):
+            orows.append(list(k[:2]) + list(k[2:2 + ng]) + [v[0], round(v[1], 3) if v[1] else u'', round(v[2], 2) if v[2] else u'',
+                                                           round(v[3], 2) if v[3] else u''] + _sums(v, 4))
+        no = 2 + ng
+        tables.append((u'其他构件', [u'类别', u'族 / 类型'] + gf + [u'数量', u'体积(m³)', u'长度(m)', u'面积(m²)'] + sfh, orows,
+                       [u'合计', u''] + [u''] * ng + [sum(v[0] for v in res['other'].values()), _sum_col(orows, no + 1), _sum_col(orows, no + 2),
+                                                     _sum_col(orows, no + 3)] + [_sum_col(orows, no + 4 + j) for j in range(len(sf))]))
     if res['excluded']:
         erows = [[k[0], k[1], k[2], v[0], round(v[1], 1), round(v[2], 1)] for k, v in sorted(res['excluded'].items())]
         tables.append((u'已排除', [u'类别', u'类型', u'排除原因', u'数量', u'体积(m³)', u'面积(m²)'], erows,
@@ -763,7 +1108,8 @@ def _table_rows(res):
                'wells': len(res['wells']), 'banks': sum(a[0] for a in res['banks'].values()),
                'piles': sum(v[0] for k, v in res['piles'].items() if k[0] == u'松木桩'),
                'pads': sum(v[0] for k, v in res['piles'].items() if k[0] == u'垫层'),
-               'excluded': sum(v[0] for v in res['excluded'].values())}
+               'excluded': sum(v[0] for v in res['excluded'].values()),
+               'well_vol': wvol, 'other': sum(v[0] for v in res['other'].values())}
     return tables, summary
 
 
@@ -868,61 +1214,143 @@ def _make_schedules():
 # ============================================================
 # 表格窗口
 # ============================================================
+UI_FONT = u'Microsoft YaHei UI'
+C_MUTED = SD.Color.FromArgb(110, 116, 128)
+C_WARN = SD.Color.FromArgb(196, 98, 0)
+C_ACCENT = SD.Color.FromArgb(37, 99, 235)
+C_PANEL = SD.Color.FromArgb(246, 248, 251)
+
+
+def _dock(parent, ctrl, dock):
+    """按添加顺序从上往下（或从下往上）停靠：Top/Bottom 依次排，Fill 最后调用。"""
+    ctrl.Dock = dock
+    parent.Controls.Add(ctrl)
+    ctrl.BringToFront()
+    return ctrl
+
+
 def _grid(headers, rows, total):
     g = WF.DataGridView()
-    g.Dock = WF.DockStyle.Fill
     g.ReadOnly = True
     g.AllowUserToAddRows = False
+    g.AllowUserToResizeRows = False
     g.RowHeadersVisible = False
+    g.BorderStyle = getattr(WF.BorderStyle, 'None')
+    g.BackgroundColor = SD.Color.White
+    g.CellBorderStyle = WF.DataGridViewCellBorderStyle.SingleHorizontal
+    g.GridColor = SD.Color.FromArgb(230, 232, 236)
+    g.EnableHeadersVisualStyles = False
+    g.ColumnHeadersDefaultCellStyle.BackColor = C_PANEL
+    g.ColumnHeadersDefaultCellStyle.Font = SD.Font(UI_FONT, 9.0, SD.FontStyle.Bold)
+    g.AlternatingRowsDefaultCellStyle.BackColor = SD.Color.FromArgb(250, 251, 253)
+    g.SelectionMode = WF.DataGridViewSelectionMode.FullRowSelect
     g.AutoSizeColumnsMode = WF.DataGridViewAutoSizeColumnsMode.AllCells
     for i, h in enumerate(headers):
         g.Columns.Add(u'c%d' % i, _u(h))
     for r in rows + ([total] if total else []):
         idx = g.Rows.Add()
         for i, v in enumerate(r):
-            g.Rows[idx].Cells[i].Value = v if not isinstance(v, str) else _u(v)
+            if i < len(headers):
+                g.Rows[idx].Cells[i].Value = v if not isinstance(v, str) else _u(v)
     if total and g.Rows.Count:
-        g.Rows[g.Rows.Count - 1].DefaultCellStyle.Font = SD.Font(g.Font, SD.FontStyle.Bold)
+        last = g.Rows[g.Rows.Count - 1]
+        last.DefaultCellStyle.Font = SD.Font(UI_FONT, 9.0, SD.FontStyle.Bold)
+        last.DefaultCellStyle.BackColor = SD.Color.FromArgb(238, 242, 248)
     return g
 
 
-def _show_window(tables, summary, src_txt, res):
+def _fmt(v, nd=2):
+    s = (u'%.' + u'%d' % nd + u'f') % v
+    return s.rstrip(u'0').rstrip(u'.') if u'.' in s else s
+
+
+def _cards(summary):
+    """主窗口顶部的几个关键数（没有的不显示）。"""
+    out = []
+    if summary['conc'] > 0:
+        out.append((_fmt(summary['conc'], 2), u'混凝土 m³'))
+    if summary['steel'] > 0:
+        out.append((_fmt(summary['steel'], 3), u'钢材 t'))
+    if summary['rebar'][2] > 0:
+        out.append((_fmt(summary['rebar'][2] / 1000.0, 3), u'钢筋 t'))
+    if summary['wells']:
+        out.append((u'%d' % summary['wells'], u'井 口'))
+        if summary.get('well_vol'):
+            out.append((_fmt(summary['well_vol'], 2), u'井体积 m³'))
+    if summary['banks']:
+        out.append((u'%d' % summary['banks'], u'排管导管 根'))
+    if summary['piles'] or summary['pads']:
+        out.append((u'%d / %d' % (summary['piles'], summary['pads']), u'松木桩 / 垫层'))
+    if summary.get('other'):
+        out.append((u'%d' % summary['other'], u'其他构件 个'))
+    return out
+
+
+def _uncounted_text(unc):
+    if not unc:
+        return u'范围内的构件都已统计。', False
+    n = sum(x[1] for x in unc)
+    head = u'、'.join(u'%s %d' % (x[0], x[1]) for x in unc[:4])
+    more = (u' 等 %d 类' % len(unc)) if len(unc) > 4 else u''
+    return u'还有 %d 个构件没统计：%s%s。点这里到「设置」里勾选 ›' % (n, head, more), True
+
+
+def _show_window(cands, src_txt, state):
+    """主窗口：顶部几个关键数，中间标签页表格，底部一行「哪些没统计」和几个按钮。复杂的调整都在「设置」里。"""
     form = WF.Form()
-    form.Text = u'%s — %s' % (TITLE, src_txt)
-    form.Width = 920
-    form.Height = 580
+    form.Font = SD.Font(UI_FONT, 9.0)
+    form.Width = 1000
+    form.Height = 640
     form.StartPosition = WF.FormStartPosition.CenterScreen
+    form.BackColor = SD.Color.White
+
+    head = WF.Panel()
+    head.Height = 74
+    head.BackColor = C_PANEL
+    head.Padding = WF.Padding(12, 8, 12, 8)
+    cards = WF.FlowLayoutPanel()
+    cards.WrapContents = False
+    cards.AutoScroll = True
+    _dock(head, cards, WF.DockStyle.Fill)
 
     tabs = WF.TabControl()
-    tabs.Dock = WF.DockStyle.Fill
-    for title, headers, rows, total in tables:
-        page = WF.TabPage(title)
-        page.Controls.Add(_grid(headers, rows, total))
-        tabs.TabPages.Add(page)
+    tabs.Padding = SD.Point(14, 5)
 
-    bottom = WF.Panel()
-    bottom.Dock = WF.DockStyle.Bottom
-    bottom.Height = 48
+    foot = WF.Panel()
+    foot.Height = 52
+    foot.Padding = WF.Padding(12, 10, 12, 10)
+    btns = WF.FlowLayoutPanel()
+    btns.FlowDirection = WF.FlowDirection.RightToLeft
+    btns.WrapContents = False
+    btns.AutoSize = True
+    btns.AutoSizeMode = WF.AutoSizeMode.GrowAndShrink
+    hint = WF.LinkLabel()
+    hint.TextAlign = SD.ContentAlignment.MiddleLeft
+    hint.LinkBehavior = WF.LinkBehavior.HoverUnderline
+    hint.AutoEllipsis = True
 
-    def _button(text, left, handler):
+    def _button(text, handler, primary=False):
         b = WF.Button()
         b.Text = text
-        b.Left = left
-        b.Top = 9
-        b.Width = 150
-        b.Height = 30
+        b.AutoSize = True
+        b.MinimumSize = SD.Size(92, 32)
+        b.Margin = WF.Padding(6, 0, 0, 0)
+        b.FlatStyle = WF.FlatStyle.Flat
+        b.FlatAppearance.BorderColor = SD.Color.FromArgb(210, 214, 220)
+        if primary:
+            b.BackColor = C_ACCENT
+            b.ForeColor = SD.Color.White
+            b.FlatAppearance.BorderColor = C_ACCENT
         b.Click += System.EventHandler(handler)
-        bottom.Controls.Add(b)
+        btns.Controls.Add(b)
         return b
-
-    msg = []
 
     def _on_export(sender, args):
         try:
             path = _ask_save_path()
             if not path:
                 return
-            _write_xlsx(tables, path)
+            _write_xlsx(state['tables'], path)
             forms.alert(u'已导出：\n' + path, title=TITLE)
         except Exception as ex:
             forms.alert(u'导出失败：\n%s' % ex, title=TITLE)
@@ -946,7 +1374,7 @@ def _show_window(tables, summary, src_txt, res):
     def _on_deep(sender, args):
         try:
             deep_mm = float(DEPTH_CFG.get(u'deep_m', 4.0)) * 1000.0
-            ids = [w[5] for w in res['wells'] if w[4] and w[4] >= deep_mm - 1e-6]
+            ids = [w[5] for w in state['res']['wells'] if w[4] and w[4] >= deep_mm - 1e-6]
             if not ids:
                 forms.alert(u'没有深度 ≥ %g m 的井。' % (deep_mm / 1000.0), title=TITLE)
                 return
@@ -955,50 +1383,509 @@ def _show_window(tables, summary, src_txt, res):
         except Exception as ex:
             forms.alert(u'选中失败：\n%s' % ex, title=TITLE)
 
-    def _on_set(sender, args):
+    def _fill():
+        """按 state 里的结果刷新卡片、标签页、提示行。"""
+        res, tables, summary = state['res'], state['tables'], state['summary']
+        form.Text = u'%s — %s（统计 %d 个构件）' % (TITLE, src_txt, state['n'])
+        cards.SuspendLayout()
+        cards.Controls.Clear()
+        for val, cap in _cards(summary) or [(u'0', u'没有统计到构件')]:
+            c = WF.Panel()
+            c.Size = SD.Size(150, 56)
+            c.Margin = WF.Padding(0, 0, 10, 0)
+            c.BackColor = SD.Color.White
+            lv = WF.Label()
+            lv.Text = val
+            lv.Font = SD.Font(UI_FONT, 14.0, SD.FontStyle.Bold)
+            lv.ForeColor = SD.Color.FromArgb(30, 41, 59)
+            lv.AutoSize = False
+            lv.Location = SD.Point(10, 4)
+            lv.Size = SD.Size(136, 28)
+            lc = WF.Label()
+            lc.Text = cap
+            lc.ForeColor = C_MUTED
+            lc.Location = SD.Point(11, 33)
+            lc.Size = SD.Size(136, 18)
+            c.Controls.Add(lv)
+            c.Controls.Add(lc)
+            cards.Controls.Add(c)
+        cards.ResumeLayout()
+        tabs.SuspendLayout()
+        tabs.TabPages.Clear()
+        for title, headers, rows, total in tables:
+            page = WF.TabPage(title)
+            page.BackColor = SD.Color.White
+            _dock(page, _grid(headers, rows, total), WF.DockStyle.Fill)
+            tabs.TabPages.Add(page)
+        tabs.ResumeLayout()
+        txt, warn = _uncounted_text(state['unc'])
+        if res['skipped']:
+            txt = (u'有 %d 个构件读取失败已跳过。' % res['skipped']) + txt
+            warn = True
+        hint.Text = txt
+        hint.LinkArea = WF.LinkArea(0, len(txt)) if warn else WF.LinkArea(0, 0)
+        hint.LinkColor = C_WARN
+        hint.ForeColor = C_MUTED
+        b_deep.Visible = bool(res['wells'])
+
+    def _on_settings(sender, args):
         try:
-            if _depth_open_settings():
-                forms.alert(u'井深设置已保存。关闭本窗口后重新运行提量生效。', title=TITLE)
+            if _open_settings(cands):
+                st = _compute(cands)
+                if st is not None:
+                    state.update(st)
+                    _fill()
         except Exception as ex:
-            forms.alert(u'设置失败：\n%s' % ex, title=TITLE)
+            forms.alert(u'设置失败：\n%s\n\n%s' % (ex, traceback.format_exc()), title=TITLE)
 
-    _button(u'导出 Excel', 12, _on_export)
-    _button(u'生成/更新明细表', 172, _on_schedule)
-    if res['wells']:
-        _button(u'选中深井', 332, _on_deep)
-        _button(u'井深设置…', 492, _on_set)
-        _button(u'关闭', 652, lambda s, a: form.Close())
-    else:
-        _button(u'关闭', 332, lambda s, a: form.Close())
+    _button(u'关闭', lambda s, a: form.Close())
+    _button(u'⚙ 设置', _on_settings)
+    b_deep = _button(u'选中深井', _on_deep)
+    _button(u'生成明细表', _on_schedule)
+    _button(u'导出 Excel', _on_export, primary=True)
+    _dock(foot, btns, WF.DockStyle.Right)
+    _dock(foot, hint, WF.DockStyle.Fill)
+    hint.LinkClicked += WF.LinkLabelLinkClickedEventHandler(lambda s, a: _on_settings(s, a))
 
-    form.Controls.Add(tabs)
-    form.Controls.Add(bottom)
+    _dock(form, head, WF.DockStyle.Top)
+    _dock(form, foot, WF.DockStyle.Bottom)
+    _dock(form, tabs, WF.DockStyle.Fill)
+    _fill()
     ff_fit(form).ShowDialog()
+
+
+# ============================================================
+# 设置窗口（统计范围、自定义字段、井、楼板排除）
+# ============================================================
+def _param_names(elems, limit=40):
+    """从构件（每个统计范围取前 limit 个）上收集参数名，给「添加字段」的下拉框用。"""
+    names = set()
+    seen = {}
+    types = set()
+    for e in elems:
+        g = _group_of(e)
+        if seen.get(g, 0) >= limit:
+            continue
+        seen[g] = seen.get(g, 0) + 1
+        try:
+            for p in e.Parameters:
+                names.add(_u(p.Definition.Name))
+            tid = _eid(e.GetTypeId())
+            if tid > 0 and tid not in types:
+                types.add(tid)
+                t = doc.GetElement(e.GetTypeId())
+                for p in t.Parameters:
+                    names.add(_u(p.Definition.Name))
+        except Exception:
+            continue
+    return sorted([n for n in names if n], key=lambda s: s.lower())
+
+
+def _labeled(parent, label, ctrl, hint=None, height=None):
+    """设置页里的一行：左边名字，右边输入框，下面灰字说明。从上往下排。"""
+    row = WF.Panel()
+    row.Width = 800                     # 先给设计宽度，右锚定的输入框才不会被拉得过宽
+    row.Height = height or (64 if hint else 40)
+    row.Padding = WF.Padding(0, 4, 0, 0)
+    l = WF.Label()
+    l.Text = label
+    l.Location = SD.Point(0, 8)
+    l.Size = SD.Size(190, 22)
+    row.Controls.Add(l)
+    ctrl.Location = SD.Point(196, 4)
+    ctrl.Width = 520
+    ctrl.Anchor = WF.AnchorStyles.Left | WF.AnchorStyles.Top | WF.AnchorStyles.Right
+    row.Controls.Add(ctrl)
+    if hint:
+        h = WF.Label()
+        h.Text = hint
+        h.ForeColor = C_MUTED
+        h.Location = SD.Point(196, 32)
+        h.Size = SD.Size(520, 30)
+        h.Anchor = WF.AnchorStyles.Left | WF.AnchorStyles.Top | WF.AnchorStyles.Right
+        row.Controls.Add(h)
+    _dock(parent, row, WF.DockStyle.Top)
+    return ctrl
+
+
+def _intro(parent, text, height=46):
+    l = WF.Label()
+    l.Text = text
+    l.ForeColor = C_MUTED
+    l.Height = height
+    _dock(parent, l, WF.DockStyle.Top)
+    return l
+
+
+def _split_list(text):
+    return [x.strip() for x in re.split(u'[,，;；\\n\\r]+', text or u'') if x.strip()]
+
+
+def _open_settings(cands=None):
+    """统计设置窗口。cands：本次范围里的构件（多一列「本次」数量）；保存返回 True。"""
+    _qcfg_load()
+    allp = _model_elems(DB.FilteredElementCollector(doc))
+    cen_all = _census(allp)
+    cen_now = _census(cands) if cands is not None else None
+    extra = set(QCFG.get(u'extra_cats') or [])
+    rows = [(k, l) for k, l, b in GROUPS]
+    others = [(g, v[1]) for g, v in cen_all.items() if g.startswith('x:')]
+    for n in extra:
+        if ('x:' + n) not in cen_all:
+            others.append(('x:' + n, _group_label('x:' + n, n)))
+    others.sort(key=lambda x: (-(cen_all.get(x[0]) or [0])[0], x[1]))
+    rows += others
+    on = {}
+    for k, l in rows:
+        on[k] = (k[2:] in extra) if k.startswith('x:') else bool(QCFG[u'scope'].get(k, True))
+    fields = [{u'name': _u(x[u'name']).strip(), u'mode': x.get(u'mode') or u'group'} for x in QCFG.get(u'fields', [])]
+
+    f = WF.Form()
+    f.Text = TITLE + u' · 设置'
+    f.Font = SD.Font(UI_FONT, 9.0)
+    f.Width = 860
+    f.Height = 640
+    f.StartPosition = WF.FormStartPosition.CenterScreen
+    f.BackColor = SD.Color.White
+    tabs = WF.TabControl()
+    tabs.Padding = SD.Point(14, 5)
+
+    def _page(title):
+        p = WF.TabPage(title)
+        p.Padding = WF.Padding(14, 12, 14, 10)
+        p.BackColor = SD.Color.White
+        tabs.TabPages.Add(p)
+        return p
+
+    # ---- ① 统计范围
+    p1 = _page(u'统计范围')
+    summ = _intro(p1, u'', 44)
+    summ.ForeColor = SD.Color.FromArgb(30, 41, 59)
+    bar1 = WF.Panel()
+    bar1.Height = 36
+    only = WF.CheckBox()
+    only.Text = u'只看没统计的'
+    only.AutoSize = True
+    only.Location = SD.Point(0, 8)
+    bar1.Controls.Add(only)
+    lv = WF.ListView()
+    lv.View = WF.View.Details
+    lv.CheckBoxes = True
+    lv.FullRowSelect = True
+    lv.HeaderStyle = WF.ColumnHeaderStyle.Nonclickable
+    lv.BorderStyle = WF.BorderStyle.FixedSingle
+    lv.Columns.Add(u'统计范围', 300)
+    lv.Columns.Add(u'本项目', 90, WF.HorizontalAlignment.Right)
+    if cen_now is not None:
+        lv.Columns.Add(u'本次范围', 90, WF.HorizontalAlignment.Right)
+    lv.Columns.Add(u'状态', 200)
+    busy = [False]
+
+    def _cnt(cen, k):
+        return (cen.get(k) or [0])[0] if cen is not None else 0
+
+    def _status(k):
+        n = _cnt(cen_all, k)
+        if on[k]:
+            return u'统计', SD.Color.FromArgb(30, 41, 59)
+        if n:
+            return u'没统计', C_WARN
+        return u'不统计（本项目没有）', C_MUTED
+
+    def _paint(it):
+        k = it.Tag
+        txt, col = _status(k)
+        it.SubItems[it.SubItems.Count - 1].Text = txt
+        it.ForeColor = col
+
+    def _summary():
+        unc = [(l, _cnt(cen_all, k)) for k, l in rows if not on[k] and _cnt(cen_all, k)]
+        if unc:
+            summ.Text = (u'勾选的才统计。本项目还有 %d 类、共 %d 个构件没统计（橙色），勾上就会统计；'
+                         u'不在内置范围的类别（管道、风管、门窗等）会进「其他构件」表。') % (len(unc), sum(x[1] for x in unc))
+        else:
+            summ.Text = u'勾选的才统计。本项目的实体构件都在统计范围里。'
+
+    def _rebuild():
+        busy[0] = True
+        lv.BeginUpdate()
+        lv.Items.Clear()
+        for k, l in rows:
+            if only.Checked and (on[k] or not _cnt(cen_all, k)):
+                continue
+            cells = [l, u'%d' % _cnt(cen_all, k)]
+            if cen_now is not None:
+                cells.append(u'%d' % _cnt(cen_now, k))
+            cells.append(u'')
+            it = WF.ListViewItem(System.Array[System.String](cells))
+            it.Tag = k
+            it.Checked = on[k]
+            _paint(it)
+            lv.Items.Add(it)
+        lv.EndUpdate()
+        busy[0] = False
+        _summary()
+
+    def _on_check(s, a):
+        if busy[0]:
+            return
+        it = a.Item
+        on[it.Tag] = bool(it.Checked)
+        _paint(it)
+        _summary()
+    lv.ItemChecked += WF.ItemCheckedEventHandler(_on_check)
+    only.CheckedChanged += System.EventHandler(lambda s, a: _rebuild())
+    _dock(p1, bar1, WF.DockStyle.Bottom)
+    _dock(p1, lv, WF.DockStyle.Fill)
+
+    # ---- ② 统计字段
+    p2 = _page(u'统计字段')
+    _intro(p2, u'加进来的参数会出现在混凝土、钢材、其他构件表和井明细里。\n'
+               u'分组：按参数值分行（如 混凝土强度、分区、施工段）；求和：把数字加起来（长度换成 m、面积 m²、体积 m³）。', 50)
+    addbar = WF.Panel()
+    addbar.Height = 40
+    cb_name = WF.ComboBox()
+    cb_name.DropDownStyle = WF.ComboBoxStyle.DropDown
+    cb_name.AutoCompleteMode = WF.AutoCompleteMode.SuggestAppend
+    cb_name.AutoCompleteSource = WF.AutoCompleteSource.ListItems
+    cb_name.Location = SD.Point(0, 6)
+    cb_name.Width = 340
+    for n in _param_names([e for e in allp if _counted(_group_of(e))] or allp):
+        cb_name.Items.Add(n)
+    cb_mode = WF.ComboBox()
+    cb_mode.DropDownStyle = WF.ComboBoxStyle.DropDownList
+    for v, t in FIELD_MODES:
+        cb_mode.Items.Add(t)
+    cb_mode.SelectedIndex = 0
+    cb_mode.Location = SD.Point(350, 6)
+    cb_mode.Width = 100
+    b_add = WF.Button()
+    b_add.Text = u'添加'
+    b_add.Location = SD.Point(460, 4)
+    b_add.Size = SD.Size(90, 30)
+    for c in (cb_name, cb_mode, b_add):
+        addbar.Controls.Add(c)
+    side = WF.FlowLayoutPanel()
+    side.Width = 110
+    side.FlowDirection = WF.FlowDirection.TopDown
+    side.Padding = WF.Padding(10, 0, 0, 0)
+    flv = WF.ListView()
+    flv.View = WF.View.Details
+    flv.FullRowSelect = True
+    flv.HideSelection = False
+    flv.BorderStyle = WF.BorderStyle.FixedSingle
+    flv.HeaderStyle = WF.ColumnHeaderStyle.Nonclickable
+    flv.Columns.Add(u'参数名', 320)
+    flv.Columns.Add(u'方式', 120)
+    empty = WF.Label()
+    empty.Text = u'还没有自定义字段。在上面输入或挑一个参数名，选好方式点「添加」。'
+    empty.ForeColor = C_MUTED
+    empty.Height = 28
+
+    def _mode_text(m):
+        return dict(FIELD_MODES).get(m, m)
+
+    def _refill(sel=-1):
+        flv.Items.Clear()
+        for x in fields:
+            flv.Items.Add(WF.ListViewItem(System.Array[System.String]([x[u'name'], _mode_text(x[u'mode'])])))
+        if 0 <= sel < flv.Items.Count:
+            flv.Items[sel].Selected = True
+        empty.Visible = not fields
+
+    def _sel():
+        return flv.SelectedIndices[0] if flv.SelectedIndices.Count else -1
+
+    def _on_add(s, a):
+        n = (cb_name.Text or u'').strip()
+        if not n:
+            return
+        m = FIELD_MODES[max(cb_mode.SelectedIndex, 0)][0]
+        for x in fields:
+            if x[u'name'] == n and x[u'mode'] == m:
+                return
+        fields.append({u'name': n, u'mode': m})
+        cb_name.Text = u''
+        _refill(len(fields) - 1)
+
+    def _move(d):
+        i = _sel()
+        j = i + d
+        if i < 0 or j < 0 or j >= len(fields):
+            return
+        fields[i], fields[j] = fields[j], fields[i]
+        _refill(j)
+
+    def _del():
+        i = _sel()
+        if i >= 0:
+            del fields[i]
+            _refill(min(i, len(fields) - 1))
+
+    def _toggle():
+        i = _sel()
+        if i >= 0:
+            fields[i][u'mode'] = u'sum' if fields[i][u'mode'] == u'group' else u'group'
+            _refill(i)
+    b_add.Click += System.EventHandler(_on_add)
+    for t, cb in ((u'上移', lambda: _move(-1)), (u'下移', lambda: _move(1)), (u'切换方式', _toggle), (u'删除', _del)):
+        b = WF.Button()
+        b.Text = t
+        b.Size = SD.Size(96, 30)
+        b.Margin = WF.Padding(0, 0, 0, 6)
+        b.Click += (lambda s, a, cb=cb: cb())
+        side.Controls.Add(b)
+    _dock(p2, addbar, WF.DockStyle.Top)
+    _dock(p2, empty, WF.DockStyle.Top)
+    _dock(p2, side, WF.DockStyle.Right)
+    _dock(p2, flv, WF.DockStyle.Fill)
+    _refill()
+
+    # ---- ③ 井
+    p3 = _page(u'井')
+    _intro(p3, u'井深、深井和井体积怎么取。', 30)
+    t_dp = _labeled(p3, u'井深参数名（按顺序找）', WF.TextBox(),
+                    u'逗号分隔。每口井按顺序找第一个有值的参数（实例优先，其次类型）作为井深。')
+    t_dp.Text = u', '.join(_u(x) for x in DEPTH_CFG.get(u'params', []))
+    t_deep = _labeled(p3, u'深井阈值 (m)', WF.TextBox(), u'井深达到这个值的列进「深井」标签页，可在模型里一键选中。')
+    t_deep.Text = u'%g' % float(DEPTH_CFG.get(u'deep_m', 4.0))
+    t_vol = _labeled(p3, u'井体积参数名（按顺序找）', WF.TextBox(),
+                     u'逗号分隔。族里有这些参数就直接用；都没有就按模型实体算（井壁、底板等实心部分，不含井内空腔）。')
+    t_vol.Text = u', '.join(_u(x) for x in QCFG.get(u'well_vol_params', []))
+
+    # ---- ④ 楼板排除
+    p4 = _page(u'楼板排除')
+    _intro(p4, u'场地里的道路、绿化、开挖范围这类楼板不是结构混凝土，按下面的规则排除，结果里「已排除」标签页会列出来。', 44)
+    ex = _exclude_rules()
+    t_kw = _labeled(p4, u'类型名含这些字就排除', WF.TextBox(), u'逗号分隔。')
+    t_kw.Text = u', '.join(_u(x) for x in ex.get(u'floor_keywords', []))
+    c_ns = WF.CheckBox()
+    c_ns.Text = u'「结构」没勾选的楼板也排除'
+    c_ns.AutoSize = True
+    _labeled(p4, u'非结构楼板', c_ns)
+    c_ns.Checked = bool(ex.get(u'skip_nonstructural', True))
+
+    # ---- 底部按钮
+    foot = WF.Panel()
+    foot.Height = 52
+    foot.Padding = WF.Padding(12, 10, 12, 10)
+    rb = WF.FlowLayoutPanel()
+    rb.FlowDirection = WF.FlowDirection.RightToLeft
+    rb.WrapContents = False
+    rb.AutoSize = True
+    rb.AutoSizeMode = WF.AutoSizeMode.GrowAndShrink
+    result = [False]
+
+    def _btn(parent, text, cb, primary=False):
+        b = WF.Button()
+        b.Text = text
+        b.AutoSize = True
+        b.MinimumSize = SD.Size(92, 32)
+        b.Margin = WF.Padding(6, 0, 0, 0)
+        b.FlatStyle = WF.FlatStyle.Flat
+        b.FlatAppearance.BorderColor = SD.Color.FromArgb(210, 214, 220)
+        if primary:
+            b.BackColor = C_ACCENT
+            b.ForeColor = SD.Color.White
+            b.FlatAppearance.BorderColor = C_ACCENT
+        b.Click += (lambda s, a: cb())
+        parent.Controls.Add(b)
+        return b
+
+    def _save():
+        try:
+            deep = float((t_deep.Text or u'').strip())
+            if deep < 0 or deep > 100:
+                raise ValueError()
+        except Exception:
+            WF.MessageBox.Show(u'「深井阈值」要填 0–100 之间的数字（米）。', TITLE)
+            tabs.SelectedTab = p3
+            return
+        cfg = {u'scope': dict((k, bool(on[k])) for k, l, b in GROUPS),
+               u'extra_cats': [k[2:] for k, l in rows if k.startswith('x:') and on[k]],
+               u'fields': fields,
+               u'well_vol_params': _split_list(t_vol.Text)}
+        _qcfg_save(cfg)
+        d = dict(DEPTH_DEFAULTS)
+        d.update(DEPTH_CFG)
+        d[u'params'] = _split_list(t_dp.Text) or list(DEPTH_DEFAULTS[u'params'])
+        d[u'deep_m'] = deep
+        with io.open(DEPTH_SET, 'w', encoding='utf-8') as fp:
+            fp.write(json.dumps(d, ensure_ascii=False, indent=2))
+        DEPTH_CFG.clear()
+        DEPTH_CFG.update(d)
+        e = dict(EXCLUDE_DEFAULT)
+        e[u'floor_keywords'] = _split_list(t_kw.Text)
+        e[u'skip_nonstructural'] = bool(c_ns.Checked)
+        with io.open(EXCLUDE_FILE, 'w', encoding='utf-8') as fp:
+            fp.write(json.dumps(e, ensure_ascii=False, indent=2))
+        _EXCL.clear()
+        result[0] = True
+        f.Close()
+
+    def _defaults():
+        if WF.MessageBox.Show(u'把统计范围、自定义字段、井和楼板排除的设置都恢复成默认？（点保存后才生效）', TITLE,
+                              WF.MessageBoxButtons.YesNo) != WF.DialogResult.Yes:
+            return
+        for k, l in rows:
+            on[k] = not k.startswith('x:')
+        del fields[:]
+        _refill()
+        t_dp.Text = u', '.join(DEPTH_DEFAULTS[u'params'])
+        t_deep.Text = u'%g' % DEPTH_DEFAULTS[u'deep_m']
+        t_vol.Text = u', '.join(QTO_DEFAULTS[u'well_vol_params'])
+        t_kw.Text = u', '.join(EXCLUDE_DEFAULT[u'floor_keywords'])
+        c_ns.Checked = bool(EXCLUDE_DEFAULT[u'skip_nonstructural'])
+        _rebuild()
+
+    _btn(rb, u'取消', f.Close)
+    _btn(rb, u'保存', _save, primary=True)
+    lb = WF.FlowLayoutPanel()
+    lb.WrapContents = False
+    lb.AutoSize = True
+    lb.AutoSizeMode = WF.AutoSizeMode.GrowAndShrink
+    _btn(lb, u'恢复默认', _defaults)
+    _dock(foot, rb, WF.DockStyle.Right)
+    _dock(foot, lb, WF.DockStyle.Left)
+    _dock(f, foot, WF.DockStyle.Bottom)
+    _dock(f, tabs, WF.DockStyle.Fill)
+    _rebuild()
+    ff_fit(f).ShowDialog()
+    return result[0]
+
+
+def _compute(cands):
+    """按当前设置统计一遍。返回 state 字典；用户取消返回 None。"""
+    elems = [e for e in cands if _is_qto(e)]
+    res = _quantities(elems)
+    if res is None:
+        return None
+    tables, summary = _table_rows(res)
+    return {'res': res, 'tables': tables, 'summary': summary, 'n': len(elems), 'unc': _uncounted(_census(cands))}
 
 
 def main():
     try:
+        _qcfg_load()
         sel_ids = list(uidoc.Selection.GetElementIds())
-        elems, src_txt = _pick_elements(sel_ids)
-        if elems is None:
+        cands, src_txt = _pick_elements(sel_ids)
+        if cands is None:
             return
-        if not elems:
-            forms.alert(u"没有找到可统计的构件（梁柱墙板基础、钢筋、井、排管、导管、松木桩、垫层）。", title=TITLE)
-            return
-        res = _quantities(elems)
-        if res is None:
+        while True:
+            if any(_is_qto(e) for e in cands):
+                break
+            unc = _uncounted(_census(cands))
+            msg = u'%s里没有可统计的构件。' % src_txt
+            if not unc:
+                forms.alert(msg, title=TITLE)
+                return
+            msg += u'\n\n没统计的：' + u'、'.join(u'%s %d' % (x[0], x[1]) for x in unc[:8]) + u'\n\n要打开「设置」勾选统计范围吗？'
+            if not forms.alert(msg, title=TITLE, yes=True, no=True) or not _open_settings(cands):
+                return
+        state = _compute(cands)
+        if state is None:
             return          # 用户取消了统计（只读，没有改模型）
-        tables, summary = _table_rows(res)
-        if res['skipped']:
-            forms.alert(u'有 %d 个构件读取失败，已跳过。' % res['skipped'], title=TITLE)
-        extra = u''
-        if summary['wells']:
-            extra += u'，其中井 %d 口' % summary['wells']
-        if summary['excluded']:
-            extra += u'，已排除场地楼板 %d 块' % summary['excluded']
-        if _DROPPED[0]:
-            extra += u'，另有 %d 个选中的不在提量范围（未统计）' % _DROPPED[0]
-        _show_window(tables, summary, u'%s（%d 个构件%s）' % (src_txt, len(elems), extra), res)
+        _show_window(cands, src_txt, state)
     except Exception as e:
         forms.alert(u'提量过程发生异常：\n%s\n\n%s' % (e, traceback.format_exc()), title=TITLE)
 
