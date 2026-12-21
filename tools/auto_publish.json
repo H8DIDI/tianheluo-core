@@ -140,7 +140,10 @@
     "dim-text-copy",
     "rev-cloud-elements",
     "graphics-match",
-    "zu-cloud"
+    "zu-cloud",
+    "int-elevs",
+    "line-style-purge",
+    "text-increment"
   ],
   "dotnet": [
     "bank-break",
