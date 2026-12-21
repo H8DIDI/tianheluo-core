@@ -425,6 +425,9 @@
     "cad-audit": {"group": "模型检查与清理", "status": "beta"},
     "vt-usage": {"group": "模型检查与清理", "status": "beta"},
     "room-batch": {"group": "参数与族", "status": "beta"},
-    "elev-marker-clean": {"group": "模型检查与清理", "status": "beta"}
+    "elev-marker-clean": {"group": "模型检查与清理", "status": "beta"},
+    "dim-text-copy": {"group": "标注与标记", "status": "beta"},
+    "rev-cloud-elements": {"group": "图纸与导出", "status": "beta"},
+    "graphics-match": {"group": "视图与显示", "status": "beta"}
   }
 }
