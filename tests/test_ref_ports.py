@@ -979,5 +979,22 @@ cl = ns["classify"]
 check("elev 分类", cl(0, 4) == "empty" and cl(2, 4) == "partial" and cl(4, 4) == "full" and cl(1, 1) == "full")
 check("elev 报告", ns["report"](["empty", "full", "partial", "empty"]) == "共 4 个立面符号：空的 2 个，部分立面 1 个，完整 1 个。")
 
+# 尺寸文字复制
+ns = load("dim-text-copy")
+v = ns["pick_values"]({"Prefix": "EQ", "Suffix": None, "Above": "净", "Below": "", "ValueOverride": "x"}, ["前缀", "后缀", "上方文字"])
+check("dimtext 取值", v == {"Prefix": "EQ", "Suffix": "", "Above": "净"}, v)
+check("dimtext 描述", ns["describe"](v) == "前缀「EQ」，后缀（清空），上方文字「净」", ns["describe"](v))
+
+# 按构件画云线
+ns = load("rev-cloud-elements")
+r1 = ns["rect"]([(0, 0), (2, 1), (1, 3)], 0.5)
+check("cloud 外扩", r1 == (-0.5, -0.5, 2.5, 3.5))
+check("cloud 合并", ns["union"]([r1, (3, -2, 4, 0)]) == (-0.5, -2, 4, 3.5))
+check("cloud 角点", ns["corners"]((0, 0, 2, 1)) == [(0, 0), (2, 0), (2, 1), (0, 1)])
+
+# 图形替换格式刷
+ns = load("graphics-match")
+check("match 目标", ns["targets"](5, [3, 5, 4, 3]) == [3, 4] and ns["targets"](5, [5]) == [])
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
