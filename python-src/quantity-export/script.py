@@ -125,13 +125,17 @@ QTO_DEFAULTS = {
     u'说明': (u'scope：各统计范围开关（true 统计）；extra_cats：另外要统计的类别（BuiltInCategory 名，进「其他构件」表）；'
             u'fields：自定义字段 [{"name": 参数名, "mode": "group" 分组 / "sum" 求和}]；'
             u'well_vol_params：井体积参数名，按顺序找第一个有值的，都没有就按模型实体体积算；'
-            u'well_off：不统计的井系列（如「Y- 雨水井」「污水井」）。'),
+            u'well_off：不统计的井系列（如「Y- 雨水井」「污水井」）；tables_hidden：结果窗口里不显示的表。'),
     u'scope': dict((k, True) for k, l, b in GROUPS),
-    u'extra_cats': [],
+    u'extra_cats': ['OST_PipeCurves'],
     u'fields': [],
     u'well_vol_params': [u'井体积', u'体积'],
     u'well_off': [],
+    u'tables_hidden': [u'钢材', u'井汇总', u'井深统计', u'深井', u'桩与垫层', u'已排除'],
 }
+# 表的排列顺序；常用的五张（井明细、排管导管、管道、钢筋、混凝土）默认显示，其余在设置里勾选显示
+TABLE_ORDER = [u'井明细', u'排管导管', u'管道', u'钢筋', u'混凝土', u'钢材', u'井汇总', u'井深统计', u'深井', u'桩与垫层', u'已排除']
+DEFAULT_OTHER_TABLES = [u'管道']
 QCFG = {}
 # 这些类别不是实体构件（线、组、链接、系统、基点等），不列进「未统计」
 _NOISE_CATS = set(['OST_Lines', 'OST_SketchLines', 'OST_IOSModelGroups', 'OST_RvtLinks', 'OST_Cameras',
@@ -155,7 +159,7 @@ def _qcfg_load():
             with io.open(QTO_SET, 'r', encoding='utf-8-sig') as f:
                 d = json.load(f)
             s[u'scope'].update(d.get(u'scope') or {})
-            for k in (u'extra_cats', u'fields', u'well_vol_params', u'well_off'):
+            for k in (u'extra_cats', u'fields', u'well_vol_params', u'well_off', u'tables_hidden'):
                 if isinstance(d.get(k), list):
                     s[k] = d[k]
     except Exception:
@@ -360,6 +364,8 @@ def _group_label(g, cat_name=u''):
         return GROUP_LABEL[g]
     if g == 'x:OST_GenericModel':
         return u'常规模型（不是井的）'
+    if g == 'x:OST_PipeCurves':
+        return u'管道'
     if g.startswith(u'well:'):
         return u'井 · ' + g[5:]
     return cat_name or g[2:]
@@ -602,6 +608,16 @@ def _volume_m3(e):
     if p is not None and p.HasValue and p.AsDouble() > 0:
         return p.AsDouble() * FT3_TO_M3
     return _geom_m3(e)                          # 体积参数取不到（嵌套族等）：累加几何实体
+
+
+# 管道、风管这类：体积只取参数，不读几何（几千根读几何太慢，管道的实体体积也没什么用）
+_NO_GEOM_VOL = set(['x:OST_PipeCurves', 'x:OST_DuctCurves', 'x:OST_FlexPipeCurves', 'x:OST_FlexDuctCurves',
+                    'x:OST_PipeFitting', 'x:OST_DuctFitting', 'x:OST_ConduitFitting', 'x:OST_CableTray', 'x:OST_CableTrayFitting'])
+
+
+def _param_volume_m3(e):
+    p = e.get_Parameter(DB.BuiltInParameter.HOST_VOLUME_COMPUTED)
+    return p.AsDouble() * FT3_TO_M3 if (p is not None and p.HasValue) else 0.0
 
 
 def _well_volume_m3(e):
@@ -909,9 +925,13 @@ def _add_one(e, res, g=None):
     if g and g.startswith('x:'):                                # 设置里另加的类别
         f, t = _ftname(e)
         typ = (f + u' / ' + t) if (f and t) else (t or f or _type_name(e))
+        if g == 'x:OST_PipeCurves':                         # 管道按管径分行
+            dp = e.get_Parameter(DB.BuiltInParameter.RBS_PIPE_DIAMETER_PARAM)
+            if dp is not None and dp.HasValue:
+                typ += u' / Φ%g' % round(dp.AsDouble() * FT_TO_MM, 1)
         a = res['other'].setdefault((_group_label(g, _u(e.Category.Name)), typ) + gv, [0, 0.0, 0.0, 0.0] + [0.0] * len(sv))
         a[0] += 1                                               # 数量 体积 长度 面积 求和字段…
-        a[1] += _volume_m3(e)
+        a[1] += _param_volume_m3(e) if g in _NO_GEOM_VOL else _volume_m3(e)
         a[2] += _length_m(e)
         ap = e.get_Parameter(DB.BuiltInParameter.HOST_AREA_COMPUTED)
         if ap is not None and ap.HasValue:
@@ -1040,82 +1060,101 @@ def _table_rows(res):
             wvol += vol
         detail.append([mk, lab, f, t, L if L else u'', W if W else u'', round(d) if d else u'', int(step) if step else u'',
                        _r(vol), vsrc, _r(bot), _r(top)] + list(gv) + [(round(x, 3) if x is not None else u'') for x in sv] + [eid])
-    if by:
-        def _k(k):
-            return (k[0], k[1], k[2], k[3] or 0, k[4] or 0, k[5] or 0)
-        wrows = []
-        for k in sorted(by, key=_k):
-            n, dmin, dmax, bmin, vs = by[k]
-            wrows.append([k[0], k[1], k[2], k[3] or u'', k[4] or u'', int(k[5]) if k[5] else u'未取到深度', n,
-                          round(dmin) if dmin else u'', round(dmax) if dmax else u'', _r(bmin), round(vs, 3) if vs else u''])
-        tables.append((u'井汇总', [u'系列', u'族', u'类型', u'长(mm)', u'宽(mm)', u'深度档(mm)', u'数量', u'最小井深(mm)', u'最大井深(mm)', u'最低井底标高(m)', u'体积合计(m³)'], wrows,
-                       [u'合计', u'', u'', u'', u'', u'', len(res['wells']), u'', u'', u'', round(wvol, 3)]))
-        tables.append((u'井明细', [u'井号', u'系列', u'族', u'类型', u'长(mm)', u'宽(mm)', u'井内深度(mm)', u'深度档(mm)', u'体积(m³)', u'体积来源',
-                                 u'井底标高(m)', u'井盖面标高(m)'] + gf + sf + [u'构件ID'], detail,
-                       [u'合计', u'', u'', u'', u'', u'', u'', u'', round(wvol, 3), u'', u'', u''] + [u''] * ng
-                       + [_sum_col(detail, 12 + ng + j) for j in range(len(sf))] + [u'']))
-    if by:
-        def _stat(vs):
-            v = [x for x in vs if x]
-            if not v:
-                return [len(vs), 0, u'', u'', u'', 0, len(vs)]
-            return [len(vs), len(v), round(min(v)), round(max(v)), round(sum(v) / len(v)), len(set(round(x) for x in v)), len(vs) - len(v)]
-        sg = {}
-        sord = []
-        for w in wells:
-            lab, f, t, d = w[1], w[2], w[3], w[4]
-            for key in ((lab, u'（该系列全部）', u''), (lab, f, t)):
-                if key not in sg:
-                    sg[key] = []
-                    sord.append(key)
-                sg[key].append(d)
-        srows = [[k[0], k[1], k[2]] + _stat(sg[k]) for k in sorted(sord, key=lambda k: (k[0], k[1] != u'（该系列全部）', k[1], k[2]))]
-        tables.append((u'井深统计', [u'系列', u'族', u'类型', u'口数', u'有深度', u'最小(mm)', u'最大(mm)', u'平均(mm)', u'不同取值数', u'缺深度'], srows, None))
-        deep_mm = float(DEPTH_CFG.get(u'deep_m', 4.0)) * 1000.0
-        drows = [[w[0], w[1], w[2], w[3], round(w[4]), _r(w[8]), w[5]] for w in
-                 sorted(res['wells'], key=lambda w: -(w[4] or 0)) if w[4] and w[4] >= deep_mm - 1e-6]
-        if drows:
-            tables.append((u'深井≥%gm' % (deep_mm / 1000.0), [u'井号', u'系列', u'族', u'类型', u'井深(mm)', u'井底标高(m)', u'构件ID'], drows, None))
-    if res['banks']:
-        brows, tl, th, tv = [], 0.0, 0.0, 0.0
-        for k in sorted(res['banks']):
-            n, L, h, vol, lo, hi = res['banks'][k]
-            brows.append([k[0], k[1], k[2], n, round(L, 2), round(L / n, 2) if n else u'', h if h else u'', round(L * h, 1) if h else u'',
-                          round(vol, 3) if vol else u'', _r(lo), _r(hi)])
-            tl += L
-            th += L * h
-            tv += vol
-        tables.append((u'排管导管', [u'类别', u'族', u'类型', u'根数', u'总长度(m)', u'平均单根长(m)', u'孔数', u'孔·米', u'混凝土体积(m³)', u'最低底标高(m)', u'最高顶标高(m)'], brows,
-                       [u'合计', u'', u'', sum(a[0] for a in res['banks'].values()), round(tl, 2), u'', u'', round(th, 1), round(tv, 3), u'', u'']))
-    if res['piles']:
-        prows = []
-        for k, v in sorted(res['piles'].items()):
-            m = _THICK.search(k[1])
-            area = (v[1] / (int(m.group(1)) / 1000.0)) if (k[0] == u'垫层' and m and v[1]) else None
-            prows.append([k[0], k[1], v[0], round(v[1], 3) if k[0] == u'垫层' else u'', _r(area, 1), round(v[2], 2) if k[0] == u'松木桩' else u'',
-                          _r(v[3]), _r(v[4])])
-        tables.append((u'桩与垫层', [u'项目', u'族 / 类型', u'数量', u'体积(m³)', u'面积(m²，体积÷厚度)', u'桩总长(m)', u'最低标高(m)', u'最高标高(m)'], prows, None))
-    if res['other']:
+    def _k(k):
+        return (k[0], k[1], k[2], k[3] or 0, k[4] or 0, k[5] or 0)
+    wrows = []
+    for k in sorted(by, key=_k):
+        n, dmin, dmax, bmin, vs = by[k]
+        wrows.append([k[0], k[1], k[2], k[3] or u'', k[4] or u'', int(k[5]) if k[5] else u'未取到深度', n,
+                      round(dmin) if dmin else u'', round(dmax) if dmax else u'', _r(bmin), round(vs, 3) if vs else u''])
+    tables.append((u'井汇总', [u'系列', u'族', u'类型', u'长(mm)', u'宽(mm)', u'深度档(mm)', u'数量', u'最小井深(mm)', u'最大井深(mm)', u'最低井底标高(m)', u'体积合计(m³)'], wrows,
+                   [u'合计', u'', u'', u'', u'', u'', len(res['wells']), u'', u'', u'', round(wvol, 3)]))
+    tables.append((u'井明细', [u'井号', u'系列', u'族', u'类型', u'长(mm)', u'宽(mm)', u'井内深度(mm)', u'深度档(mm)', u'体积(m³)', u'体积来源',
+                             u'井底标高(m)', u'井盖面标高(m)'] + gf + sf + [u'构件ID'], detail,
+                   [u'合计', u'', u'', u'', u'', u'', u'', u'', round(wvol, 3), u'', u'', u''] + [u''] * ng
+                   + [_sum_col(detail, 12 + ng + j) for j in range(len(sf))] + [u'']))
+    def _stat(vs):
+        v = [x for x in vs if x]
+        if not v:
+            return [len(vs), 0, u'', u'', u'', 0, len(vs)]
+        return [len(vs), len(v), round(min(v)), round(max(v)), round(sum(v) / len(v)), len(set(round(x) for x in v)), len(vs) - len(v)]
+    sg = {}
+    sord = []
+    for w in wells:
+        lab, f, t, d = w[1], w[2], w[3], w[4]
+        for key in ((lab, u'（该系列全部）', u''), (lab, f, t)):
+            if key not in sg:
+                sg[key] = []
+                sord.append(key)
+            sg[key].append(d)
+    srows = [[k[0], k[1], k[2]] + _stat(sg[k]) for k in sorted(sord, key=lambda k: (k[0], k[1] != u'（该系列全部）', k[1], k[2]))]
+    tables.append((u'井深统计', [u'系列', u'族', u'类型', u'口数', u'有深度', u'最小(mm)', u'最大(mm)', u'平均(mm)', u'不同取值数', u'缺深度'], srows, None))
+    deep_mm = float(DEPTH_CFG.get(u'deep_m', 4.0)) * 1000.0
+    drows = [[w[0], w[1], w[2], w[3], round(w[4]), _r(w[8]), w[5]] for w in
+             sorted(res['wells'], key=lambda w: -(w[4] or 0)) if w[4] and w[4] >= deep_mm - 1e-6]
+    tables.append((u'深井≥%gm' % (deep_mm / 1000.0), [u'井号', u'系列', u'族', u'类型', u'井深(mm)', u'井底标高(m)', u'构件ID'], drows, None))
+    brows, tl, th, tv = [], 0.0, 0.0, 0.0
+    for k in sorted(res['banks']):
+        n, L, h, vol, lo, hi = res['banks'][k]
+        brows.append([k[0], k[1], k[2], n, round(L, 2), round(L / n, 2) if n else u'', h if h else u'', round(L * h, 1) if h else u'',
+                      round(vol, 3) if vol else u'', _r(lo), _r(hi)])
+        tl += L
+        th += L * h
+        tv += vol
+    tables.append((u'排管导管', [u'类别', u'族', u'类型', u'根数', u'总长度(m)', u'平均单根长(m)', u'孔数', u'孔·米', u'混凝土体积(m³)', u'最低底标高(m)', u'最高顶标高(m)'], brows,
+                   [u'合计', u'', u'', sum(a[0] for a in res['banks'].values()), round(tl, 2), u'', u'', round(th, 1), round(tv, 3), u'', u'']))
+    prows = []
+    for k, v in sorted(res['piles'].items()):
+        m = _THICK.search(k[1])
+        area = (v[1] / (int(m.group(1)) / 1000.0)) if (k[0] == u'垫层' and m and v[1]) else None
+        prows.append([k[0], k[1], v[0], round(v[1], 3) if k[0] == u'垫层' else u'', _r(area, 1), round(v[2], 2) if k[0] == u'松木桩' else u'',
+                      _r(v[3]), _r(v[4])])
+    tables.append((u'桩与垫层', [u'项目', u'族 / 类型', u'数量', u'体积(m³)', u'面积(m²，体积÷厚度)', u'桩总长(m)', u'最低标高(m)', u'最高标高(m)'], prows, None))
+    other_by = {}                                # 设置里另加的类别：每个类别一张表（管道、风管……）
+    for k, v in sorted(res['other'].items()):
+        other_by.setdefault(k[0], []).append((k, v))
+    cats = list(other_by)
+    for cat in DEFAULT_OTHER_TABLES:
+        if cat not in other_by and cat not in cats:
+            cats.append(cat)                         # 常用的（管道）没数据也出表头
+    for cat in cats:
+        items = other_by.get(cat, [])
         orows = []
-        for k, v in sorted(res['other'].items()):
-            orows.append(list(k[:2]) + list(k[2:2 + ng]) + [v[0], round(v[1], 3) if v[1] else u'', round(v[2], 2) if v[2] else u'',
-                                                           round(v[3], 2) if v[3] else u''] + _sums(v, 4))
-        no = 2 + ng
-        tables.append((u'其他构件', [u'类别', u'族 / 类型'] + gf + [u'数量', u'体积(m³)', u'长度(m)', u'面积(m²)'] + sfh, orows,
-                       [u'合计', u''] + [u''] * ng + [sum(v[0] for v in res['other'].values()), _sum_col(orows, no + 1), _sum_col(orows, no + 2),
-                                                     _sum_col(orows, no + 3)] + [_sum_col(orows, no + 4 + j) for j in range(len(sf))]))
-    if res['excluded']:
-        erows = [[k[0], k[1], k[2], v[0], round(v[1], 1), round(v[2], 1)] for k, v in sorted(res['excluded'].items())]
-        tables.append((u'已排除', [u'类别', u'类型', u'排除原因', u'数量', u'体积(m³)', u'面积(m²)'], erows,
-                       [u'合计', u'', u'', sum(v[0] for v in res['excluded'].values()), round(sum(v[1] for v in res['excluded'].values()), 1),
-                        round(sum(v[2] for v in res['excluded'].values()), 1)]))
+        for k, v in items:
+            orows.append([k[1]] + list(k[2:2 + ng]) + [v[0], round(v[2], 2) if v[2] else u'', round(v[1], 3) if v[1] else u'',
+                                                       round(v[3], 2) if v[3] else u''] + _sums(v, 4))
+        no = 1 + ng
+        tables.append((cat, [u'族 / 类型'] + gf + [u'数量', u'长度(m)', u'体积(m³)', u'面积(m²)'] + sfh, orows,
+                       [u'合计'] + [u''] * ng + [sum(v[0] for k, v in items), _sum_col(orows, no + 1), _sum_col(orows, no + 2),
+                                                 _sum_col(orows, no + 3)] + [_sum_col(orows, no + 4 + j) for j in range(len(sf))]))
+    erows = [[k[0], k[1], k[2], v[0], round(v[1], 1), round(v[2], 1)] for k, v in sorted(res['excluded'].items())]
+    tables.append((u'已排除', [u'类别', u'类型', u'排除原因', u'数量', u'体积(m³)', u'面积(m²)'], erows,
+                   [u'合计', u'', u'', sum(v[0] for v in res['excluded'].values()), round(sum(v[1] for v in res['excluded'].values()), 1),
+                    round(sum(v[2] for v in res['excluded'].values()), 1)]))
     summary = {'conc': conc_sum, 'steel': steel_sum, 'rebar': rebar_sum,
                'wells': len(res['wells']), 'banks': sum(a[0] for a in res['banks'].values()),
                'piles': sum(v[0] for k, v in res['piles'].items() if k[0] == u'松木桩'),
                'pads': sum(v[0] for k, v in res['piles'].items() if k[0] == u'垫层'),
                'excluded': sum(v[0] for v in res['excluded'].values()),
                'well_vol': wvol, 'other': sum(v[0] for v in res['other'].values())}
+    tables.sort(key=lambda tb: _tkey_rank(_tkey(tb[0])))
     return tables, summary
+
+
+def _tkey(title):
+    """表的固定名字（「深井≥4m」这种带阈值的统一叫「深井」），用于设置里选显示哪些表。"""
+    return u'深井' if title.startswith(u'深井') else title
+
+
+def _tkey_rank(k):
+    return TABLE_ORDER.index(k) if k in TABLE_ORDER else TABLE_ORDER.index(u'管道') + 0.5
+
+
+def _visible(tables):
+    """按设置去掉不显示的表；全被去掉时还是给出全部，免得窗口空着。"""
+    hid = set(QCFG.get(u'tables_hidden') or [])
+    out = [tb for tb in tables if _tkey(tb[0]) not in hid]
+    return out or tables
 
 
 # ============================================================
@@ -1324,7 +1363,7 @@ def _show_window(cands, src_txt, state):
             path = _ask_save_path()
             if not path:
                 return
-            _write_xlsx(state['tables'], path)
+            _write_xlsx(_visible(state['tables']), path)
             forms.alert(u'已导出：\n' + path, title=TITLE)
         except Exception as ex:
             forms.alert(u'导出失败：\n%s' % ex, title=TITLE)
@@ -1359,7 +1398,7 @@ def _show_window(cands, src_txt, state):
 
     def _fill():
         """按 state 里的结果刷新标签页、提示行。"""
-        res, tables = state['res'], state['tables']
+        res, tables = state['res'], _visible(state['tables'])
         form.Text = u'%s — %s（统计 %d 个构件）' % (TITLE, src_txt, state['n'])
         tabs.SuspendLayout()
         tabs.TabPages.Clear()
@@ -1715,6 +1754,25 @@ def _open_settings(cands=None):
                      u'逗号分隔。族里有这些参数就直接用；都没有就按模型实体算（井壁、底板等实心部分，不含井内空腔）。')
     t_vol.Text = u', '.join(_u(x) for x in QCFG.get(u'well_vol_params', []))
 
+    # ---- ③ 显示的表格
+    p5 = _page(u'显示的表格')
+    _intro(p5, u'勾上的表在结果窗口里显示（导出 Excel 也只导这些）。默认显示井明细、排管导管、管道、钢筋、混凝土；'
+               u'在「统计范围」里另加的类别（风管等）各有一张表，也在这里选。', 46)
+    hid = set(QCFG.get(u'tables_hidden') or [])
+    tnames = list(TABLE_ORDER)
+    for k, l in rows:
+        if k.startswith('x:') and on[k] and l not in tnames:
+            tnames.insert(tnames.index(u'管道') + 1, l)
+    clb = WF.CheckedListBox()
+    clb.CheckOnClick = True
+    clb.BorderStyle = WF.BorderStyle.FixedSingle
+    clb.IntegralHeight = False
+    for x in tnames:
+        clb.Items.Add(x, x not in hid)
+    _dock(p5, clb, WF.DockStyle.Fill)
+    tabs.TabPages.Remove(p5)
+    tabs.TabPages.Insert(1, p5)               # 放在「统计范围」后面
+
     # ---- ④ 楼板排除
     p4 = _page(u'楼板排除')
     _intro(p4, u'场地里的道路、绿化、开挖范围这类楼板不是结构混凝土，按下面的规则排除，结果里「已排除」标签页会列出来。', 44)
@@ -1769,6 +1827,7 @@ def _open_settings(cands=None):
                u'well_off': [k[5:] for k, l in rows if k.startswith(u'well:') and not on[k]],
                u'extra_cats': [k[2:] for k, l in rows if k.startswith('x:') and on[k]],
                u'fields': fields,
+               u'tables_hidden': [x for i, x in enumerate(tnames) if not clb.GetItemChecked(i)],
                u'well_vol_params': _split_list(t_vol.Text)}
         _qcfg_save(cfg)
         d = dict(DEPTH_DEFAULTS)
@@ -1793,7 +1852,7 @@ def _open_settings(cands=None):
                               WF.MessageBoxButtons.YesNo) != WF.DialogResult.Yes:
             return
         for k, l in rows:
-            on[k] = not k.startswith('x:')
+            on[k] = (k[2:] in QTO_DEFAULTS[u'extra_cats']) if k.startswith('x:') else True
         del fields[:]
         _refill()
         t_dp.Text = u', '.join(DEPTH_DEFAULTS[u'params'])
@@ -1801,6 +1860,8 @@ def _open_settings(cands=None):
         t_vol.Text = u', '.join(QTO_DEFAULTS[u'well_vol_params'])
         t_kw.Text = u', '.join(EXCLUDE_DEFAULT[u'floor_keywords'])
         c_ns.Checked = bool(EXCLUDE_DEFAULT[u'skip_nonstructural'])
+        for i, x in enumerate(tnames):
+            clb.SetItemChecked(i, x not in QTO_DEFAULTS[u'tables_hidden'])
         _rebuild()
 
     _btn(rb, u'取消', f.Close)
