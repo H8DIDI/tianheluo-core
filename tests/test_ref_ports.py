@@ -224,7 +224,17 @@ check("news Atom 时间", ns["parse_time"]("2026-12-18T08:05:00Z") == "2026-12-1
 m = ns["merge_items"]([{"link": "a", "time": "1"}], [{"link": "a", "time": "3"}, {"link": "b", "time": "2"}])
 check("news 去重排序", [x["link"] for x in m] == ["a", "b"] and m[0]["time"] == "3", m)
 check("news 地址校验", ns["valid_feed_url"]("https://sspai.com/feed") and not ns["valid_feed_url"]("ftp://x"))
-check("news 默认订阅地址都合法", all(ns["valid_feed_url"](u) for g, n, u in ns["DEFAULT_FEEDS"]))
+check("news 默认订阅地址都合法", all(ns["valid_feed_url"](u) for g, n, u in ns["DEFAULT_FEEDS"] + ns["EXTRA_FEEDS"]))
+_all = [u for g, n, u in ns["DEFAULT_FEEDS"] + ns["EXTRA_FEEDS"]]
+check("news 内置源不重复", len(_all) == len(set(_all)))
+cfg = {}
+check("news 首次装默认源", ns["sync_default_feeds"](cfg, ns["DEFAULT_FEEDS"]) == len(ns["DEFAULT_FEEDS"]))
+cfg["feeds"] = cfg["feeds"][1:]   # 用户删掉第一个
+check("news 删过的默认源不加回", ns["sync_default_feeds"](cfg, ns["DEFAULT_FEEDS"]) == 0)
+old = {"feeds": [{"group": "科技", "name": "少数派", "url": "https://sspai.com/feed"}]}
+check("news 老配置补上新默认源", ns["sync_default_feeds"](old, [("科技", "少数派", "https://sspai.com/feed"), ("x", "新", "https://a.b/c")]) == 1)
+ch = ns["catalog_choices"](old["feeds"], [("科技", "少数派", "https://sspai.com/feed"), ("x", "y", "https://y.z/f")])
+check("news 添加列表只列未订阅", [c[1][2] for c in ch] == ["https://y.z/f"], ch)
 
 ns = load("view-snap")
 pts = ns["arrow_head"](0, 0, 10, 0, 2)
