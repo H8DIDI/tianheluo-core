@@ -119,7 +119,13 @@ public class OpenLauncher : IExternalCommand
     {
         var win = new LauncherWindow();
         PyBridge.AttachToRevit(win);
-        win.ShowDialog();
+        try { win.ShowDialog(); }
+        catch (Exception ex)
+        {
+            // 插件中心自身出错不能把 Revit 带崩：提示并记下来，功能区照常同步
+            TaskDialog.Show("天河落 · 插件中心出错", ex.GetType().Name + ": " + ex.Message + "\n\n可以重新打开插件中心再试；反复出现请点「反馈」或把下面的信息发给作者。\n\n" + ex);
+            try { win.Close(); } catch { }
+        }
         App.SyncRibbon(); // 装/卸/停用后，功能区立刻跟上，不用重启
         if (win.EggRequested) return Egg.Launch(data, ref message);   // 彩蛋：连点 Logo 5 次
         if (win.RunTarget is { } p) return HotLoader.Run(p, data, ref message, elements);

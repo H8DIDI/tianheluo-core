@@ -602,14 +602,27 @@ public static class Store
         if (doc.RootElement.TryGetProperty("groups", out var gs) && gs.ValueKind == JsonValueKind.Array)
         {
             var groups = new List<string>();
+            var colors = new Dictionary<string, string>();
             foreach (var g in gs.EnumerateArray())
-                if (g.ValueKind == JsonValueKind.Object && g.TryGetProperty("name", out var n) && n.GetString() is { Length: > 0 } name) groups.Add(name);
-            if (groups.Count > 0) _groups = groups;
+                if (g.ValueKind == JsonValueKind.Object && g.TryGetProperty("name", out var n) && n.GetString() is { Length: > 0 } name)
+                {
+                    groups.Add(name);
+                    if (g.TryGetProperty("color", out var col) && col.ValueKind == JsonValueKind.String && col.GetString() is { Length: > 0 } hex) colors[name] = hex;
+                }
+            if (groups.Count > 0) { _groups = groups; _groupColors = colors; }
         }
         return JsonSerializer.Deserialize<List<CatalogItem>>(doc.RootElement.GetProperty("plugins").GetRawText(), Json) ?? new();
     }
 
     static List<string>? _groups;
+    static Dictionary<string, string> _groupColors = new();
+    /// <summary>分类的主题色（商店清单 groups 里的 color）；插件没写 color 时图标用它，新分类不用改宿主。</summary>
+    public static string? GroupColor(string? category)
+    {
+        if (string.IsNullOrEmpty(category)) return null;
+        if (_groups == null) Cached("");
+        return _groupColors.TryGetValue(category!, out var c) ? c : null;
+    }
     /// <summary>商店的分类顺序（清单里的 groups，与网站一致）；还没读到清单时为空。</summary>
     public static IReadOnlyList<string> Groups { get { if (_groups == null) Cached(""); return _groups ?? new List<string>(); } }
 

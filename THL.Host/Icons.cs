@@ -78,7 +78,8 @@ public static class Icons
     {
         var glyph = !string.IsNullOrWhiteSpace(m.Glyph) ? m.Glyph : GuessGlyph(m.Name);
         var color = !string.IsNullOrWhiteSpace(m.Color) ? m.Color
-                  : CategoryColor.TryGetValue(m.Category ?? "", out var hex) ? hex : "#3B9BFF";
+                  : CategoryColor.TryGetValue(m.Category ?? "", out var hex) ? hex
+                  : Store.GroupColor(m.Category) ?? "#3B9BFF";
         var key = "gen|" + glyph + "|" + color + "|" + px;
         if (_cache.TryGetValue(key, out var hit)) return hit;
         Color c;
