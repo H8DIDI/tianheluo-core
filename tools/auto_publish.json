@@ -133,6 +133,7 @@
     "beam-end-disallow-join",
     "beam-split-at-cross",
     "project-element-count",
+    "show-grids-basepoint-3d",
     "road-builder",
     "vt-usage",
     "room-batch",
