@@ -33,7 +33,12 @@ public sealed class LauncherWindow : Window
     readonly Button _checkBtn = MakeButton("检查更新", false), _updateAll = MakeButton("全部更新", true);
     bool _busy;
     /// <summary>这次打开窗口后是否已联网读过商店清单（读过就不再重复下载）。</summary>
-    Task<(List<CatalogItem> Catalog, Dictionary<string, long> Counts)>? _catalogTask;
+    // 商店清单和下载数整个 Revit 进程共用：10 分钟内再打开插件中心不重复下载（手动「检查更新」除外）
+    static Task<(List<CatalogItem> Catalog, Dictionary<string, long> Counts)>? _catalogTask;
+    static DateTime _catalogAt;
+    static Task<HostRelease?>? _hostTask;
+    static DateTime _hostAt;
+    static readonly TimeSpan ReuseFor = TimeSpan.FromMinutes(10);
     /// <summary>分类筛选：空 = 全部。</summary>
     string _category = "";
     readonly WrapPanel _cats = new() { Margin = new Thickness(20, 8, 20, 0) };
@@ -255,7 +260,7 @@ public sealed class LauncherWindow : Window
 #if THL_ACAD
             toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。"); App.SyncRibbon(); Render(); };
 #else
-            toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。功能区按钮在重启 Revit 后更新。"); Render(); };
+            toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。关闭插件中心后功能区按钮跟着更新。"); Render(); };
 #endif
             var del = MakeButton("卸载", false);
             del.Click += (_, _) =>
@@ -502,13 +507,16 @@ public sealed class LauncherWindow : Window
     /// force=true（手动「检查更新」）或上次失败时重新读。结果在界面线程上写回。</summary>
     async Task RefreshCatalogAsync(bool force)
     {
-        if (force || _catalogTask == null || _catalogTask.IsFaulted || _catalogTask.IsCanceled)
+        if (force || _catalogTask == null || _catalogTask.IsFaulted || _catalogTask.IsCanceled || DateTime.UtcNow - _catalogAt > ReuseFor)
+        {
+            _catalogAt = DateTime.UtcNow;
             _catalogTask = Task.Run(async () =>
             {
                 var cat = await Store.FetchCatalogAsync();
                 var counts = await Store.FetchDownloadCountsAsync();
                 return (cat, counts);
             });
+        }
         var r = await _catalogTask;
         _catalog = r.Catalog; _counts = r.Counts;
     }
@@ -557,11 +565,17 @@ public sealed class LauncherWindow : Window
                 catch (Exception ex) { return Store.Describe(ex); }
             }
             var tCat = Cat();
-            var tHost = Task.Run(async () =>
+            if (!silent || _hostTask == null || _hostTask.IsFaulted || _hostTask.IsCanceled || DateTime.UtcNow - _hostAt > ReuseFor)
             {
-                try { _hostRelease = await HostUpdater.CheckAsync(); return (string?)null; }
+                _hostAt = DateTime.UtcNow;
+                _hostTask = Task.Run(HostUpdater.CheckAsync);
+            }
+            async Task<string?> Host()
+            {
+                try { _hostRelease = await _hostTask!; return null; }
                 catch (Exception ex) { return Store.Describe(ex); }
-            });
+            }
+            var tHost = Host();
             var catErr = await tCat; var hostErr = await tHost;
             if (catErr == null) App.SyncRibbon();   // 商店里改了名字/一句话，功能区按钮跟着变（回到界面线程后才做）
             UpdateBanner(); Render();
