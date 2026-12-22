@@ -24,10 +24,12 @@ static class M {
   var lines=new List<string>();
   foreach(var api in a.Skip(2)){ var pe=new PEReader(File.OpenRead(api)); var r=pe.GetMetadataReader(); var p=new P{R=r};
    foreach(var th in r.TypeDefinitions){ var td=r.GetTypeDefinition(th); if(((int)td.Attributes&7)!=1) continue;
-    var fn=p.GetTypeFromDefinition(r,th,0); lines.Add("T "+fn); var seen=new HashSet<string>();
+    var fn=p.GetTypeFromDefinition(r,th,0); lines.Add("T "+fn); try{ if(td.BaseType.Kind==HandleKind.TypeDefinition) lines.Add("B "+fn+" "+p.GetTypeFromDefinition(r,(TypeDefinitionHandle)td.BaseType,0)); }catch{} var seen=new HashSet<string>();
     foreach(var mh in td.GetMethods()){ var m=r.GetMethodDefinition(mh); var mn=r.GetString(m.Name); if(((int)m.Attributes&7)<4) continue;
      if(mn==".ctor"){ int n=0; foreach(var ph in m.GetParameters()) if(r.GetParameter(ph).SequenceNumber>0)n++; lines.Add($"C {fn}/{n}"); continue;}
-     if(mn==".cctor")continue; if(seen.Add(mn)) lines.Add($"M {fn}.{mn}"); }
+     if(mn==".cctor")continue; if(seen.Add(mn)) lines.Add($"M {fn}.{mn}");
+     // S 行：方法的参数个数和是否静态，给 tools/api_call_check.py 核对调用写法用（api_year_scan.py 不读）
+     try{ int n=0; foreach(var ph in m.GetParameters()) if(r.GetParameter(ph).SequenceNumber>0)n++; var sg=m.DecodeSignature(p,null); lines.Add($"S {fn}.{mn}/{Math.Max(n,sg.ParameterTypes.Length)}/{(((int)m.Attributes&0x10)!=0?1:0)}/{sg.ParameterTypes.Count(x=>x.EndsWith("&"))}"); }catch{} }
     foreach(var ph in td.GetProperties()){ var mn=r.GetString(r.GetPropertyDefinition(ph).Name); if(seen.Add(mn)) lines.Add($"M {fn}.{mn}"); }
     foreach(var fh in td.GetFields()){ var f=r.GetFieldDefinition(fh); if(((int)f.Attributes&7)>=4){ var mn=r.GetString(f.Name); if(mn=="value__")continue; if(seen.Add(mn)) lines.Add($"M {fn}.{mn}"); } }
     foreach(var eh in td.GetEvents()){ var mn=r.GetString(r.GetEventDefinition(eh).Name); if(seen.Add(mn)) lines.Add($"M {fn}.{mn}"); } } }

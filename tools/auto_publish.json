@@ -163,7 +163,18 @@
     "opening-detail",
     "car-ramp",
     "legend-labels",
-    "dim-freeze"
+    "dim-freeze",
+    "sheet-layout",
+    "rev-manager",
+    "excel-table",
+    "sheet-qa",
+    "bulk-rename",
+    "param-grid",
+    "param-flow",
+    "match-props",
+    "schedule-kit",
+    "layer-text",
+    "param-audit"
   ],
   "dotnet": [
     "bank-break",
