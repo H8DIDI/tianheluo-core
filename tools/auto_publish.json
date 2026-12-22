@@ -173,7 +173,8 @@
     "well-depth",
     "road-builder",
     "mep-opening",
-    "batch-upgrade"
+    "batch-upgrade",
+    "dim-split-merge"
   ],
   "acad": [
     "dwg-audit",

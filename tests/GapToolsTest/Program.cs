@@ -1,4 +1,5 @@
 using KaifaTools.BatchUpgrade;
+using KaifaTools.DimSplitMerge;
 using KaifaTools.MepOpening;
 
 int fail = 0;
@@ -46,6 +47,23 @@ bool Near(double a, double b, double e = 0.01) => Math.Abs(a - b) < e;
     Check("默认目标", UpgradePlan.DefaultTarget(@"D:\族库\", 2026) == @"D:\族库_Revit2026" && UpgradePlan.DefaultTarget(@"D:\", 2026) == @"D:\升级_Revit2026", UpgradePlan.DefaultTarget(@"D:\", 2026));
     Check("包含关系", UpgradePlan.Within(@"D:\a\b", @"d:\A") && UpgradePlan.Within(@"D:\a", @"D:\a\") && !UpgradePlan.Within(@"D:\ab", @"D:\a"));
     Check("相对路径", UpgradePlan.Relative(@"D:\a\b\c.rfa", @"D:\a\") == @"b\c.rfa" && UpgradePlan.Relative(@"D:\c.rfa", @"D:\") == "c.rfa");
+}
+
+// ───────────── 尺寸拆分合并 ─────────────
+{
+    // 参照顺序打乱时要能认出每个参照的位置，等间距、对称的也要认对
+    double[][] cases = { new double[] { 0, 3, 5, 9 }, new double[] { 0, 1, 2 }, new double[] { 2, 0, 1 }, new double[] { 1, 0, 2 }, new double[] { 7, -2, 3, 1, 12 }, new double[] { 0, 1, 2, 3, 4 }, new double[] { 2, 4, 0, 3, 1 } };
+    foreach (var p in cases)
+    {
+        var mids = p.Skip(1).Select(x => (x + p[0]) / 2).ToList();
+        var got = DimMath.Solve(mids, p.OrderBy(x => x).ToList());
+        Check("参照定位 " + string.Join(",", p), got is not null && got.Zip(p, (a, b) => Near(a, b, 1e-6)).All(x => x), got is null ? "null" : string.Join(",", got));
+    }
+    Check("对不上返回空", DimMath.Solve(new double[] { 1, 2.3 }, new double[] { 0, 1, 5 }) is null);
+    var segs = new List<Seg> { new() { A = 0, B = 3 }, new() { A = 3.00001, B = 5 }, new() { A = 8, B = 9 } };
+    Check("界线去重，有空隙也行", DimMath.SameMarks(DimMath.Marks(segs), new double[] { 0, 3, 5, 8, 9 }), string.Join(",", DimMath.Marks(segs)));
+    Check("最近的中间界线", DimMath.NearestInner(new double[] { 0, 3, 5, 9 }, -10) == 1 && DimMath.NearestInner(new double[] { 0, 3, 5, 9 }, 4.2) == 2 && DimMath.NearestInner(new double[] { 0, 3 }, 1) == -1);
+    Check("文字对应到同一段", DimMath.Match(segs, 8, 9) == segs[2] && DimMath.Match(segs, 5, 8) is null);
 }
 
 Console.WriteLine(fail == 0 ? "\n全部通过" : $"\n{fail} 项失败");
