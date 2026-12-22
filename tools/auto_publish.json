@@ -161,7 +161,9 @@
     "brick-layout",
     "tile-layout",
     "opening-detail",
-    "car-ramp"
+    "car-ramp",
+    "legend-labels",
+    "dim-freeze"
   ],
   "dotnet": [
     "bank-break",
