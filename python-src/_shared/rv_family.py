@@ -94,7 +94,7 @@ def rf_mb(n):
     return '%.2f MB' % (n / 1048576.0) if n >= 1048576 else '%d KB' % max(1, n // 1024)
 
 
-def rf_save_as(doc, path, overwrite=True):
+def rf_save_as(doc, path, overwrite=True, preview=None):
     """另存（压缩、不留多份备份）。中心文件另存成新的中心文件。"""
     d = _rk_os.path.dirname(path)
     if not _rk_os.path.isdir(d):
@@ -103,6 +103,8 @@ def rf_save_as(doc, path, overwrite=True):
     o.OverwriteExistingFile = overwrite
     o.Compact = True
     o.MaximumBackups = 1
+    if preview is not None:
+        o.PreviewViewId = preview
     if not doc.IsFamilyDocument and doc.IsWorkshared:
         w = DB.WorksharingSaveAsOptions()
         w.SaveAsCentral = True
