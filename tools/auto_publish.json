@@ -176,7 +176,8 @@
     "road-builder",
     "mep-opening",
     "batch-upgrade",
-    "dim-split-merge"
+    "dim-split-merge",
+    "auto-save"
   ],
   "acad": [
     "dwg-audit",
