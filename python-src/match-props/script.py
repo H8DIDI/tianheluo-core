@@ -40,8 +40,6 @@ SKIP = ("标记", "Mark", "编号", "Number")
 
 
 class SameCat(ISelectionFilter):
-    __namespace__ = "THL.MatchProps"
-
     def __init__(self, cid, sid):
         self.cid, self.sid = cid, sid
 
