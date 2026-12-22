@@ -81,7 +81,7 @@ def kinds(src):
            ("明细表", named(v for v in F(DB.ViewSchedule) if not v.IsTemplate and not v.IsTitleblockRevisionSchedule)), ("视图过滤器", named(F(DB.ParameterFilterElement))),
            ("材质", named(F(DB.Material))), ("文字样式", named(F(DB.TextNoteType))), ("尺寸样式", named(F(DB.DimensionType))), ("线型图案", named(F(DB.LinePatternElement))),
            ("填充图案", named(F(DB.FillPatternElement))), ("填充区域类型", named(F(DB.FilledRegionType))), ("墙类型", named(F(DB.WallType))), ("楼板类型", named(F(DB.FloorType))), ("屋顶类型", named(F(DB.RoofType))),
-           ("天花板类型", named(F(DB.CeilingType))), ("标高", named(F(DB.Level))), ("轴网", named(F(DB.Grid))), ("载入的族（全部类型）", named(f for f in F(DB.Family) if f.IsEditable and not f.IsInPlace))]
+           ("天花板类型", named(F(DB.CeilingType))), ("范围框", named(DB.FilteredElementCollector(src).OfCategory(DB.BuiltInCategory.OST_VolumeOfInterest).WhereElementIsNotElementType())), ("标高", named(F(DB.Level))), ("轴网", named(F(DB.Grid))), ("载入的族（全部类型）", named(f for f in F(DB.Family) if f.IsEditable and not f.IsInPlace))]
     return [(k, es) for k, es in out if es]
 
 

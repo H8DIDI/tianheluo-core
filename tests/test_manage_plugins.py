@@ -182,5 +182,74 @@ r = ns["compare"]([("办公", 20, 2), ("机房", 10, 1), ("库房", 5, 1)], {"�
 check("dept 任务书", [x[6] for x in r] == ["面积偏小 5.0%", "缺这个房间", "符合", "任务书里没有"], r)
 check("quick 大小", load("quick-tools")["size_text"](3 * 1048576) == "3.0 MB")
 
+# 第四批：碰撞、问题、链接、文件、测量
+ns = load("clash-any")
+A = [(0, 0, 0, 10, 1, 1), (100, 0, 0, 101, 1, 1)]
+B = [(5, 0.5, 0.5, 6, 5, 5), (5, 1.5, 0, 6, 2, 1), (-40, -40, 0, -39, -39, 1)]
+check("clash 粗筛", sorted(ns["grid_pairs"](A, B, 0, 15.0)) == [(0, 0)] and sorted(ns["grid_pairs"](A, B, 0.6, 15.0)) == [(0, 0), (0, 1)])
+check("clash 盒子", ns["overlap_box"](A[0], B[0]) == [5, 0.5, 0.5, 6, 1, 1] and ns["overlap_box"](A[0], B[1]) == [5, 1, 0, 6, 1.5, 1] and ns["pair_key"]("b", "a") == ns["pair_key"]("a", "b"))
+
+ns = load("issue-board")
+MK = '''<?xml version="1.0"?><Markup><Header/><Topic Guid="g1" TopicType="Issue" TopicStatus="In Progress"><Title>梁 &lt;碰&gt; 管</Title><CreationDate>2026-01-02T03:04:05Z</CreationDate>
+<CreationAuthor>a@b</CreationAuthor><DueDate>2026-02-01T00:00:00Z</DueDate><AssignedTo>张</AssignedTo><Description>说明</Description></Topic>
+<Comment Guid="c1"><Date>2026-01-03T01:00:00Z</Date><Author>李</Author><Comment>改高</Comment><Viewpoint Guid="v"/></Comment>
+<Comment Guid="c2"><Date>2026-01-04T01:00:00Z</Date><Author>王</Author><Comment>已改</Comment></Comment><Viewpoints Guid="v"/></Markup>'''
+q = ns["parse_markup"](MK)
+check("bcf 主题", (q["guid"], q["title"], q["state"], q["who"], q["due"], q["at"]) == ("g1", "梁 <碰> 管", "处理中", "张", "2026-02-01", "2026-01-02 03:04"), q)
+check("bcf 意见", q["notes"] == [["李", "2026-01-03 01:00", "改高"], ["王", "2026-01-04 01:00", "已改"]], q["notes"])
+import tempfile, zipfile
+ns2 = {}
+exec(compile(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "python-src", "_shared", "code_rules.py"), encoding="utf-8").read(), "code_rules", "exec"), ns2)
+f = os.path.join(tempfile.mkdtemp(), "a.bcfzip")
+ns2["cr_bcf_write"](f, [{"guid": "G", "title": "甲&乙", "desc": "d", "components": [("0abc", "1")], "camera": ns2["cr_bcf_camera"]([0, 0, 0], [2, 2, 2])}])
+z = zipfile.ZipFile(f)
+gs, cam = ns["parse_view"](z.read("G/viewpoint.bcfv").decode("utf-8"))
+check("bcf 写了能读回", ns["parse_markup"](z.read("G/markup.bcf").decode("utf-8"))["title"] == "甲&乙" and gs == ["0abc"] and cam[0] == [-2.0, -2.0, 4.0], (gs, cam))
+z.close()
+check("bcf 状态逾期", ns["state_of"]("Closed") == "已关闭" and ns["state_of"](None) == "待处理" and ns["overdue"]("2026-01-01", "2026-01-02", "待处理") and not ns["overdue"]("2026-01-01", "2026-01-02", "已关闭"))
+
+ns = load("link-datum")
+r = ns["match_levels"]([(1, "1F", 0), (2, "2F", 4000), (3, "屋面", 8000), (4, "夹层", 2000)], [(11, "1F", 0), (12, "2F", 4050), (13, "RF", 8000), (14, "3F", 12000)], 1)
+check("datum 标高", [(a, b, c) for a, b, c, _ in r] == [("标高不同", 2, 12), ("名字不同", 3, 13), ("链接里没有", 4, None), ("本项目缺", None, 14)] and "差 -50" in r[0][3], r)
+a, d = ns["line_off"](((0, 0), (100, 0)), ((0, 5), (100, 5)))
+check("datum 轴线", a == 0 and abs(d - 5) < 1e-9)
+check("link 路径", load("link-elements")["short_path"]("a" * 100, 60).count("…") == 1 and len(load("link-elements")["short_path"]("a" * 100, 60)) == 60)
+ns = load("file-keeper")
+check("file 备份名", ns["is_backup"]("楼.0012.rvt") and not ns["is_backup"]("楼.rvt") and not ns["is_backup"]("楼.2024.dwg") and ns["year_of"]("Autodesk Revit 2020 (Build: 2019)") == "2020")
+ns = load("time-track")
+check("time 标题", [ns["project_of"](t) for t in ("Autodesk Revit 2024.2 - [办公楼.rvt - 楼层平面: 一层]", "Autodesk Revit 2024 - [主页]", "Autodesk Revit 2020", "Autodesk Revit 2018 - 甲.rvt - 三维视图")] == ["办公楼", "", "", "甲"])
+log = {}
+ns["add"](log, "d1", "甲", 3600); ns["add"](log, "d1", "甲", 60); ns["add"](log, "d2", "乙", 99999)
+check("time 汇总", ns["table"](log, ["d1"]) == [("甲", 3660)] and ns["hm"](3660) == "1:01" and ns["table"](log, ["d1", "d2"])[0][0] == "乙")
+ns = load("batch-files")
+u = {"a_提资"}
+check("bfile 名字", ns["out_name"]("A", "", "_提资", u) == "A_提资_2" and ns["level_split"]([(1, "1F"), (2, "2F"), (3, "")], "1F", {"1F", "2F"}) == ([1, 3], [2]))
+ns = load("workset-kit")
+check("wset 规则", ns["parse_rules"]("轴网、标高=共享\n墙，门＝建筑\n坏行") == ({"轴网": "共享", "标高": "共享", "墙": "建筑", "门": "建筑"}, ["坏行"]) and ns["fresh"](["A", "a ", "", "B"], ["b"]) == ["A"])
+ns = load("cad-detail")
+check("cad 去重", ns["seg_key"]((0, 0, 0), (1, 1, 0)) == ns["seg_key"]((1, 1.001, 0), (0, 0, 0)) and ns["style_name"]("A:B|C") == "A-B-C")
+
+ns = load("mesh-import")
+vs, fs, lib = ns["parse_obj"]("mtllib a b.mtl\no 箱\nv 0 0 0\nv 1 0 0\nv 1 0 1\nv 0 0 1\nusemtl 红\nf 1/1/1 2//2 3 -1\n")
+check("obj 解析", lib == "a b.mtl" and fs == [("箱", "红", [0, 1, 2, 3])] and ns["fan"](fs[0][2]) == [(0, 1, 2), (0, 2, 3)])
+check("mtl 解析", ns["parse_mtl"]("newmtl 红\nKd 1 0 0.5\nd 0.25\n") == {"红": ((255, 0, 128), 75)})
+import struct
+tri = [((0, 0, 0), (1, 0, 0), (0, 1, 0)), ((1, 0, 0), (1, 1, 0), (0, 1, 0))]
+data = b"\0" * 80 + struct.pack("<I", 2) + b"".join(struct.pack("<12fH", 0, 0, 1, *([float(c) for p in t for c in p] + [0])) for t in tri)
+v1, f1 = ns["parse_stl"](data)
+v2, f2 = ns["parse_stl"](("solid x\n" + "".join("facet normal 0 0 1\nouter loop\n" + "".join("vertex %f %f %f\n" % p for p in t) + "endloop\nendfacet\n" for t in tri) + "endsolid").encode())
+check("stl 两种格式一致", len(v1) == 4 and v1 == v2 and f1 == f2 and len(f1) == 2)
+p, box = ns["place"](vs, 2.0, True)
+check("mesh 摆放", box == [2.0, 2.0, 0.0] and min(q[2] for q in p) == 0 and ns["flat_tri"]((0, 0, 0), (1, 0, 0), (2, 0, 0), 1e-4) and not ns["flat_tri"]((0, 0, 0), (1, 0, 0), (0, 1, 0), 1e-4), (p, box))
+
+ns = load("measure-kit")
+r = dict(ns["two_points"]((0, 0, 0), (3000, 4000, 500)))
+check("meas 两点", r["水平距离"] == "5000.0 mm" and r["坡度"] == "10.00%（1:10.0）" and "坡度" not in dict(ns["two_points"]((0, 0, 0), (1, 0, 0))), r)
+check("meas 面积", abs(ns["area3"]([(0, 0, 5), (2, 0, 5), (2, 3, 5), (0, 3, 5)]) - 6) < 1e-9 and ns["path_len"]([(0, 0, 0), (3, 4, 0), (3, 4, 5)]) == 10)
+check("vstate 切换", load("view-state")["toggle"](["a"], "a") == [] and load("view-state")["toggle"](["a"], "b") == ["a", "b"])
+ns = load("carbon-calc")
+check("carbon 猜因子", ns["guess"]("现浇混凝土 C50")[0] == 385 and ns["guess"]("Q355 钢材")[1] == "t" and ns["guess"]("默认") is None and abs(ns["carbon"](2, 2050, "t", 7.85) - 32185) < 1e-6)
+check("carbon 表", ns["read_table"]([["h"], ["甲", "1", "300", "m³", ""], ["乙", "1", "", ""], ["丙", "1", "5", "吨", ""], ["丁", "1", "5", "t", "2"]]) == ({"甲": [300.0, "m3", 0.0], "丁": [5.0, "t", 2.0]}, ["丙"]))
+
 if __name__ == "__main__":
     sys.exit(1 if test_arch_plugins.fail else 0)
