@@ -99,5 +99,6 @@ Check("JSON 转义", Rules.JsonStr("a\"b\\\n") == "\"a\\\"b\\\\\\n\"");
 fail += FrameTests.Run();
 fail += TableTests.Run();
 fail += PointTests.Run();
+fail += TextTests.Run();
 Console.WriteLine(fail == 0 ? "\n全部通过" : $"\n{fail} 项失败");
 return fail == 0 ? 0 : 1;

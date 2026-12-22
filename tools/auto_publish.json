@@ -239,6 +239,7 @@
     "well-extract",
     "frame-plot",
     "table-sync",
-    "point-mark"
+    "point-mark",
+    "text-tools"
   ]
 }
