@@ -189,7 +189,22 @@
     "why-hidden",
     "view-marks",
     "view-batch",
-    "view-sync"
+    "view-sync",
+    "doc-copy",
+    "warn-center",
+    "bulk-purge",
+    "owner-check",
+    "family-slim",
+    "family-batch",
+    "family-catalog",
+    "family-palette",
+    "material-kit",
+    "select-kit",
+    "align-kit",
+    "find-all",
+    "pick-number",
+    "room-dept",
+    "quick-tools"
   ],
   "dotnet": [
     "bank-break",

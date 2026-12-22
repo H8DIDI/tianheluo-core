@@ -142,5 +142,45 @@ check("batch 名字", ns["names_for"]("一层", "{名称}-提资", 2) == ["一�
 check("batch 视图范围", ns["range_ok"](100, 200, None, None) and not ns["range_ok"](2300, 1200, 0, 0) and ns["range_ok"](None, None, 0, 100))
 check("sync 变化", load("view-sync")["moved"]({1: (0, 0, 1, 1), 2: (0, 0, 1, 1)}, {1: (0, 0, 1, 1.5), 2: (0, 0, 1, 1), 3: (0, 0, 1, 1)}, 0.1) == [1])
 
+# 第三批：复制、清理、族、选择、编号
+check("copy 重名", load("doc-copy")["taken"](["a", "b"], {"b"}) == (["a"], ["b"]))
+f = load("warn-center")["trend"]
+check("warn 趋势", f({"a": 5, "b": 1, "c": 2}, {"a": 3, "c": 2}) == {"a": "+2", "b": "新增", "c": ""} and f({"a": 5}, {}) == {"a": ""})
+check("purge 影响", load("bulk-purge")["impact"](["门", "尺寸", "尺寸", None]) == "尺寸 2、其他 1、门 1")
+check("owner 统计", load("owner-check")["tally"]([("张", "李", ""), ("张", "张", "李")]) == [("张", 2, 1, 0), ("李", 0, 1, 1)])
+check("slim 排行", [k for k, _, _ in load("family-slim")["rank"]([("a", 5, 3), ("b", 9, 1), ("c", 5, 0)])] == ["b", "c", "a"])
+ns = load("family-batch")
+check("fbatch 改名表", ns["parse_pairs"]("宽=宽度\n\n坏行\r\n高＝高度") == ([("宽", "宽度"), ("高", "高度")], ["坏行"]))
+check("fbatch 路径", ns["out_path"]("C:\\族\\门\\a.rfa", "C:\\族", "D:\\新\\") == "D:\\新/门/a.rfa")
+ns = load("family-catalog")
+n, j, w = ns["plan"]([["类型名", "宽", "面积 [公式]", "没有"], ["A", "100", "9", "1"], ["B", "200", "", ""], ["A", "1", "", ""], ["", "5"]], {"A": {"宽": "90"}}, {"宽"})
+check("catalog 计划", n == ["B"] and j == [("A", "宽", "90", "100"), ("B", "宽", "", "200")] and len(w) == 3, (n, j, w))
+check("catalog csv", ns["csv_line"](["a", 'b"c', "d,e"]) == 'a,"b""c","d,e"')
+check("palette 收藏在前", [k for k, _ in load("family-palette")["order"]([("a", 1), ("b", 1), ("c", 1)], ["c", "x", "b"])] == ["c", "b", "a"])
+ns = load("material-kit")
+check("mat 去尾巴", ns["base_name"]("混凝土 (2)") == ns["base_name"]("混凝土 副本") == "混凝土" and ns["base_name"]("C30") == "c30")
+g = ns["twin_groups"]([(1, "砼", 0), (2, "砼(1)", 0), (3, "砼 (2)", 9)])
+check("mat 重复组", g == {1: 1, 2: 1} and ns["split_paths"]("a.jpg| b.png|") == ["a.jpg", "b.png"], g)
+ns = load("select-kit")
+sq = lambda a, b: [(a, a), (b, a), (b, b), (a, b)]
+check("sel 带洞范围", ns["inside"]((1, 1), [sq(0, 10), sq(3, 6)]) and not ns["inside"]((4, 4), [sq(0, 10), sq(3, 6)]) and not ns["inside"]((11, 1), [sq(0, 10)]))
+ns = load("align-kit")
+b = [(0, 0, 2, 2), (5, 1, 9, 3), (20, 0, 22, 2)]
+check("align 对齐", ns["align_moves"](b, "右对齐")[1] == (-7, 0.0) and ns["align_moves"](b, "上对齐")[1] == (0.0, -1) and ns["align_moves"](b, "左右居中")[1] == (-6.0, 0.0))
+check("align 等距", ns["align_moves"](b, "水平等距") == [(0.0, 0.0), (4.0, 0.0), (0.0, 0.0)], ns["align_moves"](b, "水平等距"))
+check("align 沿线", ns["stations"](10, 3, "固定间距") == [0, 3, 6, 9] and ns["stations"](10, 3, "等分")[-1] == 10 and len(ns["stations"](10, 3, "等分")) == 4)
+check("align 转角", abs(ns["turn"](6.2, 0.1) - (0.1 - 6.2 + 2 * 3.141592653589793)) < 1e-9 and ns["turn"](1, 0.5) == -0.5 or abs(ns["turn"](1, 0.5) + 0.5) < 1e-9)
+f = load("find-all")["match"]
+check("find 多词", f(["门", "标记 = M-01", "一层"], ["m-01", "门"]) == "标记 = M-01" and f(["门"], ["门", "窗"]) is None)
+ns = load("pick-number")
+check("num 起始", ns["start_of"]("A-005") == ("A-", 5, 3, "") and ns["start_of"]("B1-车位5号") == ("B1-车位", 5, 0, "号") and ns["start_of"]("ABC") is None)
+check("num 编号", ns["code"]("A-", 12, 3, "x") == "A-012x" and ns["code"]("", 7, 0, "") == "7" and [ns["letter"](i) for i in (0, 25, 26, 51, 52)] == ["A", "Z", "AA", "AZ", "BA"])
+check("num 沿线", ns["along"]([(1, 9, 5), (2, 1, 1), (3, 10, 8), (4, 5, -1)], [(0, 0), (10, 0), (10, 10)]) == [2, 4, 1, 3])
+ns = load("room-dept")
+check("dept 交叉", ns["cross"]([("A", "1F", 2), ("B", "2F", 3), ("A", "2F", 1)]) == (["1F", "2F"], [("A", [2, 1], 3), ("B", [0.0, 3], 3)]))
+r = ns["compare"]([("办公", 20, 2), ("机房", 10, 1), ("库房", 5, 1)], {"办公": [20, 18], "库房": [5.1], "厕所": [3]}, 4)
+check("dept 任务书", [x[6] for x in r] == ["面积偏小 5.0%", "缺这个房间", "符合", "任务书里没有"], r)
+check("quick 大小", load("quick-tools")["size_text"](3 * 1048576) == "3.0 MB")
+
 if __name__ == "__main__":
     sys.exit(1 if test_arch_plugins.fail else 0)

@@ -497,6 +497,21 @@
     "why-hidden": {"group": "视图与显示", "status": "beta"},
     "view-marks": {"group": "视图与显示", "status": "beta"},
     "view-batch": {"group": "视图与显示", "status": "beta"},
-    "view-sync": {"group": "视图与显示", "status": "beta"}
+    "view-sync": {"group": "视图与显示", "status": "beta"},
+    "doc-copy": {"group": "协同与对接", "status": "beta"},
+    "warn-center": {"group": "模型检查与清理", "status": "beta"},
+    "bulk-purge": {"group": "模型检查与清理", "status": "beta"},
+    "owner-check": {"group": "协同与对接", "status": "beta"},
+    "family-slim": {"group": "参数与族", "status": "beta"},
+    "family-batch": {"group": "参数与族", "status": "beta"},
+    "family-catalog": {"group": "参数与族", "status": "beta"},
+    "family-palette": {"group": "参数与族", "status": "beta"},
+    "material-kit": {"group": "参数与族", "status": "beta"},
+    "select-kit": {"group": "工位小工具", "status": "beta"},
+    "align-kit": {"group": "工位小工具", "status": "beta"},
+    "find-all": {"group": "工位小工具", "status": "beta"},
+    "pick-number": {"group": "参数与族", "status": "beta"},
+    "room-dept": {"group": "工程量统计", "status": "beta"},
+    "quick-tools": {"group": "工位小工具", "status": "beta"}
   }
 }
