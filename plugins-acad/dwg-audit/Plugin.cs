@@ -1,6 +1,7 @@
 // 天河落 · DWG 规范审图（dwg-audit）：读当前图（模型空间 + 布局里的文字、多行文字、块属性），
 // 按规则查防火门编号、踏步尺寸、净高标注、栏杆高度、引用的规范版本；每条问题列出实测值、规范阈值、条文号，双击缩放到那段文字。
-// 只读，不改图。参数（THLRUN dwg-audit?k=v;...）：report=<路径.csv> 无界面直接出报告（批处理 / 自动测试）。
+// 审图本身只读；只有点「画云线到图上」并确认后才往图层「THL-审图」里加云线（CloudDraw.cs），可撤销、可一键清除。
+// 参数（THLRUN dwg-audit?k=v;...）：report=<路径.csv> 无界面直接出报告；再加 cloud=1 同时画云线（批处理 / 自动测试）；clear=1 只清除云线。
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -36,6 +37,7 @@ namespace Thl.Acad.Audit
             try
             {
                 if (doc == null) return "规范审图：请先打开图纸。";
+                if (Args.B(args, "clear", false)) return $"规范审图：清除了 {CloudDraw.Clear(doc)} 个审图标记。";
                 var o = AuditOptions.Load(File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile, Encoding.UTF8) : "");
                 var report = Args.S(args, "report");
                 if (report.Length == 0)
@@ -53,7 +55,8 @@ namespace Thl.Acad.Audit
                 if (report.Length > 0)
                 {
                     WriteCsv(report, found, doc);
-                    return "规范审图：" + sum + "\n报告：" + report;
+                    var cl = Args.B(args, "cloud", false) ? "\n" + CloudDraw.Draw(doc, found, true, true, true) : "";
+                    return "规范审图：" + sum + "\n报告：" + report + cl;
                 }
                 if (found.Count == 0)
                 {
@@ -83,7 +86,7 @@ namespace Thl.Acad.Audit
                     foreach (ObjectId id in btr)
                     {
                         var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                        if (ent == null) continue;
+                        if (ent == null || CloudDraw.IsOurs(ent)) continue;   // 自己画的审图标记不再审
                         foreach (var (text, pos, ownerId) in TextsOf(tr, ent))
                         {
                             n++;
@@ -238,9 +241,54 @@ namespace Thl.Acad.Audit
                         try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + d.FileName + "\""); } catch { }
                     }
             };
+            var bCloud = Ui.Btn(f, "画云线到图上…", 308, 578, 130); bCloud.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            bCloud.Click += (_, __) =>
+            {
+                try
+                {
+                    var rows = lv.Items.Cast<ListViewItem>().Select(i => (Found)i.Tag).ToList();
+                    if (!CloudOptions(f, doc, rows, out var note, out var clause, out var plot)) return;
+                    var msg = CloudDraw.Draw(doc, rows, note, clause, plot);
+                    Log(msg.Replace("\n", " "));
+                    MessageBox.Show(f, msg, "天河落 · 规范审图");
+                }
+                catch (Exception ex) { Log("画云线出错 " + ex); MessageBox.Show(f, "没画成，图没有改动：" + ex.Message, "天河落 · 规范审图"); }
+            };
+            var bClear = Ui.Btn(f, "清除云线", 446, 578, 100); bClear.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            bClear.Click += (_, __) =>
+            {
+                try
+                {
+                    var n = CloudDraw.Clear(doc);
+                    try { doc.Editor.UpdateScreen(); } catch { }
+                    MessageBox.Show(f, n == 0 ? "图上没有审图云线。" : $"清除了 {n} 个审图标记（云线和旁注），可以按 Ctrl+Z 撤销。", "天河落 · 规范审图");
+                }
+                catch (Exception ex) { Log("清除云线出错 " + ex); MessageBox.Show(f, "没清除成：" + ex.Message, "天河落 · 规范审图"); }
+            };
             var bClose = Ui.Btn(f, "关闭", 968, 578, 100); bClose.Anchor = AnchorStyles.Bottom | AnchorStyles.Right; bClose.DialogResult = DialogResult.Cancel;
             f.CancelButton = bClose;
             Autodesk.AutoCAD.ApplicationServices.Application.ShowModelessDialog(f);
+        }
+
+        /// <summary>画之前先说清楚要画多少、画在哪，用户确认才画。</summary>
+        static bool CloudOptions(Form owner, Document doc, List<Found> rows, out bool note, out bool clause, out bool plot)
+        {
+            note = clause = plot = false;
+            var marks = Cloud.Merge(rows.Select(x => x.Id.IsNull ? "" : x.Handle).ToList());
+            if (marks.Count == 0) { MessageBox.Show(owner, "列表里没有能定位到图上的问题。", "天河落 · 规范审图"); return false; }
+            var old = CloudDraw.Count(doc.Database);
+            var f = Ui.NewForm("画云线到图上", 480, 250);
+            Ui.Label(f, $"列表里现在显示 {rows.Count} 条问题，要在图上画 {marks.Count} 处云线（同一段文字的几条问题合成一处）。只想画一部分，先用列表上方的筛选。", 16, 12, 448).Height = 52;
+            var cNote = Ui.Check(f, "云线旁边写问题说明（不勾只写编号）", 16, 72, true);
+            var cClause = Ui.Check(f, "说明里带条文号", 36, 100, true);
+            var cPlot = Ui.Check(f, "云线可以打印出来", 16, 128, true);
+            cNote.CheckedChanged += (_, __) => cClause.Enabled = cNote.Checked;
+            Ui.Label(f, $"画在图层「{CloudDraw.LayerName}」，不改原来的内容。" + (old > 0 ? "图上已有的审图云线会先换掉。" : ""), 16, 162, 448, SystemColors.GrayText);
+            var ok = Ui.Btn(f, "画上去", 262, 208, 96); ok.DialogResult = DialogResult.OK; f.AcceptButton = ok;
+            var ca = Ui.Btn(f, "取消", 368, 208, 96); ca.DialogResult = DialogResult.Cancel; f.CancelButton = ca;
+            if (f.ShowDialog(owner) != DialogResult.OK) return false;
+            note = cNote.Checked; clause = cClause.Checked; plot = cPlot.Checked;
+            return true;
         }
 
         // ---------------------------------------------------------------- 设置
@@ -248,7 +296,7 @@ namespace Thl.Acad.Audit
         {
             var f = Ui.NewForm("天河落 · 规范审图", 620, 430);
             var tt = new ToolTip();
-            Ui.Label(f, "读当前图里的文字、多行文字和块属性，按下面的规则查。只读，不改图。阈值是常用默认值，请按项目适用的标准核对。", 16, 12, 588, SystemColors.GrayText);
+            Ui.Label(f, "读当前图里的文字、多行文字和块属性，按下面的规则查。审图不改图，查完可以选择把问题画成云线。阈值是常用默认值，请按项目适用的标准核对。", 16, 12, 588, SystemColors.GrayText);
             int y = 56;
             CheckBox C(string t, bool v, string tip) { var c = Ui.Check(f, t, 16, y, v, tip, tt); y += 30; return c; }
             var cDoor = C("防火门编号（FM甲1021 这类）：缺甲/乙/丙级、甲乙级门洞宽小于", o.FireDoor, "编号前两位推算洞口宽，只出提示");

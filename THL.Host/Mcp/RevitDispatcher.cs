@@ -91,8 +91,9 @@ namespace THL.Host.Mcp
             var cts = new CancellationTokenSource(timeoutMs);
             cts.Token.Register(() =>
             {
-                item.Tcs.TrySetResult(MakeError(-32001, "Revit 主线程执行超时（请检查 Revit 是否有未关闭的模态弹窗）"));
+                item.Tcs.TrySetResult(MakeError(-32001, "Revit 主线程执行超时（请检查 Revit 是否有未关闭的模态弹窗）。还没开始执行的指令已作废；如果当时正在执行，可能仍会完成，重试前请先查询模型确认。"));
             });
+            item.Tcs.Task.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
             return item.Tcs.Task;
         }
 
@@ -100,6 +101,8 @@ namespace THL.Host.Mcp
         {
             while (_queue.TryDequeue(out var item))
             {
+                // 已经向 AI 报过超时的请求不能再执行：AI 往往已经重试，再跑一次会重复建构件
+                if (item.Tcs.Task.IsCompleted) continue;
                 Interlocked.Increment(ref TotalRequests);
                 LastCommand = $"{DateTime.Now:HH:mm:ss} {item.Method}";
                 Compat.Warnings = new List<string>();

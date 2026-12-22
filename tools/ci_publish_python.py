@@ -57,6 +57,8 @@ def build_pkg(pid, out_dir):
     for k in ("author", "license", "homepage", "tier"):
         if store0.get(k):
             mf[k] = store0[k]
+    if store0.get("startup"):
+        mf["startup"] = True     # 支持随 Revit 启动（用户在插件中心自己打开），见 docs/ai_spec.md
     sf = sf0
     if sf.exists() and json.loads(sf.read_text(encoding="utf-8")).get("network"):
         mf["network"] = True     # 要联网的插件在 plugin.json 里如实声明（见 docs/ai_spec.md 第 9 节）

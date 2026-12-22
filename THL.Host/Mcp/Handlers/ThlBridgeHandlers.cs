@@ -74,6 +74,7 @@ namespace THL.Host.Mcp.Handlers
         {
             // 插件里的 pyrevit 兼容层（revit.doc / __revit__ 等）读的是 PyRunner.UIApp
             PyRunner.UIApp = app;
+            PyRunner.PluginId = string.IsNullOrEmpty(extraDir) ? "" : Path.GetFileName(extraDir);
             try
             {
                 ScriptEngine engine = PyRunner.NewEngine(extraDir);
@@ -154,17 +155,7 @@ namespace THL.Host.Mcp.Handlers
         }
 
         /// <summary>IronPython 在 .NET 8/10 上把 print 输出按 UTF-16 写进流（.NET Framework 上是 UTF-8）：按内容判断后解码。</summary>
-        static string Decode(MemoryStream ms)
-        {
-            var b = ms.ToArray();
-            if (b.Length >= 2)
-            {
-                int zeros = 0, n = 0;
-                for (int i = 1; i < b.Length && n < 400; i += 2, n++) if (b[i] == 0) zeros++;
-                if (n > 0 && zeros * 10 >= n * 4) return Encoding.Unicode.GetString(b);
-            }
-            return Encoding.UTF8.GetString(b);
-        }
+        static string Decode(MemoryStream ms) => PyRunner.DecodeOutput(ms);
 
         static string Tail(MemoryStream o, MemoryStream e)
         {
