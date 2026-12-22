@@ -74,6 +74,24 @@ namespace Thl.Acad
         }
     }
 
+    static class SaveXlsx
+    {
+        /// <summary>问存到哪里并写 Excel，存完在文件夹里选中它。返回一句话；取消返回 null。</summary>
+        public static string Ask(string name, string dir, params XlsxLite.OutSheet[] sheets)
+        {
+            using (var d = new SaveFileDialog { Filter = "Excel 表格|*.xlsx", FileName = name + ".xlsx", InitialDirectory = dir ?? "" })
+            {
+                if (d.ShowDialog() != DialogResult.OK) return null;
+                XlsxLite.Write(d.FileName, sheets);
+                try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + d.FileName + "\""); } catch { }
+                return "已存到 " + d.FileName;
+            }
+        }
+
+        public static XlsxLite.OutSheet Sheet(string name, IEnumerable<string> head, IEnumerable<IEnumerable<object>> rows) =>
+            new XlsxLite.OutSheet { Name = name, Rows = new[] { head.Cast<object>().ToList() }.Concat(rows.Select(r => r.ToList())).ToList() };
+    }
+
     /// <summary>窗口里的一块「选一批图纸」：加文件、加文件夹、移除。</summary>
     sealed class FileBox
     {
