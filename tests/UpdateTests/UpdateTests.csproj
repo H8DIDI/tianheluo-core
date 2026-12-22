@@ -9,7 +9,7 @@
     <FileVersion>0.2.1.0</FileVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\THL.Host\Store.cs" Link="Store.cs" />
+    <Compile Include="..\..\THL.Host\Store.cs" Link="Store.cs" /><Compile Include="..\..\THL.Host\FuzzySearch.cs" Link="FuzzySearch.cs" /><Compile Include="..\..\THL.Host\PinyinData.cs" Link="PinyinData.cs" />
     <Compile Include="..\..\THL.Host\Update.cs" Link="Update.cs" />
     <Compile Include="..\..\THL.Host\PkgSig.cs" Link="PkgSig.cs" />
     <EmbeddedResource Include="..\..\THL.Host\apply-update.ps1" LogicalName="THL.Host.apply-update.ps1" Link="apply-update.ps1" />
