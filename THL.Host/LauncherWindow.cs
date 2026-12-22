@@ -70,7 +70,7 @@ public sealed class LauncherWindow : Window
         {
             if (e.Key == Key.Enter && !_storeTab) { var first = Filter(InstalledInOrder()).FirstOrDefault(p => p.Enabled); if (first != null) Run(first); }
         };
-        var ph = new TextBlock { Text = "搜索插件…", Foreground = B("#5D5D69"), FontSize = 18, IsHitTestVisible = false, Margin = new Thickness(8, 6, 0, 0) };
+        var ph = new TextBlock { Text = "搜索插件…  拼音、首字母、或说要干什么都行", Foreground = B("#5D5D69"), FontSize = 18, IsHitTestVisible = false, Margin = new Thickness(8, 6, 0, 0) };
         _search.TextChanged += (_, _) => ph.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var logo = new System.Windows.Controls.Image { Source = Icons.Logo(64), Width = 30, Height = 30, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
@@ -160,10 +160,14 @@ public sealed class LauncherWindow : Window
 
     IEnumerable<Installed> Search(IEnumerable<Installed> src)
     {
+        // 模糊搜索（FuzzySearch：拼音、首字母、同音错字、近义词、一句话描述），有搜索词时按相关程度排
         var q = _search.Text.Trim();
-        return q.Length == 0 ? src : src.Where(p => (p.Manifest.Name + p.Manifest.Id + p.Manifest.Description + p.Manifest.Category
-                + " " + (Store.Cached(p.Manifest.Id)?.SearchText ?? ""))
-            .Contains(q, StringComparison.OrdinalIgnoreCase));
+        return q.Length == 0 ? src : FuzzySearch.Rank(src, p =>
+        {
+            var c = Store.Cached(p.Manifest.Id);
+            return FuzzySearch.ForPlugin(Store.DisplayName(p.Manifest), c?.Aliases.Concat(new[] { p.Manifest.Name }) ?? new[] { p.Manifest.Name },
+                p.Manifest.Id, c?.Pitch, c?.Category ?? p.Manifest.Category, c?.Summary, p.Manifest.Description + " " + (c?.Description ?? ""), c?.Features);
+        }, q);
     }
 
     IEnumerable<T> ByCategory<T>(IEnumerable<T> src, Func<T, string> cat)
@@ -254,6 +258,19 @@ public sealed class LauncherWindow : Window
         sortBtn.Click += (_, _) => ShowSortDialog();
         DockPanel.SetDock(sortBtn, Dock.Right);
         head.Children.Add(sortBtn);
+#if !THL_ACAD
+        int over = all.Count(p => p.Enabled) - Store.MaxSlots;
+        if (over > 0)
+        {
+            var tip = new TextBlock
+            {
+                Text = $"功能区最多放 {Store.MaxSlots} 个插件，排在后面的 {over} 个没有按钮，可以在这里点「运行」。想换哪些上功能区，点「排序」把它们移到前 {Store.MaxSlots} 个，或停用不常用的。",
+                Foreground = Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 560, VerticalAlignment = VerticalAlignment.Center,
+            };
+            DockPanel.SetDock(tip, Dock.Left);
+            head.Children.Add(tip);
+        }
+#endif
         _list.Children.Add(head);
 
         AddRows(items, p =>
@@ -313,14 +330,14 @@ public sealed class LauncherWindow : Window
             lb.Items.Clear();
             for (int i = 0; i < order.Count; i++)
             {
-                var where = (i + 1).ToString().PadLeft(2) + ".";
+                var where = i < Store.MaxSlots ? (i + 1).ToString().PadLeft(2) + "." : "（无按钮）";
                 lb.Items.Add(new ListBoxItem
                 {
                     Content = where + "   " + Store.DisplayName(order[i].Manifest),
                     Foreground = i < Store.DirectSlots ? Fg : Mute,
                     Padding = new Thickness(6, 4, 6, 4),
                     BorderBrush = Line,
-                    BorderThickness = new Thickness(0, 0, 0, i == Store.DirectSlots - 1 && order.Count > Store.DirectSlots ? 2 : 0),
+                    BorderThickness = new Thickness(0, 0, 0, (i == Store.DirectSlots - 1 || i == Store.MaxSlots - 1) && order.Count > i + 1 ? 2 : 0),
                 });
             }
             if (sel >= 0 && sel < order.Count) { lb.SelectedIndex = sel; lb.ScrollIntoView(lb.Items[sel]); lb.Focus(); }
@@ -485,10 +502,14 @@ public sealed class LauncherWindow : Window
         if (_catalog == null) { _cats.Visibility = Visibility.Collapsed; _list.Children.Add(Empty("正在连接商店…")); return; }
         var installed = Store.List().ToDictionary(i => i.Manifest.Id, i => i.Manifest.Version);
         var q = _search.Text.Trim();
-        var searched = _catalog.Where(c => q.Length == 0 || c.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        var searched = FuzzySearch.Rank(_catalog, c => c.SearchDoc, q);   // 有搜索词时按相关程度排
         RenderCategories(searched.Select(c => c.Category));
         var items = ByCategory(searched, c => c.Category).ToList();
-        if (items.Count == 0) { _list.Children.Add(Empty(q.Length > 0 || _category.Length > 0 ? "没有匹配的插件。" : "商店里暂时没有可安装的插件。")); return; }
+        if (items.Count == 0)
+        {
+            _list.Children.Add(Empty(q.Length > 0 || _category.Length > 0 ? "没有匹配的插件。\n可以试试拼音（daochu）、首字母（dc），或换个说法（删除重复构件）。" : "商店里暂时没有可安装的插件。"));
+            return;
+        }
         AddRows(items, c =>
         {
             string label; bool can = true; bool primary = true;

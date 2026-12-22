@@ -59,6 +59,9 @@ public sealed class CatalogItem
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("version")] public string Version { get; set; } = "";
     [JsonPropertyName("summary")] public string Summary { get; set; } = "";
+    /// <summary>详细说明与功能要点：只给搜索用（按「要干什么」也能搜到）。</summary>
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("features")] public List<string> Features { get; set; } = new();
     [JsonPropertyName("category")] public string Category { get; set; } = "";
     [JsonPropertyName("status")] public string Status { get; set; } = "";
     [JsonPropertyName("download")] public string Download { get; set; } = "";
@@ -82,6 +85,9 @@ public sealed class CatalogItem
     /// <summary>改名前的旧名字：搜旧名也能搜到。</summary>
     [JsonPropertyName("aliases")] public List<string> Aliases { get; set; } = new();
     public string SearchText => Name + " " + Id + " " + Summary + " " + string.Join(" ", Aliases) + " " + (Pitch?.Text ?? "");
+    FuzzySearch.Doc? _doc;
+    /// <summary>插件中心模糊搜索用的索引（拼音、首字母、近义词…），第一次搜时建好缓存起来。</summary>
+    [JsonIgnore] public FuzzySearch.Doc SearchDoc => _doc ??= FuzzySearch.ForPlugin(Name, Aliases, Id, Pitch, Category, Summary, Description, Features);
 }
 
 /// <summary>插件一句话：verb=动作、obj=对象、result=结果、how=怎么用（一键/框选/点选/先选中/对话框）、safe=只读/先预览/可撤销/可还原/可恢复。</summary>
@@ -274,6 +280,15 @@ public static class Store
         bool same = compact.Count == cfg.Slots.Count
             && compact.All(kv => cfg.Slots.TryGetValue(kv.Key, out var v) && v == kv.Value);
         if (!same) { cfg.Slots = compact; SaveConfig(cfg); }
+    }
+
+    /// <summary>功能区位置不够时，让停用的插件把位置让出来（位置够就不动，重新启用时还在原来的位置）。</summary>
+    public static void MakeRoomForEnabled(IEnumerable<string> enabledIds)
+    {
+        var enabled = enabledIds.ToHashSet(); var slots = SlotMap();
+        int free = MaxSlots - slots.Values.Count(n => n <= MaxSlots);
+        int waiting = enabled.Count(id => !slots.TryGetValue(id, out var n) || n > MaxSlots);
+        if (waiting > free && slots.Keys.Any(id => !enabled.Contains(id))) ReleaseMissingSlots(enabled);
     }
 
     // config.json 解析结果按文件时间+大小缓存：插件中心排序、功能区同步时每个插件都要查一次槽位，
