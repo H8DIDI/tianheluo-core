@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- AutoCAD 宿主的自动测试，不需要装 AutoCAD（功能区用 NuGet 里真的 AdWindows.dll）。用法见 Program.cs；完整流程见 .github/workflows/build-acad-host.yml。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0-windows;net48</TargetFrameworks>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>THL.Host</RootNamespace>
+    <DefineConstants>$(DefineConstants);THL_ACAD</DefineConstants>
+    <!-- 旧版本号：插件中心里要能看到「宿主有新版本」 -->
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\THL.Host\Store.cs;..\..\THL.Host\Update.cs;..\..\THL.Host\LauncherWindow.cs;..\..\THL.Host\Icons.cs;..\..\THL.Host\LogoGeometry.cs;..\..\THL.Host\PkgSig.cs;..\..\THL.Host\FuzzySearch.cs;..\..\THL.Host\PinyinData.cs;..\..\THL.Host\RuntimePack.cs" LinkBase="Host" />
+    <Compile Include="..\..\THL.Acad\RibbonPlan.cs;..\..\THL.Acad\RibbonUi.cs;..\..\THL.Acad\AutoStart.cs" LinkBase="Acad" />
+    <EmbeddedResource Include="..\..\THL.Acad\apply-update-acad.ps1" LogicalName="THL.Host.apply-update.ps1" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)'=='net8.0-windows'">
+    <PackageReference Include="AutoCAD.NET" Version="25.0.1" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)'=='net48'">
+    <Compile Include="..\..\THL.Host2020\Compat\Net472Compat.cs" LinkBase="Host" />
+    <PackageReference Include="AutoCAD.NET" Version="22.0.0" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+</Project>
