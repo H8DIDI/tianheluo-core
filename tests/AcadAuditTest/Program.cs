@@ -72,5 +72,29 @@ Check("JSON 转义", Rules.JsonStr("a\"b\\\n") == "\"a\\\"b\\\\\\n\"");
     Check("井 从左到右", Thl.Acad.Wells.WellRules.Extract(W, S, wo)[0].No == "W2");
     Check("井 参数识别", Thl.Acad.Wells.WellRules.ParseParams("污水井 1000×1000 井深2.5m", new System.Collections.Generic.Dictionary<string, string>()) == 3);
 }
+// ---- 审图云线
+{
+    var vs = Cloud.Rect(10, 20, 110, 30, 3, 6);
+    double area = 0, bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+    bool outside = true;
+    for (int i = 0; i < vs.Count; i++)
+    {
+        var a = vs[i]; var b = vs[(i + 1) % vs.Count];
+        area += a.X * b.Y - b.X * a.Y;
+        bx0 = Math.Min(bx0, a.X); by0 = Math.Min(by0, a.Y); bx1 = Math.Max(bx1, a.X); by1 = Math.Max(by1, a.Y);
+        // 弧顶点 = 弦中点 + 前进方向右侧 × 弓高（正 bulge 是逆时针弧）
+        double mx = (a.X + b.X) / 2 + (b.Y - a.Y) / 2 * a.Bulge, my = (a.Y + b.Y) / 2 - (b.X - a.X) / 2 * a.Bulge;
+        if (mx > 7 && mx < 113 && my > 17 && my < 33) outside = false;
+    }
+    Check("云线包住文字且逆时针", area > 0 && bx0 == 7 && by0 == 17 && bx1 == 113 && by1 == 33, $"{area} {bx0} {by0} {bx1} {by1}");
+    Check("云线弧朝外", outside);
+    Check("云线弧数有上限", Cloud.Rect(0, 0, 100000, 10, 1, 1).Count < 260);
+    Check("云线零尺寸不出错", Cloud.Rect(5, 5, 5, 5, 1, 0).Count >= 8);
+    var ms = Cloud.Merge(new[] { "A1", "", "B2", "A1" });
+    Check("云线按对象合并", ms.Count == 2 && ms[0].Issues.Count == 2 && ms[1].No == 2);
+    var nl = Cloud.NoteLines(1, Rules.Check("踏步 180×250", new AuditOptions()), true);
+    Check("云线旁注", nl.Count == 2 && nl[0].StartsWith("审1 违规：") && nl[0].Contains("要求 ") && nl[0].Contains("GB 50352"), string.Join(" / ", nl));
+    Check("旁注转义", Cloud.MTextEscape(@"a\b{c}") == @"a\\b\{c\}");
+}
 Console.WriteLine(fail == 0 ? "\n全部通过" : $"\n{fail} 项失败");
 return fail == 0 ? 0 : 1;

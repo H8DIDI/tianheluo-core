@@ -5,7 +5,7 @@
   net8.0-windows → AutoCAD 2025+（NuGet AutoCAD.NET 25.0.1；本机装了 AutoCAD 2026 则用本机程序集）
 打成 <id>_<ver>.thlp（plugin.json + net48/ + net8/，和本机 tools/pack_acad.py 的布局一样），用天河落私钥签名并验签，
 线上 pluginsacad.json 里还没有这个版本才上架：复制到 dl/acad/（删掉同 id 旧包）、写进 pluginsacad.json（其它插件条目不动）、
-「更多」页 AutoCAD 下载表里加/换一行。版本没变就跳过。
+「更多」页 AutoCAD 下载表里已经有这个插件的，把下载链接换成新版本；新插件不往页面上加（用户 2026-12-22：在宿主的插件中心里下载）。版本没变就跳过。
 上架前先跑 tests/AcadAuditTest（规范审图的纯规则测试），不过就停止。
 
 注意：本机 tools/publish_acad.py 会按本机 plugins-acad 重写整份 pluginsacad.json；本机没有的插件（比如只在仓库里的 dwg-audit）
@@ -131,8 +131,10 @@ def upsert_more_html(m, pkg):
     a = 'style="color:var(--blue)"'
     row = (f'<tr><td {td}><a href="/dl/acad/{pkg.name}" {a}>{pkg.name}</a></td><td {td}>{table}</td>'
            f'<td {td}>{size_text(pkg.stat().st_size)}</td></tr>')
-    rows = [r for r in re.findall(r"<tr>.*?</tr>", mm.group(2), flags=re.S) if f"/dl/acad/{m['id']}_" not in r]
-    rows.append(row)
+    rows = re.findall(r"<tr>.*?</tr>", mm.group(2), flags=re.S)
+    if not any(f"/dl/acad/{m['id']}_" in r for r in rows):
+        return
+    rows = [row if f"/dl/acad/{m['id']}_" in r else r for r in rows]
     body = "\n        ".join(rows)
     html = html[:mm.start()] + f"{mm.group(1)}\n        {body}\n        {mm.group(3)}" + html[mm.end():]
     hp.write_text(html, encoding="utf-8")
