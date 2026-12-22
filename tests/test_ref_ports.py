@@ -1328,5 +1328,26 @@ check("freeze 全部补线", fp([0.0, 5.0], [], 0.01) == [0.0, 5.0])
 check("freeze 轴网对不上", fp([0.0, 3.0], [0.0, 7.0], 0.01) is None)
 check("freeze 保留端点太多", fp([0.0], [0.0, 1.0], 0.01) is None)
 
+# ───────── 2026-12 升级的五个 ─────────
+ns = load("join-batch")
+o = dict(ns["RULES"])["柱 > 梁 > 板 > 墙"]
+check("连接次序", ns["should_cut"]("柱", "梁", o) is True and ns["should_cut"]("墙", "板", o) is False and ns["should_cut"]("梁", "梁", o) is None and ns["should_cut"](None, "梁", o) is None)
+ns = load("level-change")
+nl = ns["nearest_level"]
+check("最近标高", nl(9.0, [0.0, 10.0, 20.0]) == 1 and nl(5.0, [0.0, 10.0]) == 0 and nl(1.0, []) is None)
+check("下面最近的标高（低一点仍算本层）", nl(9.5, [0.0, 10.0, 20.0], True) == 1 and nl(8.0, [0.0, 10.0, 20.0], True) == 0 and nl(-50.0, [0.0, 10.0], True) == 0)
+ns = load("qty-summary")
+check("房间名去掉重复编号", ns["room_label"]("101", "办公室 101") == "101 办公室" and ns["room_label"]("", "") == "（未命名房间）" and ns["room_label"]("5", "会议") == "5 会议")
+ns = load("room-batch")
+check("看图顺序", ns["reading_order"]([("a", 10, 0), ("b", 0, 0.5), ("c", 5, 20), ("d", 0, 19)], 2) == ["d", "c", "b", "a"])
+used = set(["302"])
+check("流水号跳过已用的", ns["make_numbers"]("3", 3, used) == ["301", "303", "304"] and "304" in used)
+ns = load("survey-topo")
+asc = "ncols 3\nnrows 2\nxllcorner 100\nyllcorner 200\ncellsize 10\nNODATA_value -9999\n1 2 3\n4 -9999 0\n"
+ap, ah = ns["parse_asc"](asc)
+check("ESRI 格网", ns["is_asc"](asc) and not ns["is_asc"]("1,2,3") and len(ap) == 5 and ap[0][1:] == (105.0, 215.0, 1.0) and ap[3][1:] == (105.0, 205.0, 4.0) and ap[4][3] == 0.0)
+check("格网隔行取点", len(ns["parse_asc"](asc, 2)[0]) == 2 and ns["asc_step"](1000, 1000) == 8 and ns["asc_step"](10, 10) == 1)
+check("格网不完整报错", raises(lambda: ns["parse_asc"](asc[:-6])))
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
