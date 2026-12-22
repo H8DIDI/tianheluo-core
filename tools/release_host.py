@@ -93,9 +93,12 @@ sha2, size2 = update_pkg(rel2, d2 / name2, addin2)
 print(name2, size2, sha2[:16])
 
 # ---- 安装包 ----
-for old in (SITE / "dl").glob("THL-Setup*.exe"):
-    old.unlink()
+# 留着网站上现在这一版的安装程序，新版有问题时用户能装回去（install.html「怎么退回上一版」指向它，发版后把链接改成这个文件名）
 setup_name = f"THL-Setup_{version}.exe"
+prev = pathlib.Path(json.loads((SITE / "host.json").read_text(encoding="utf-8")).get("setup", {}).get("file", "")).name
+for old in (SITE / "dl").glob("THL-Setup*.exe"):
+    if old.name != prev or prev == setup_name:
+        old.unlink()
 shutil.copy(ROOT / "dist/THL-Setup.exe", SITE / "dl" / setup_name)
 shutil.copy(ROOT / "dist/THL-Host.zip", SITE / "dl" / "THL-Host.zip")
 
