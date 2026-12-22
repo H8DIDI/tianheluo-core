@@ -161,6 +161,8 @@ PLUGINS = {
     "墙地砖铺贴排版": ("tile-layout", "砌体与装修", "砖"),
     "门窗大样与门窗表": ("opening-detail", "图纸与导出", "窗"),
     "汽车坡道生成": ("car-ramp", "场地与道路", "坡"),
+    "图例构件批量标注": ("legend-labels", "标注与标记", "例"),
+    "尺寸标注冻结": ("dim-freeze", "标注与标记", "冻"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
