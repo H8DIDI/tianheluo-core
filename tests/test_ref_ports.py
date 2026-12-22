@@ -1251,5 +1251,52 @@ check("cable 线管束", ns["bundle_conduits"](con + [segs[0]], [(0, 1), (1, 0),
 net = ns["Net"]([bank((1000, 0, z), (9000, 0, z), 2)], [{"name": "B1", "box": box(0, 0)}, {"name": "B2", "box": box(2200, 0)}], [])
 check("cable 相邻井分开", net.nodes_of("B1") != net.nodes_of("B2"))
 
+# 喷淋布点与连管
+import math as _math
+ns = load("sprinkler-layout")
+check("spk 均匀摆点", [round(v) for v in ns["spread"](10000, 3600, 1800)] == [1667, 5000, 8333] and ns["spread"](3000, 3600, 1800) == [1500.0]
+      and ns["spread"](3700, 3600, 1800) == [925.0, 2775.0], (ns["spread"](10000, 3600, 1800), ns["spread"](3700, 3600, 1800)))
+ok = True
+for L in range(500, 40000, 370):          # 任意长度都要满足间距和离墙
+    for sm, wm in ((3600, 1800), (4400, 2200), (3000, 1000)):
+        v = ns["spread"](L, sm, wm)
+        ok = ok and v[0] <= wm + 1e-6 and L - v[-1] <= wm + 1e-6 and all(b - a <= sm + 1e-6 for a, b in zip(v, v[1:]))
+check("spk 间距离墙不超", ok)
+rect = lambda w, h: [(0, 0), (w, 0), (w, h), (0, h)]
+Lr = [(0, 0), (15000, 0), (15000, 6000), (5000, 6000), (5000, 14000), (0, 14000)]
+Ur = [(0, 0), (14000, 0), (14000, 10000), (10000, 10000), (10000, 4000), (4000, 4000), (4000, 10000), (0, 10000)]
+Nr = [(0, 0), (4000, 0), (4000, 400), (4600, 400), (4600, 0), (12000, 0), (12000, 8000), (0, 8000)]
+res = {}
+for nm, lps in (("矩形", [rect(10000, 7200)]), ("L形", [Lr]), ("U形", [Ur]), ("壁柱", [Nr]), ("柱子", [rect(16000, 9000), [(7700, 4200), (8300, 4200), (8300, 4800), (7700, 4800)]]),
+                ("井道", [rect(16000, 12000), [(6000, 4000), (10000, 4000), (10000, 8000), (6000, 8000)]])):
+    for deg in (0, 30):
+        a = ns["main_angle"]([ns["rot"](p, _math.radians(deg)) for p in lps[0]])
+        rows, fl = ns["layout"]([[ns["rot"](p, _math.radians(deg)) for p in l] for l in lps], a, 3600, 3600, 1800, 100)
+        c = ns["check_layout"](rows, fl, 3600, 3600, 100, 1800)
+        res[nm, deg] = (round(_math.degrees(a), 1), [len(r) for r in rows], c)
+        inn = all(ns["inside"](fl, p) for r in rows for p in r)
+        check("spk 布满 %s %d°" % (nm, deg), inn and c == {"gap": 0.0, "wall": 0, "close": 0}, res[nm, deg])
+check("spk 转角后数量不变", all(res[k, 0][1] == res[k, 30][1] for k in ("矩形", "L形", "柱子")) and res["矩形", 30][0] == 30.0, res)
+rows, fl = ns["layout"]([Lr], 0.0, 3600, 3600, 1800, 100)
+xm, lk = ns["pick_main"](rows, "mid", 400.0)
+check("spk 主管每行都接上", lk == list(range(len(rows))) and min(abs(p[0] - xm) for r in rows for p in r) >= 400, (xm, lk))
+tb = ns["parse_dn"]("1=25, 3=DN32；4=40,8=50")
+check("spk 管径表", tb == [(1, 25), (3, 32), (4, 40), (8, 50)] and [ns["dn_for"](n, tb) for n in (1, 2, 4, 5, 99)] == [25, 32, 40, 50, 50])
+try:
+    ns["parse_dn"]("3-32")
+    check("spk 管径表格式", False)
+except ValueError:
+    check("spk 管径表格式", True)
+for fd in ("low", "high"):
+    pl = ns["plan_pipes"](rows, xm, lk, tb, fd)
+    mains = [s for s in pl["segs"] if s[4] == "main"]
+    n = sum(len(r) for r in rows)
+    js = ns["joints"](pl)
+    check("spk 管网 " + fd, max(s[3] for s in mains) == n and len(mains) == len(rows) and len(js) == n + len(rows)
+          and len(pl["segs"]) == n + len(rows) and max(len(j[1]) for j in js) == 4, (n, len(pl["segs"]), len(js)))
+check("spk 直通和支路", ns["run_and_branch"]([(1, 0, 0), (0, 0, -1), (-1, 0, 0)]) == ((0, 2), [1]) and ns["run_and_branch"]([(1, 0, 0), (0, 0, 1)])[0] is None)
+pts = [ns["rot"]((x * 3000, y * 3000), 0.5) for y in range(2) for x in range(5)]
+check("spk 认已有喷头方向", len(ns["group_rows"]([ns["rot"](p, -ns["heads_angle"](pts)) for p in pts])) == 2)
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

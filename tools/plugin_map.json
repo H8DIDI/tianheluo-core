@@ -441,6 +441,7 @@
     "mep-opening": {"group": "管线调整", "status": "beta"},
     "batch-upgrade": {"group": "模型检查与清理", "status": "beta"},
     "dim-split-merge": {"group": "标注与标记", "status": "beta"},
+    "sprinkler-layout": {"group": "管线调整", "status": "beta"},
     "link-batch": {"group": "协同联结", "status": "beta"},
     "model-export": {"group": "图纸与导出", "status": "beta"},
     "param-swap": {"group": "参数与族", "status": "beta"},
