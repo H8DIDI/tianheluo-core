@@ -1,11 +1,12 @@
 {
   "id": "auto-save",
   "name": "自动保存",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "一个小窗列出现在打开的文件，勾选后按设定间隔提醒保存，或自动保存。\n自动保存前先把硬盘上的上一版复制到备份文件夹（默认留最近 5 份），备份没成功就不保存。等你停手几秒才存，不打断正在进行的操作；本地文件只存本地，不同步到中心。\n第一次用要自己选「只提醒」还是「自动保存」。每次打开 Revit 后点一下开启，关掉小窗就停。",
   "category": "模型检查与清理",
   "revit": "2018-2026",
   "hostApi": 1,
+  "startup": true,
   "dll": "AutoSave.dll",
   "entry": "KaifaTools.Commands.AutoSaveCommand",
   "glyph": "存",
