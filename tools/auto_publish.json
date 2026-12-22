@@ -272,6 +272,7 @@
     "table-sync",
     "point-mark",
     "text-tools",
-    "block-tools"
+    "block-tools",
+    "quantity"
   ]
 }
