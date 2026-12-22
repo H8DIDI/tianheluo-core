@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>DimSplitMerge</AssemblyName>
+    <RootNamespace>KaifaTools</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_shared\DpiFit.cs" Link="DpiFit.cs" />
+  </ItemGroup>
+</Project>

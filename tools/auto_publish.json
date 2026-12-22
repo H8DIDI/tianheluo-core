@@ -148,10 +148,9 @@
     "halftone-sel",
     "room-callouts",
     "cmd-search",
-    "room-finish",
-    "infill-frame",
-    "brick-layout",
-    "tile-layout"
+    "bank-cable",
+    "opening-detail",
+    "car-ramp"
   ],
   "dotnet": [
     "bank-break",
@@ -177,7 +176,9 @@
     "well-depth",
     "road-builder",
     "mep-opening",
-    "batch-upgrade"
+    "batch-upgrade",
+    "dim-split-merge",
+    "auto-save"
   ],
   "acad": [
     "dwg-audit",

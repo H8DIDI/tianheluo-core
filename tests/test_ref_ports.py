@@ -1075,5 +1075,45 @@ check("cmd 最近使用", h == {"count": {"revit:Align": 1, "thl:road": 1}, "rec
 check("cmd 槽位", ns["slot_of_ribbon_id"]("CustomCtrl_%CustomCtrl_%天河落%已装插件%THL_Slot05") == 5 and ns["slot_of_ribbon_id"]("ID_ALIGN") is None)
 check("cmd 文字整理", ns["clean_text"]("对齐\r\n标注") == "对齐标注" and ns["clean_text"]("Trim\nEnd") == "Trim End")
 
+# 电缆占孔与长度
+ns = load("bank-cable")
+check("cable 孔数孔径", [ns["holes_of"](x) for x in ("2层6孔排管", "3x4排管", "ELE-3×3", "梁")] == [6, 12, 9, None]
+      and [ns["bore_of"](x) for x in ("6孔Φ150", "DN100", "排管")] == [150.0, 100.0, None])
+rows = [["工程", ""], ["电缆编号", "外径（mm）", "根数", "起点井", "终点", "途经", "每孔根数"], ["W1", "90", "1", "A-01", "A-03", "", ""],
+        ["W2", "40", "3", "a-01", "A-03", "A-04", "3"], ["", "", "", "", "", "", ""], ["W3", "90", "2", "A-01", "", "", ""], ["W4", "90", "4", "A-01", "A-03", "", ""]]
+cs, bad = ns["parse_cables"](rows)
+check("cable 读清单", [c["no"] for c in cs] == ["W1", "W2", "W4"] and cs[1]["via"] == ["A-04"] and len(bad) == 1 and "第 6 行" in bad[0], (cs, bad))
+box = lambda x, y: (x - 1000, y - 1000, -3000, x + 1000, y + 1000, 0)
+wells = [{"name": n, "box": box(x, y)} for n, x, y in (("A-01", 0, 0), ("A-02", 20000, 0), ("A-03", 40000, 0), ("A-04", 20000, 30000))]
+bank = lambda a, b, h: {"id": 0, "a": a, "b": b, "kind": "hole", "holes": h, "bore": 150}
+z = -1500
+segs = [bank((1000, 0, z), (19000, 0, z), 4), bank((21000, 0, z), (39000, 0, z), 4), bank((0, 1100, z), (19000, 30000, z), 6), bank((21000, 30000, z), (40000, 1100, z), 6)]
+net = ns["Net"](segs, wells, [])
+res, use = ns["route_all"](net, cs, 2000.0, 3000.0, 1.0)
+check("cable 最短路和长度", res[0]["ok"] and res[0]["route"] == "A-01 → A-02 → A-03" and abs(res[0]["len"] - 36000) < 1 and abs(res[0]["total"] - 44000) < 1, res[0])
+check("cable 途经", res[1]["route"] == "A-01 → A-04 → A-03", res[1]["route"])
+check("cable 占孔", use[0]["holes"] == 5 and use[2]["holes"] == 1 and ns["seg_state"](segs[0], use[0])[1:] == ("孔不够，差 1 孔", 2), use)
+res, use = ns["route_all"](net, cs, avoid_full=True)
+check("cable 满了绕行", res[2]["detour"] and use[0]["holes"] == 1 and use[2]["holes"] == 5, (res[2], use))
+# 一根排管从井中间穿过、支线接在中间、断开的不通、设备接桥架
+segs = [bank((-9000, 0, z), (30000, 0, z), 4), bank((10000, 50, z), (10000, 9000, z), 2), bank((0, 90000, z), (9000, 90000, z), 2)]
+net = ns["Net"](segs, [{"name": "P1", "box": box(-9000, 0)}, {"name": "P2", "box": box(0, 0)}, {"name": "P3", "box": box(10000, 9500)}, {"name": "P4", "box": box(0, 90000)}], [])
+one = lambda a, b: dict(cs[0], a=a, b=b)
+res, use = ns["route_all"](net, [one("P1", "P2"), one("P2", "P3"), one("P1", "P4"), one("P1", "X")])
+check("cable 穿井/支线", abs(res[0]["len"] - 9000) < 1 and res[1]["ok"] and abs(res[1]["len"] - 18950) < 60 and res[1]["segs"] == [0, 1], res[:2])
+check("cable 不通要说明", not res[2]["ok"] and "不连通" in res[2]["why"] and "X" in res[3]["why"], res[2:])
+tray = {"id": 0, "a": (0, 0, 3000), "b": (10000, 0, 3000), "kind": "tray", "w": 200, "h": 100, "extra": (0, 150)}
+tr2 = dict(tray, a=(10300, 0, 3000), b=(10300, 5000, 3000), extra=(150, 0))
+net = ns["Net"]([tray, tr2], [], [((0, 1), (1, 0))], equips=[{"name": "AP1", "p": (2000, 500, 1000)}, {"name": "AP2", "p": (10300, 5000, 3000)}, {"name": "AP9", "p": (0, 99999, 0)}])
+res, use = ns["route_all"](net, [dict(one("AP1", "AP2"), od=80.0, n=2)])
+check("cable 桥架设备", abs(res[0]["len"] - (2500 + 8000 + 150 + 5150)) < 1 and net.lonely == ["AP9"], res)
+pct, why, lv = ns["seg_state"](tray, use[0])
+check("cable 填充率", abs(pct - 50.27) < 0.05 and lv == 2, (pct, why))
+con = [dict(bank((1000, i * 200, z), (19000, i * 200, z), 1), conduit=True) for i in range(3)]
+check("cable 线管束", ns["bundle_conduits"](con + [segs[0]], [(0, 1), (1, 0), (0, 1), (0, 1)]) == [[0, 1, 2], [3]])
+# 挨着的两口井不能连成一口
+net = ns["Net"]([bank((1000, 0, z), (9000, 0, z), 2)], [{"name": "B1", "box": box(0, 0)}, {"name": "B2", "box": box(2200, 0)}], [])
+check("cable 相邻井分开", net.nodes_of("B1") != net.nodes_of("B2"))
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
