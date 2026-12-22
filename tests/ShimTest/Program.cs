@@ -38,6 +38,16 @@ from pyrevit import forms
 for n in ('alert','SelectFromList','CommandSwitchWindow','ask_for_string','pick_folder','ProgressBar','TemplateListItem'):
     assert hasattr(forms, n), n") == "ok");
 Check("revit.Transaction 与 revit.query 存在", Run("from pyrevit import revit\nassert revit.Transaction and revit.query.get_name") == "ok");
+Check("补充的 pyRevit 常用接口都存在", Run(@"
+from pyrevit import revit, forms, script
+for n in ('TransactionGroup','get_selection','pick_element','pick_elements','pick_point'):
+    assert hasattr(revit, n), n
+for n in ('ask_for_one_item','select_views','select_sheets','select_levels','check_selection','check_workshared','toast','inform_wip'):
+    assert hasattr(forms, n), n
+for n in ('get_output','get_config','save_config','exit'):
+    assert hasattr(script, n), n
+o = script.get_output()
+o.print_md('x'); o.print_table([[1, 2]], columns=['a', 'b'])") == "ok");
 Check("标准库 os/traceback/math 可用", Run("import os, traceback, math, sys") == "ok");
 
 // 10 个原脚本：能否在兼容层下完成“导入阶段”（执行到第一个真正需要 Revit 文档的地方之前）

@@ -11,6 +11,7 @@ namespace THL.Host;
 public static class PyBridge
 {
     public static UIApplication? UIApp => PyRunner.UIApp;
+    public static string PluginId => PyRunner.PluginId;
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
     /// <summary>Make the window belong to Revit: it stays above Revit, never hides behind it, and is not forced topmost.</summary>
