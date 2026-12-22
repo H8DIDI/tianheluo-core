@@ -274,6 +274,7 @@
     "text-tools",
     "block-tools",
     "quantity",
-    "layer-std"
+    "layer-std",
+    "batch-files"
   ]
 }
