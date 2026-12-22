@@ -146,7 +146,8 @@
     "text-increment",
     "dwg-layers",
     "halftone-sel",
-    "room-callouts"
+    "room-callouts",
+    "cmd-search"
   ],
   "dotnet": [
     "bank-break",
