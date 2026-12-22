@@ -148,8 +148,14 @@
     "halftone-sel",
     "room-callouts",
     "cmd-search",
-    "bank-cable",
-    "sprinkler-layout"
+    "sprinkler-layout",
+    "link-batch",
+    "model-export",
+    "param-swap",
+    "nested-params",
+    "rebar-bsw",
+    "pipe-spool",
+    "bank-cable"
   ],
   "dotnet": [
     "bank-break",
