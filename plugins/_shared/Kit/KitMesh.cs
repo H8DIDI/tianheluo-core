@@ -58,9 +58,24 @@ internal sealed class MeshBuilder
                 }
         if (!closed)
         {
-            m.Loops(rings.Select(r => (IList<XYZ>)r[0].Reverse().ToArray()).ToList());
+            m.Loops(rings.Select(r => (IList<XYZ>)Enumerable.Reverse(r[0]).ToArray()).ToList());
             m.Loops(rings.Select(r => (IList<XYZ>)r[n - 1]).ToList());
         }
         return m.Build();
+    }
+
+    /// <summary>圆管沿任意空间折线（可以有竖直段），拐角斜接。</summary>
+    public static IList<GeometryObject> Tube(IList<XYZ> path, double r, int sides = 10, ElementId? mat = null)
+    {
+        var p = new List<XYZ>(); foreach (var q in path) if (p.Count == 0 || p[p.Count - 1].DistanceTo(q) > 0.003) p.Add(q); if (p.Count < 2) throw new KitException("路径太短。"); var m = new MeshBuilder(mat); var rings = new List<XYZ[]>();
+        XYZ d = (p[1] - p[0]).Normalize(), u = Math.Abs(d.Z) < 0.9 ? d.CrossProduct(XYZ.BasisZ).Normalize() : d.CrossProduct(XYZ.BasisX).Normalize(), v = d.CrossProduct(u);
+        var ring = Enumerable.Range(0, sides).Select(i => p[0] + u * (r * Math.Cos(2 * Math.PI * i / sides)) + v * (r * Math.Sin(2 * Math.PI * i / sides))).ToArray(); rings.Add(ring);
+        for (int i = 1; i < p.Count; i++)
+        {
+            d = (p[i] - p[i - 1]).Normalize(); XYZ n = i < p.Count - 1 ? d + (p[i + 1] - p[i]).Normalize() : d; if (n.GetLength() < 0.2) throw new KitException("路径里有接近掉头的急弯。"); n = n.Normalize();
+            ring = ring.Select(q => q + d * ((p[i] - q).DotProduct(n) / d.DotProduct(n))).ToArray(); rings.Add(ring);      // 每条母线沿当前段推到斜接面上
+        }
+        for (int i = 1; i < rings.Count; i++) for (int j = 0; j < sides; j++) { int k = (j + 1) % sides; m.Quad(rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]); }
+        m.Face(Enumerable.Reverse(rings[0]).ToArray()); m.Face(rings[rings.Count - 1]); return m.Build();
     }
 }
