@@ -1,0 +1,15 @@
+{
+  "id": "mep-iso",
+  "name": "管道轴测系统图",
+  "version": "0.1.0",
+  "description": "选中一根管，整条管网就画成轴测系统图，带管径、标高、楼层线和阀门符号；水管还能导出 PCF 文件给管段加工软件用。\n图是普通的详图线和文字，画在绘图视图里，可以接着改、可以放到图纸上。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "MepIso.dll",
+  "entry": "KaifaTools.Commands.MepIsoCommand",
+  "glyph": "轴",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}

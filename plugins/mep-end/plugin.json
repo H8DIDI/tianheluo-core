@@ -1,0 +1,15 @@
+{
+  "id": "mep-end",
+  "name": "末端接管与立管",
+  "version": "0.1.0",
+  "description": "在横管端头批量做立管，把一批设备或喷头接到主管上，风口接软管，两根错位的管用斜段连起来，两个设备之间拉线管。\n弯头、三通用的是管道类型里配置好的管件。每个末端单独处理，接不上的跳过并说明原因。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "MepEnd.dll",
+  "entry": "KaifaTools.Commands.MepEndCommand",
+  "glyph": "接",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}

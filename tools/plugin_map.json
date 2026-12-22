@@ -543,6 +543,17 @@
     "mesh-import": {"group": "协同与对接", "status": "beta"},
     "measure-kit": {"group": "标注与标记", "status": "beta"},
     "view-state": {"group": "视图与显示", "status": "beta"},
-    "carbon-calc": {"group": "工程量统计", "status": "beta"}
+    "carbon-calc": {"group": "工程量统计", "status": "beta"},
+    "mep-align": {"group": "机电管线", "status": "beta"},
+    "mep-end": {"group": "机电管线", "status": "beta"},
+    "fitting-insert": {"group": "机电管线", "status": "beta"},
+    "mep-net": {"group": "机电管线", "status": "beta"},
+    "insul-batch": {"group": "机电管线", "status": "beta"},
+    "mep-iso": {"group": "机电管线", "status": "beta"},
+    "bank-build": {"group": "井与排管", "status": "beta"},
+    "cable-3d": {"group": "机电管线", "status": "beta"},
+    "circuit-kit": {"group": "机电管线", "status": "beta"},
+    "panel-sld": {"group": "机电管线", "status": "beta"},
+    "coverage": {"group": "机电管线", "status": "beta"}
   }
 }
