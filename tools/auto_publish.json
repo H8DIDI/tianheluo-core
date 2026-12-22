@@ -204,7 +204,20 @@
     "find-all",
     "pick-number",
     "room-dept",
-    "quick-tools"
+    "quick-tools",
+    "clash-any",
+    "issue-board",
+    "link-datum",
+    "link-elements",
+    "file-keeper",
+    "time-track",
+    "batch-files",
+    "workset-kit",
+    "cad-detail",
+    "mesh-import",
+    "measure-kit",
+    "view-state",
+    "carbon-calc"
   ],
   "dotnet": [
     "bank-break",
