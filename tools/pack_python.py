@@ -143,8 +143,11 @@ PLUGINS = {
     "DWG 图层批量开关": ("dwg-layers", "视图与显示", "层"),
     "所选构件半色调透明": ("halftone-sel", "视图与显示", "淡"),
     "房间放大平面批量建": ("room-callouts", "视图与显示", "索"),
+    "命令搜索": ("cmd-search", "工位小工具", "搜"),
     "房间装修面层生成": ("room-finish", "结构与算量", "装"),
     "二次结构布置": ("infill-frame", "结构与算量", "二"),
+    "砌体排砖": ("brick-layout", "结构与算量", "砌"),
+    "墙地砖铺贴排版": ("tile-layout", "结构与算量", "砖"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

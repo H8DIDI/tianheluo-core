@@ -147,8 +147,11 @@
     "dwg-layers",
     "halftone-sel",
     "room-callouts",
+    "cmd-search",
     "room-finish",
-    "infill-frame"
+    "infill-frame",
+    "brick-layout",
+    "tile-layout"
   ],
   "dotnet": [
     "bank-break",
@@ -172,7 +175,9 @@
     "season-fx",
     "tag-check",
     "well-depth",
-    "road-builder"
+    "road-builder",
+    "mep-opening",
+    "batch-upgrade"
   ],
   "acad": [
     "dwg-audit",

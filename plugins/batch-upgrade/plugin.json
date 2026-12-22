@@ -1,0 +1,15 @@
+{
+  "id": "batch-upgrade",
+  "name": "文件和族批量升级",
+  "version": "0.1.0",
+  "description": "选一个文件夹，把里面的项目（rvt）、族（rfa）、样板（rte）批量升级到当前打开的 Revit 版本。\n先列出每个文件现在的版本、大小和会不会处理，勾选后再开始；结果另存到新文件夹，保持原来的子文件夹结构，原文件不动，已有同名文件就跳过。\n逐个打开、另存、关闭，可随时停止，下次接着做没做完的；中心文件从中心分离后另存。做完给一份清单。",
+  "category": "模型检查与清理",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "BatchUpgrade.dll",
+  "entry": "KaifaTools.Commands.BatchUpgradeCommand",
+  "glyph": "升",
+  "color": "#8B5CF6",
+  "author": "didi",
+  "license": "MIT"
+}
