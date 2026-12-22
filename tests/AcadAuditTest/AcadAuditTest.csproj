@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- AutoCAD「规范审图」「井信息提取」纯规则的离线测试（不需要 AutoCAD）：dotnet run，项目在 tests/AcadAuditTest -->
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings></PropertyGroup>
-  <ItemGroup><Compile Include="..\..\plugins-acad\dwg-audit\Rules.cs" /><Compile Include="..\..\plugins-acad\well-extract\WellRules.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\..\plugins-acad\dwg-audit\Rules.cs" /><Compile Include="..\..\plugins-acad\dwg-audit\Cloud.cs" /><Compile Include="..\..\plugins-acad\well-extract\WellRules.cs" /></ItemGroup>
 </Project>
