@@ -149,6 +149,7 @@ public class App : IExternalApplication
         {
             var installed = Store.List();
             Store.ReleaseMissingSlots(installed.Select(i => i.Manifest.Id));
+            Store.MakeRoomForEnabled(installed.Where(i => i.Enabled).Select(i => i.Manifest.Id));
             // 槽位 → 插件（只排已启用的；Store 的 Slots 顺序就是用户在插件中心拖出来的顺序）
             var bySlot = new Dictionary<int, Installed>();
             foreach (var p in installed.Where(i => i.Enabled))

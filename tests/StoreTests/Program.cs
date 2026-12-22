@@ -128,6 +128,12 @@ Check("AssignSlot 已有返回原槽", Store.AssignSlot("b") == 2);
 Check("AssignSlot 新插件排到末尾", Store.AssignSlot("d") == 4);
 Store.ReleaseMissingSlots(new[] { "a", "c", "d" }); // 移除 b
 Check("ReleaseMissingSlots 去洞紧凑重排", Store.SlotOf("a") == 1 && Store.SlotOf("c") == 2 && Store.SlotOf("d") == 3 && Store.SlotOf("b") == 0);
+Store.MakeRoomForEnabled(new[] { "a", "d", "e" });
+Check("位置够时停用的插件保留原位置", Store.SlotOf("c") == 2);
+Store.SetSlotOrder(Enumerable.Range(1, Store.MaxSlots).Select(i => "p" + i));   // 40 个占满，p2 停用，再装一个 new
+Store.MakeRoomForEnabled(Enumerable.Range(1, Store.MaxSlots).Where(i => i != 2).Select(i => "p" + i).Concat(new[] { "new" }));
+Check("位置满时停用的让出来，新装的有按钮", Store.SlotOf("p2") == 0 && Store.SlotOf("p3") == 2 && Store.AssignSlot("new") == Store.MaxSlots);
+Store.SetSlotOrder(new[] { "a", "c", "d" });
 
 Check("版本比较 0.2.0 > 0.1.0", Store.IsNewer("0.2.0", "0.1.0"));
 Check("版本比较 0.1.0 不大于 0.1.0", !Store.IsNewer("0.1.0", "0.1.0"));
