@@ -172,7 +172,9 @@
     "season-fx",
     "tag-check",
     "well-depth",
-    "road-builder"
+    "road-builder",
+    "mep-opening",
+    "batch-upgrade"
   ],
   "acad": [
     "dwg-audit",
