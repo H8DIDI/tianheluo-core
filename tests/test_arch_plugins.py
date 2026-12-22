@@ -141,6 +141,57 @@ T, V, HH = ns["layout"]([rect(0, 0, 3000, 2400)], dict(o, 缝宽=2.0), 2)
 cov = sum(t[6] for t in T) / 1e6
 check("tile 错缝铺满", 7.1 < cov < 7.2, cov)
 
+# 汽车坡道
+import math
+ns = load("car-ramp")
+check("ramp 连线排序", ns["order_chain"]([((10, 0), (20, 0)), ((10, 0), (0, 0)), ((30, 5), (20, 0))]) == [(1, True), (0, False), (2, True)]
+      or ns["order_chain"]([((10, 0), (20, 0)), ((10, 0), (0, 0)), ((30, 5), (20, 0))]) == [(2, False), (0, True), (1, False)])
+for bad in ([((0, 0), (1000, 0)), ((2000, 0), (3000, 0))], [((0, 0), (1000, 0)), ((1000, 0), (2000, 0)), ((1000, 0), (1000, 900))]):
+    try:
+        ns["order_chain"](bad)
+        check("ramp 断开或分叉要报错", False)
+    except ValueError:
+        check("ramp 断开或分叉要报错", True)
+pf = ns["profile"](30000.0, 0.0, -3600.0, 3600.0, 3600.0)
+k = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(pf, pf[1:])]
+check("ramp 缓坡坡度减半", near(k[0], k[1] / 2, 1e-9) and near(k[2], k[1] / 2, 1e-9) and near(k[1], -3600.0 / 26400.0, 1e-9), k)
+check("ramp 缓坡不加缓坡", len(ns["profile"](40000.0, 0, 3600.0, 3600, 3600)) == 2)
+path = [("L", (0.0, 0.0), (10000.0, 0.0)), ("A", (10000.0, 9000.0), 9000.0, -math.pi / 2, math.pi / 2), ("L", (19000.0, 9000.0), (19000.0, 20000.0))]
+sp = ns["spans"](path)
+L = sp[-1][1]
+p, n = ns["at"](sp, 10000.0 + 9000 * math.pi / 4)
+check("ramp 弧上取点", near(p, (10000 + 9000 * math.sin(math.pi / 4), 9000 - 9000 * math.cos(math.pi / 4))) and near(n, (-math.sqrt(.5), math.sqrt(.5))), (p, n))
+rp = ns["reverse_path"](path)
+q, m = ns["at"](ns["spans"](rp), L - 10000.0 - 9000 * math.pi / 4)
+check("ramp 反向后同一点、法向相反", near(p, q) and near(n, (-m[0], -m[1])), (q, m))
+o = dict(ns["DEFAULTS"], 超高=4.0)
+pf = ns["profile"](L, 0.0, -3000.0, 3600.0, 3600.0)
+S = ns["sections"](path, pf, o)
+mid = min(S, key=lambda s: abs(s["s"] - (10000 + 9000 * math.pi / 4)))
+check("ramp 弯道加宽", near(mid["w"], 5000) and near(S[0]["w"], 4000))
+check("ramp 左转外侧（右）高", near(mid["right"][2] - mid["left"][2], 0.04 * 5000), mid)
+check("ramp 首尾标高", near(S[0]["z"], 0) and near(S[-1]["z"], -3000))
+check("ramp 里程递增不过密", all(b["s"] - a["s"] > 29 for a, b in zip(S, S[1:])))
+rows, warn = ns["report"](path, pf, o)
+check("ramp 不超限没提醒", not warn, warn)
+rows, warn = ns["report"](path, ns["profile"](L, 0.0, -5000.0, 3600.0, 3600.0), o)
+check("ramp 超限要提醒", any("超过" in w for w in warn), warn)
+helix = [("A", (0.0, 0.0), 8000.0, 0.0, 3 * math.pi)]
+ss = [s["s"] for s in ns["sections"](helix, [(0, 0), (8000 * 3 * math.pi, -6000)], o)]
+ch = ns["chunks"](helix, ss)
+check("ramp 螺旋分块且首尾相接", len(ch) >= 4 and ch[0][0] == 0 and ch[-1][1] == len(ss) - 1 and all(a[1] == b[0] for a, b in zip(ch, ch[1:])), ch)
+check("ramp 变坡点", ns["parse_points"]("0=0, 3.6=-0.27，30=-3.6", 30000.0) == [(0.0, 0.0), (3600.0, -270.0), (30000.0, -3600.0)])
+
+# 门窗大样
+ns = load("opening-detail")
+ed = [(0, 1500), (50, 1400), (725, 1400), (750, 1400), (775, 1400), (1450, 1400), (1500, 1500), (400, 120)]
+check("opening 竖向分格", ns["divisions"](ed, 1500, 1500) == [0.0, 750.0, 1500.0], ns["divisions"](ed, 1500, 1500))
+check("opening 单扇没有分格", ns["divisions"]([(0, 2100), (45, 2100), (855, 2100), (900, 2100)], 900, 2100) == [0.0, 900.0])
+check("opening 换行", ns["flow"]([(400, 100), (400, 300), (400, 100)], 900, 50) == [(0.0, 0.0), (450.0, 0.0), (0.0, -350.0)])
+tb = ns["table"]([dict(cat="门", no="M1", type="M0921", W=900.2, H=2100, by={"1F": 2, "3F": 1}, note="")], ["1F", "2F", "3F"])
+check("opening 门窗表", tb[0][5:] == ["1F", "3F", "合计", "备注"] and tb[1][3:] == [900, 2100, 2, 1, 3, ""], tb)
+check("opening 窗台高", ns["one_value"]([900, 900.4]) == 900 and ns["one_value"]([900, 1200]) is None and ns["one_value"]([]) is None)
+
 if __name__ == "__main__":
     print("\n全部通过" if not fail else "\n%d 项失败" % fail)
     sys.exit(1 if fail else 0)
