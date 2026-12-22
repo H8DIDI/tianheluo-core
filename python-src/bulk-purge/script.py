@@ -17,6 +17,18 @@ def impact(items):
     return "、".join("%s %d" % (k, n) for k, n in sorted(by.items(), key=lambda t: (-t[1], t[0])))
 
 
+def dup_lines(items, k=0.003):
+    """items: [(键, 归属, 起点, 终点, 中点)]，坐标英尺。返回重复的键（每组留第一条）；和画线方向无关。"""
+    seen, out = set(), []
+    for key, own, a, b, m in items:
+        a, b, m = [tuple(int(round(v / k)) for v in p) for p in (a, b, m)]
+        t = (own, min(a, b), max(a, b), m)
+        if t in seen:
+            out.append(key)
+        seen.add(t)
+    return out
+
+
 # ============================================================
 # Revit
 # ============================================================
@@ -108,6 +120,15 @@ def groups(doc):
     out.append(("没有放置的图片", [t for t in F(DB.ImageType) if thl_eid(t.Id) not in used], rk_name))
     rp = [p for p in F(DB.ReferencePlane) if not rk_pstr(p.get_Parameter(DB.BuiltInParameter.DATUM_TEXT)) and not p.Pinned]
     out.append(("没有命名的参照平面（可能有构件靠它定位）", rp, lambda p: "参照平面 %s" % thl_eid(p.Id)))
+    ln = {}
+    for e in F(DB.CurveElement):
+        st = rk_name(e.LineStyle) if e.LineStyle is not None else "<"
+        c = e.GeometryCurve
+        if e.CurveElementType not in (DB.CurveElementType.ModelCurve, DB.CurveElementType.DetailCurve) or st.startswith("<") or thl_eid(e.GroupId) > 0 or c is None or not c.IsBound:
+            continue      # 草图里的线、组里的线不碰
+        q = lambda p: (p.X, p.Y, p.Z)
+        ln[thl_eid(e.Id)] = (e, (thl_eid(e.OwnerViewId), st), q(c.GetEndPoint(0)), q(c.GetEndPoint(1)), q(c.Evaluate(0.5, True)))
+    out.append(("完全重叠的详图线、模型线（每处留一条）", [ln[k][0] for k in dup_lines([(k,) + v[1:] for k, v in ln.items()])], lambda e: "%s %.0f mm %s" % (rk_name(e.LineStyle), e.GeometryCurve.Length * RK_FT, rk_name(doc.GetElement(e.OwnerViewId)) if thl_eid(e.OwnerViewId) > 0 else "模型线")))
     lt = set(thl_eid(e.GetTypeId()) for e in F(DB.ImportInstance))
     out.append(("没有放置的 CAD 类型", [t for t in F(DB.CADLinkType) if thl_eid(t.Id) not in lt], rk_name))
     return [(n, list(es), lab) for n, es, lab in out if es]
@@ -134,6 +155,20 @@ def do_clean():
             doc.Delete(thl_make_eid(i))
     done, bad = rk_each(doc, "删除%s" % n, pick, go, lambda i: names[i])
     rk_report(TITLE, "删除了 %d 个。" % len(done), bad, "Ctrl+Z 可撤销。")
+
+
+def do_ungroup():
+    doc = revit.doc
+    ts = sorted([g for g in DB.FilteredElementCollector(doc).OfClass(DB.GroupType) if g.Groups.Size], key=lambda g: natural_key(rk_name(g)))
+    if not ts:
+        forms.alert("项目里没有放置的组。", title=TITLE)
+        return
+    act, pick = rk_table(TITLE, "勾选要解组的，构件都保留。嵌套在里面的组不会继续拆，需要的话再运行一次。", [("组", 420), ("类别", 120), ("放了几个", 80)], [([rk_name(g), rk_cat(g), "%d" % g.Groups.Size], g) for g in ts], ["解组"], size=(680, 520))
+    if not act or not pick:
+        return
+    gs = [x for g in pick for x in g.Groups]
+    done, bad = rk_each(doc, "批量解组", gs, lambda g: (g.UngroupMembers(), None)[1], rk_name)
+    rk_report(TITLE, "解开了 %d 个组。" % len(done), bad, "空的组类型可以再用「没有用到的组」清掉。Ctrl+Z 可撤销。")
 
 
 def do_keep():
@@ -169,7 +204,7 @@ def main():
     if revit.doc.IsFamilyDocument:
         forms.alert("请在项目文件里运行。", title=TITLE)
         return
-    rk_menu(TITLE, [("找出多余内容，勾选删除", do_clean), ("查选中的东西删掉会连带删什么", do_impact), ("只留选中的视图图纸，其余全删（提资副本用）", do_keep)])
+    rk_menu(TITLE, [("找出多余内容，勾选删除", do_clean), ("查选中的东西删掉会连带删什么", do_impact), ("批量解组", do_ungroup), ("只留选中的视图图纸，其余全删（提资副本用）", do_keep)])
 
 
 if __name__ == "__main__":

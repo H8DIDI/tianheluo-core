@@ -140,7 +140,27 @@ def add_plain(fd, defs):
     return n, why
 
 
-def main():
+def thumb(fd):
+    """统一缩略图：东南向轴测、着色、精细，返回用作预览的三维视图编号；二维族没有三维视图时返回 None。"""
+    vs = [v for v in DB.FilteredElementCollector(fd).OfClass(DB.View3D) if not v.IsTemplate and not v.IsPerspective]
+    with RkTx(fd, "统一缩略图"):
+        if vs:
+            v = vs[0]
+        else:
+            vt = [t for t in DB.FilteredElementCollector(fd).OfClass(DB.ViewFamilyType) if t.ViewFamily == DB.ViewFamily.ThreeDimensional]
+            if not vt:
+                return None
+            v = DB.View3D.CreateIsometric(fd, vt[0].Id)
+        if not v.IsLocked:
+            f, u = DB.XYZ(-1, 1, -0.8).Normalize(), DB.XYZ.BasisZ
+            u = (u - f.Multiply(u.DotProduct(f))).Normalize()
+            v.SetOrientation(DB.ViewOrientation3D(f.Multiply(-30), u, f))
+        v.DisplayStyle = DB.DisplayStyle.ShadingWithEdges
+        v.DetailLevel = DB.ViewDetailLevel.Fine
+    return v.Id
+
+
+def do_folder():
     app = revit.uidoc.Application.Application
     root = forms.pick_folder(title="选放族的文件夹（包括子文件夹）")
     if not root:
@@ -149,7 +169,7 @@ def main():
     if not files:
         forms.alert("这个文件夹里没有 .rfa 文件。", title=TITLE)
         return
-    ways = ["加共享参数", "从样板族抄普通参数", "删除参数", "改参数名", "清除未使用项（可含 CAD）"]
+    ways = ["加共享参数", "从样板族抄普通参数", "删除参数", "改参数名", "清除未使用项（可含 CAD）", "统一缩略图（轴测、着色）"]
     pick = forms.SelectFromList.show(ways, title="对 %d 个族做什么（可多选，按顺序执行）" % len(files), button_name="下一步", multiselect=True)
     if not pick:
         return
@@ -211,7 +231,7 @@ def main():
                     rf_purge(fd)
                 if job.get("cad"):
                     rf_drop_cad(fd)
-                rf_save_as(fd, to, False)
+                rf_save_as(fd, to, False, thumb(fd) if ways[5] in pick else None)
                 ok += 1
                 if why:
                     notes.append("%s：%s" % (name, "；".join(why)))
@@ -221,6 +241,47 @@ def main():
                 if fd is not None:
                     fd.Close(False)
     rk_report(TITLE, "处理好 %d 个族，存在：\n%s" % (ok, dest), notes, "原来的族没有改动。")
+
+def do_export():
+    """项目里的族按类别存成 rfa。"""
+    doc = revit.doc
+    if doc.IsFamilyDocument:
+        forms.alert("请在项目文件里运行这一项。", title=TITLE)
+        return
+    by = {}
+    for f in DB.FilteredElementCollector(doc).OfClass(DB.Family):
+        if f.IsEditable and not f.IsInPlace:
+            by.setdefault(f.FamilyCategory.Name if f.FamilyCategory is not None else "其他", []).append(f)
+    pick = rk_pick(sorted(by), lambda c: "%s（%d）" % (c, len(by[c])), "勾选要导出的类别", "下一步", multi=True)
+    dest = forms.pick_folder(title="存到哪个文件夹（按类别分子文件夹）") if pick else None
+    if not dest:
+        return
+    jobs = [(c, f) for c in pick for f in sorted(by[c], key=lambda f: natural_key(rk_name(f)))]
+    ok, notes = 0, []
+    with forms.ProgressBar(title="正在导出 {value}/{max_value}…", cancellable=True) as pb:
+        for i, (c, f) in enumerate(jobs):
+            if pb.cancelled:
+                notes.append("已取消，后面 %d 个没导出" % (len(jobs) - i))
+                break
+            pb.update_progress(i, len(jobs))
+            to, fd = os.path.join(dest, rk_safe_file(c), rk_safe_file(rk_name(f)) + ".rfa"), None
+            try:
+                if os.path.exists(to):
+                    notes.append("%s：已经有同名文件，跳过" % rk_name(f))
+                    continue
+                fd = doc.EditFamily(f)
+                rf_save_as(fd, to, False)
+                ok += 1
+            except Exception as ex:
+                notes.append("%s：%s" % (rk_name(f), rk_err(ex)))
+            finally:
+                if fd is not None:
+                    fd.Close(False)
+    rk_report(TITLE, "导出了 %d 个族，存在：\n%s" % (ok, dest), notes)
+
+
+def main():
+    rk_menu(TITLE, [("处理一个文件夹里的族（参数、清理）", do_folder), ("把项目里的族按类别导出成 rfa", do_export)])
 
 
 if __name__ == "__main__":
