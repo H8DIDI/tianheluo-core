@@ -284,6 +284,8 @@
     "point-mark",
     "text-tools",
     "block-tools",
-    "quantity"
+    "quantity",
+    "layer-std",
+    "batch-files"
   ]
 }
