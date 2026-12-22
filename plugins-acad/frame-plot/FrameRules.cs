@@ -34,6 +34,7 @@ namespace Thl.Acad.Frames
     public class Frame
     {
         public bool Use = true;
+        public string File = "";           // 一次打多个文件时：来自哪个 DWG；空 = 当前图
         public string Space = "", Number = "", Title = "", Paper = "", Basis = "", Block = "", Layer = "";
         public double X0, Y0, X1, Y1;      // 打印范围
         public double Scale;               // 1 毫米纸面 = Scale 个图形单位
