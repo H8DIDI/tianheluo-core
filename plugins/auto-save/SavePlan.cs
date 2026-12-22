@@ -10,6 +10,12 @@ internal static class SavePlan
     public static bool ShouldFire(DateTime now, DateTime due, double idleSeconds, double idleNeed = 4, double maxDelay = 300) =>
         now >= due && (idleSeconds >= idleNeed || (now - due).TotalSeconds >= maxDelay);
 
+    /// <summary>随 Revit 启动时要不要开：用户以前点过「开始」、选过方式（1 只提醒，2 自动保存）才开。</summary>
+    public static bool ResumeOnStartup(int savedMode) => savedMode == 1 || savedMode == 2;
+
+    /// <summary>第一次见到的文件默认勾不勾。用户手动开启之后新打开的不自动勾；随启动运行时还没有文件可选，所以打开一个管一个。</summary>
+    public static bool CheckNew(bool running, bool background) => background || !running;
+
     /// <summary>备份子文件夹：文件名 + 路径的短哈希，不同文件夹里的同名文件不会混在一起。</summary>
     public static string Folder(string path)
     {

@@ -70,6 +70,8 @@ bool Near(double a, double b, double e = 0.01) => Math.Abs(a - b) < e;
 // ───────────── 自动保存 ─────────────
 {
     var due = new DateTime(2026, 1, 1, 10, 0, 0);
+    Check("随启动：没选过方式就不开", !SavePlan.ResumeOnStartup(0) && !SavePlan.ResumeOnStartup(9) && SavePlan.ResumeOnStartup(1) && SavePlan.ResumeOnStartup(2));
+    Check("新文件默认勾选", SavePlan.CheckNew(false, false) && !SavePlan.CheckNew(true, false) && SavePlan.CheckNew(true, true));
     Check("没到点不存", !SavePlan.ShouldFire(due.AddSeconds(-1), due, 100));
     Check("到点但在操作，先等", !SavePlan.ShouldFire(due.AddSeconds(20), due, 1) && SavePlan.ShouldFire(due.AddSeconds(20), due, 5));
     Check("一直不停手也不能无限拖", SavePlan.ShouldFire(due.AddSeconds(301), due, 0));

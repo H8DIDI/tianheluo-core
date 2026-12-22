@@ -89,7 +89,7 @@ my-plugin_0.1.0.thlp  (zip)
 | `glyph` | 建议 | 图标上显示的 1–3 个字符（如「桩」「DWG」） |
 | `color` | 可选 | 图标主色，`#RRGGBB`；默认按分类配色 |
 | `homepage` | 可选 | 项目主页 |
-| `hostApi` | 可选 | 插件所需的宿主接口版本，整数，默认 `1`（目前宿主支持 `1`）。写 `1` 即可；宿主以后若升级了接口，会在发布说明里写明，旧插件不会被破坏 |
+| `hostApi` | 可选 | 插件所需的宿主接口版本，整数，默认 `1`（宿主 1.1.0 及以前支持 `1`，1.2.0 起支持 `2`）。写 `1` 即可；宿主以后若升级了接口，会在发布说明里写明，旧插件不会被破坏 |
 | `startup` | 可选 | 默认 `false`。常驻小窗、定时提醒这类插件写 `true`，插件中心会多一个「随 Revit 启动」开关，**默认不勾，由用户自己打开**。自动运行时可能没有打开任何项目（`__revit__.ActiveUIDocument` 为空），不要弹设置窗口或提问；Python 用 `globals().get("__thl_startup__")` 判断，C# 看 `commandData.JournalData` 里有没有 `thl.startup`。出错会自动关掉这个插件的随启动。需要下一版宿主，旧宿主会忽略这个字段 |
 | `network` | 可选 | 默认 `false`。需要联网才填 `true`，并在 README 里说明访问了哪些地址、为什么（见第 9 节） |
 
@@ -103,12 +103,12 @@ JSON Schema：<https://tianheluo.com/schema/plugin.schema.json>
 - 标准库：随宿主提供（`os`、`sys`、`re`、`json`、`csv`、`math`、`traceback`、`datetime`、`collections` 等纯 Python 模块可用；依赖 C 扩展的库如 `numpy`、`pandas` **不可用**）。
 - 执行方式：脚本以 `__name__ == "__main__"` 运行，所以**末尾的 `if __name__ == "__main__": main()` 会生效**。
 - 预置全局变量：`__revit__`（`UIApplication`）、`__file__`（脚本完整路径）。
-- `__thl_startup__`（下一版宿主起）：随 Revit 启动自动运行时为 `True`，用户点开时为 `False`。旧宿主没有这个变量，用 `globals().get("__thl_startup__")` 取。
+- `__thl_startup__`（宿主 1.2.0 起）：随 Revit 启动自动运行时为 `True`，用户点开时为 `False`。旧宿主没有这个变量，用 `globals().get("__thl_startup__")` 取。
 - `sys.path` 包含：插件目录、宿主标准库目录、pyrevit 兼容层目录。
 - `sys.exit()` 视为正常结束。未捕获的异常会弹出「脚本出错」对话框并显示 traceback。
 - `print()` 的输出写入 `%APPDATA%\Tianheluo\logs\<id>.log`（脚本结束后落盘）。
 
-### 4.0 启动另一个已安装的插件（下一版宿主起）
+### 4.0 启动另一个已安装的插件（宿主 1.2.0 起）
 
 ```python
 try:

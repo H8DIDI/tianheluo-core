@@ -1073,6 +1073,8 @@ check("cmd 别名和词序", top("撤销") == "放弃" and top("导出cad") == "
 h = ns["record_use"](ns["record_use"]({}, "revit:Align"), "thl:road")
 check("cmd 最近使用", h == {"count": {"revit:Align": 1, "thl:road": 1}, "recent": ["thl:road", "revit:Align"]} and top("", h) == "道路生成", h)
 check("cmd 槽位", ns["slot_of_ribbon_id"]("CustomCtrl_%CustomCtrl_%天河落%已装插件%THL_Slot05") == 5 and ns["slot_of_ribbon_id"]("ID_ALIGN") is None)
+pn = ns["plugin_note"]
+check("cmd 能否直接运行", [pn(True, True, False), pn(True, False, True)] == ["", ""] and "插件中心运行" in pn(True, False, False) and "停用" in pn(False, False, True) and "停用" in pn(False, True, True))
 check("cmd 文字整理", ns["clean_text"]("对齐\r\n标注") == "对齐标注" and ns["clean_text"]("Trim\nEnd") == "Trim End")
 # ---------------------------------------------------------------- 补齐「部分有」的方向（2026-12-22）
 def raises(fn, *a):
