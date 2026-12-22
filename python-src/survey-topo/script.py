@@ -2,7 +2,7 @@
 from __future__ import unicode_literals
 __title__ = "测量点\n生成地形"
 __author__ = "tianheluo"
-__doc__ = ("把测量员给的高程点文件（南方 CASS 的 .dat，或 CSV / TXT）直接生成 Revit 地形：\n"
+__doc__ = ("把测量员给的高程点文件（南方 CASS 的 .dat，或 CSV / TXT）、ESRI 格网高程文件（.asc）直接生成 Revit 地形：\n"
            "2024 及以后生成「地形实体」，更早版本生成「地形表面」。按项目共享坐标落位，也可平移到项目原点附近；\n"
            "点太密可按格子抽稀，重复点、明显错的高程（如 0）可剔除。先预览点数和范围再生成，可撤销。")
 
@@ -64,6 +64,51 @@ def parse_points(text, fmt):
             continue
         pts.append((name, e, n, z))
     return pts, bad
+
+
+def is_asc(text):
+    """ESRI ASCII 格网：第一行是 ncols。"""
+    return (text or "").lstrip("\ufeff \r\n\t")[:5].lower() == "ncols"
+
+
+def parse_asc(text, step=1):
+    """读 ESRI ASCII 格网，每 step 行列取一个点。返回 (点 [(名, E, N, Z)], 头信息)。
+    数据从最北一行开始；没有数据的格子跳过。"""
+    head, vals = {}, None
+    words = iter((text or "").lstrip("\ufeff").split())
+    for w in words:
+        k = w.lower()
+        if k in ("ncols", "nrows", "xllcorner", "xllcenter", "yllcorner", "yllcenter", "cellsize", "nodata_value"):
+            head[k] = float(next(words))
+        else:
+            vals = w
+            break
+    for k in ("ncols", "nrows", "cellsize"):
+        if head.get(k, 0) <= 0:
+            raise ValueError("格网文件头不完整，缺 %s" % k)
+    nc, nr, d = int(head["ncols"]), int(head["nrows"]), head["cellsize"]
+    x0 = head["xllcenter"] if "xllcenter" in head else head.get("xllcorner", 0.0) + d / 2.0
+    y0 = head["yllcenter"] if "yllcenter" in head else head.get("yllcorner", 0.0) + d / 2.0
+    nod = head.get("nodata_value", -9999.0)
+    pts, k = [], 0
+    while vals is not None:
+        r, c = divmod(k, nc)
+        if r >= nr:
+            break
+        if r % step == 0 and c % step == 0:
+            z = float(vals)
+            if abs(z - nod) > 1e-6:
+                pts.append(("R%dC%d" % (r + 1, c + 1), x0 + c * d, y0 + (nr - 1 - r) * d, z))
+        k += 1
+        vals = next(words, None)
+    if k < nc * nr:
+        raise ValueError("格网文件不完整：应有 %d 个值，只有 %d 个" % (nc * nr, k))
+    return pts, head
+
+
+def asc_step(ncols, nrows, limit=20000):
+    """格子太多时隔几个取一个，让点数不超过 limit。"""
+    return max(1, int(math.ceil(math.sqrt(float(ncols) * nrows / limit))))
 
 
 def guess_format(text):
@@ -181,12 +226,31 @@ def create_topo(doc, xyzs):
     return DB.Architecture.TopographySurface.Create(doc, pts), "地形表面"
 
 
+def ask_points(text):
+    """问列顺序和单位，读出点（米）。取消返回 None。"""
+    g = guess_format(text)
+    labels = [t for k, t in FORMATS]
+    keys = [k for k, t in FORMATS]
+    order = [labels[keys.index(g)]] + [t for t in labels if t != labels[keys.index(g)]]
+    pick = forms.CommandSwitchWindow.show(order, message="文件的列顺序（第一个是按内容猜的）：")
+    if not pick:
+        return None
+    fmt = keys[labels.index(pick)]
+    unit = forms.CommandSwitchWindow.show(["米 (m)", "毫米 (mm)"], message="坐标和高程的单位：")
+    if not unit:
+        return None
+    k_unit = 1.0 if unit.startswith("米") else 0.001
+    pts, bad = parse_points(text, fmt)
+    pts = [(n, e * k_unit, nn * k_unit, z * k_unit) for n, e, nn, z in pts]
+    return pts, bad
+
+
 def main():
     doc = revit.doc
     if doc.IsFamilyDocument:
         forms.alert("请在项目文件里运行。", title=TITLE)
         return
-    path = forms.pick_file(file_ext="", title="选测量高程点文件（.dat / .csv / .txt）")
+    path = forms.pick_file(file_ext="", title="选测量高程点文件（.dat / .csv / .txt / .asc）")
     if not path:
         return
     try:
@@ -194,24 +258,29 @@ def main():
     except Exception as ex:
         forms.alert("%s" % ex, title=TITLE)
         return
-    g = guess_format(text)
-    labels = [t for k, t in FORMATS]
-    keys = [k for k, t in FORMATS]
-    order = [labels[keys.index(g)]] + [t for t in labels if t != labels[keys.index(g)]]
-    pick = forms.CommandSwitchWindow.show(order, message="文件的列顺序（第一个是按内容猜的）：")
-    if not pick:
-        return
-    fmt = keys[labels.index(pick)]
-    unit = forms.CommandSwitchWindow.show(["米 (m)", "毫米 (mm)"], message="坐标和高程的单位：")
-    if not unit:
-        return
-    k_unit = 1.0 if unit.startswith("米") else 0.001
-    pts, bad = parse_points(text, fmt)
-    pts = [(n, e * k_unit, nn * k_unit, z * k_unit) for n, e, nn, z in pts]
+    grid = is_asc(text)
+    if grid:
+        try:
+            _, head = parse_asc(text, 10 ** 9)
+            step = asc_step(head["ncols"], head["nrows"])
+            pts, head = parse_asc(text, step)
+        except (ValueError, StopIteration) as ex:
+            forms.alert("读不懂这个格网文件：%s" % ex, title=TITLE)
+            return
+        if len(pts) >= 3 and max(abs(p[1]) for p in pts) <= 360 and max(abs(p[2]) for p in pts) <= 90 and head["cellsize"] < 0.1:
+            forms.alert("这个格网是经纬度坐标，要先在 GIS 软件里转成以米为单位的投影坐标（如 CGCS2000 三度带）。", title=TITLE)
+            return
+        bad, note = [], "格网 %d × %d，格子 %g m%s。" % (head["ncols"], head["nrows"], head["cellsize"], "，隔 %d 格取一个点" % step if step > 1 else "")
+    else:
+        got = ask_points(text)
+        if got is None:
+            return
+        pts, bad = got
+        note = ""
     if len(pts) < 3:
-        forms.alert("只读到 %d 个点（至少要 3 个）。请检查列顺序。" % len(pts), title=TITLE)
+        forms.alert("只读到 %d 个点（至少要 3 个）。请检查文件或列顺序。" % len(pts), title=TITLE)
         return
-    pts, dropped = clean_points(pts, drop_zero=True)
+    pts, dropped = clean_points(pts, drop_zero=not grid)
     outl = z_outliers(pts)
     if outl:
         if forms.alert("有 %d 个点的高程和大多数点差得很远（多半是录错）：%s%s\n\n要把它们剔除吗？" % (
@@ -247,6 +316,8 @@ def main():
     msg = ("文件：%s\n读到点 %d 个，用 %d 个%s。\n范围：东西 %.1f m × 南北 %.1f m，高程 %.2f ~ %.2f m。\n落位：%s。" % (
         os.path.basename(path), before + len(dropped), len(pts), "（抽稀前 %d）" % before if before != len(pts) else "",
         e1 - e0, n1 - n0, z0, z1, how))
+    if note:
+        msg += "\n" + note
     if bad:
         msg += "\n跳过表头 / 看不懂的行 %d 行。" % len(bad)
     if dropped:

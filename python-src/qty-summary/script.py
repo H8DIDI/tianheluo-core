@@ -3,6 +3,7 @@ from __future__ import unicode_literals
 __title__ = "分层分类\n工程量汇总"
 __author__ = "tianheluo"
 __doc__ = ("按「楼层 × 类别 × 类型」汇总全模型（或当前视图）的构件数量、长度、面积、体积，导出 CSV（Excel 能直接打开），只读不改模型。\n"
+           "也可以按「房间 × 类别 × 类型」汇总，看每个房间里有多少门窗、设备、家具。\n"
            "每次汇总会在本机留一份快照，下次可以和上次比：哪些类别/类型数量变了、新增了、没了，方便核对改图前后的工程量。")
 
 # ============================================================
@@ -15,6 +16,14 @@ def add_row(table, key, length=0.0, area=0.0, volume=0.0):
     r[1] += length
     r[2] += area
     r[3] += volume
+
+
+def room_label(number, name):
+    """Revit 的房间名后面常带着编号，去掉重复的部分。"""
+    number, name = (number or "").strip(), (name or "").strip()
+    if number and name.endswith(number):
+        name = name[:-len(number)].strip()
+    return (number + " " + name).strip() or "（未命名房间）"
 
 
 def diff(old, new):
@@ -71,14 +80,56 @@ def _num(e, bip):
     return p.AsDouble() if p is not None and p.HasValue and p.StorageType == DB.StorageType.Double else 0.0
 
 
-def collect(doc, view):
+def _center(e):
+    loc = e.Location
+    try:
+        if isinstance(loc, DB.LocationPoint):
+            return loc.Point
+        if isinstance(loc, DB.LocationCurve):
+            return loc.Curve.Evaluate(0.5, True)
+    except Exception:
+        pass
+    bb = e.get_BoundingBox(None)
+    return (bb.Min + bb.Max) / 2.0 if bb is not None else None
+
+
+def _room(doc, e, phase):
+    """构件所在的房间。族实例先问 Revit，问不到再拿中心点去查（贴地、贴顶的往里挪一点再试）。"""
+    r = None
+    if isinstance(e, DB.FamilyInstance):
+        for get in (lambda: e.get_Room(phase), lambda: e.get_ToRoom(phase), lambda: e.get_FromRoom(phase)):
+            try:
+                r = get()
+            except Exception:
+                r = None
+            if r is not None:
+                break
+    if r is None:
+        p = _center(e)
+        if p is not None:
+            for dz in (0.0, 0.5, -0.5, 3.0, -3.0):
+                try:
+                    r = doc.GetRoomAtPoint(DB.XYZ(p.X, p.Y, p.Z + dz), phase)
+                except Exception:
+                    r = None
+                if r is not None:
+                    break
+    if r is None:
+        return "（不在房间里）"
+    p = r.get_Parameter(DB.BuiltInParameter.ROOM_NAME)
+    return room_label(r.Number, p.AsString() if p is not None else "")
+
+
+def collect(doc, view, by_room=False):
     col = DB.FilteredElementCollector(doc, view.Id) if view is not None else DB.FilteredElementCollector(doc)
     table = {}
+    phase = list(doc.Phases)[-1] if by_room else None
+    skip = set(int(b) for b in (DB.BuiltInCategory.OST_Rooms, DB.BuiltInCategory.OST_Areas, DB.BuiltInCategory.OST_MEPSpaces))
     for e in col.WhereElementIsNotElementType():
         c = e.Category
         if c is None or c.CategoryType != DB.CategoryType.Model or isinstance(e, (DB.Level, DB.Grid)):
             continue
-        if e.ViewSpecific:
+        if e.ViewSpecific or (by_room and thl_eid(c.Id) in skip):
             continue
         t = doc.GetElement(e.GetTypeId())
         typ = revit.query.get_name(t) if t is not None else ""
@@ -90,17 +141,21 @@ def collect(doc, view):
                 pass
         A = _num(e, DB.BuiltInParameter.HOST_AREA_COMPUTED)
         V = _num(e, DB.BuiltInParameter.HOST_VOLUME_COMPUTED)
-        add_row(table, (_level(doc, e), c.Name, typ), L, A, V)
+        add_row(table, (_room(doc, e, phase) if by_room else _level(doc, e), c.Name, typ), L, A, V)
     return table
 
 
 def main():
     doc = revit.doc
-    scope = forms.CommandSwitchWindow.show(["全模型", "只统计当前视图里可见的"], message=TITLE)
+    scope = forms.CommandSwitchWindow.show(["全模型", "只统计当前视图里可见的", "按房间汇总（全模型）"], message=TITLE)
     if not scope:
         return
-    view = doc.ActiveView if scope != "全模型" else None
-    table = collect(doc, view)
+    by_room = scope.startswith("按房间")
+    view = doc.ActiveView if scope == "只统计当前视图里可见的" else None
+    if by_room and DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Rooms).GetElementCount() == 0:
+        forms.alert("项目里没有房间，请先放置房间。", title=TITLE)
+        return
+    table = collect(doc, view, by_room)
     if not table:
         forms.alert("没有可统计的模型构件。", title=TITLE)
         return
@@ -115,7 +170,7 @@ def main():
             old = {}
     new = dict(("|".join(k), v[0]) for k, v in table.items())
     total = sum(v[0] for v in table.values())
-    msg = "共 {} 个构件，{} 个楼层 × 类别 × 类型 组合。".format(total, len(table))
+    msg = "共 {} 个构件，{} 个{} × 类别 × 类型 组合。".format(total, len(table), "房间" if by_room else "楼层")
     opts = ["导出 CSV"]
     if old:
         opts.append("和上次汇总比较")
@@ -127,13 +182,13 @@ def main():
             if path:
                 with io.open(path, 'w', encoding='utf-8-sig', newline='') as f:
                     w = csv.writer(f)
-                    w.writerow(HEAD)
+                    w.writerow((["房间"] if by_room else ["楼层"]) + HEAD[1:])
                     w.writerows(rows)
                 forms.alert("已导出 {} 行：\n{}".format(len(rows), path), title=TITLE)
         elif pick == "和上次汇总比较":
             d = diff(old, new)
             if not d:
-                forms.alert("和上次相比，各楼层/类别/类型的数量都没有变化。", title=TITLE)
+                forms.alert("和上次相比，各项数量都没有变化。", title=TITLE)
             else:
                 lines = ["{}：{} → {}（{:+d}）".format(k.replace("|", " / "), a, b, b - a) for k, a, b in d[:30]]
                 forms.alert("和上次相比有 {} 项数量变化：".format(len(d)), title=TITLE, sub_msg="\n".join(lines))
