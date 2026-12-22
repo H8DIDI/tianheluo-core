@@ -289,6 +289,10 @@
     "batch-files",
     "dwg-compare",
     "line-tools",
-    "long-section"
+    "long-section",
+    "acad-sheets",
+    "dwg-underlay",
+    "dwg-tidy",
+    "dwg-slim"
   ]
 }
