@@ -1,3 +1,4 @@
+using KaifaTools.BatchUpgrade;
 using KaifaTools.MepOpening;
 
 int fail = 0;
@@ -33,6 +34,18 @@ bool Near(double a, double b, double e = 0.01) => Math.Abs(a - b) < e;
     Check("相近的洞连成一组", gr.Count == 2 && gr[0].Count == 3 && gr[1].SequenceEqual(new[] { 3 }), string.Join("/", gr.Select(x => string.Join(",", x))));
     Check("间距 0 不合并", OpeningMath.Group(new[] { Box(0, 0), Box(50, 0) }, 0).Count == 2);
     Check("斜向净距", Near(Box(0, 0).Gap(Box(130, 140)), 50));
+}
+
+// ───────────── 批量升级 ─────────────
+{
+    Check("备份文件不算", UpgradePlan.IsBackup("a.0001.rvt") && UpgradePlan.IsBackup("a.0123.RFA") && !UpgradePlan.IsBackup("a.2020.1.rvt") && !UpgradePlan.IsBackup("a.rvt"));
+    Check("版本文字", UpgradePlan.YearOf("2020") == 2020 && UpgradePlan.YearOf("Autodesk Revit 2018 (Build: 20170223_1515(x64))") == 2018 && UpgradePlan.YearOf(null) == 0 && UpgradePlan.YearOf("乱码") == 0);
+    Check("处理方式", UpgradePlan.Decide(2020, 2026, false, false) == FileState.Upgrade && UpgradePlan.Decide(2020, 2026, true, false) == FileState.Exists
+        && UpgradePlan.Decide(2026, 2026, false, false) == FileState.Same && UpgradePlan.Decide(2027, 2026, false, false) == FileState.Newer
+        && UpgradePlan.Decide(0, 2026, false, false) == FileState.Unreadable && UpgradePlan.Decide(2020, 2026, false, true) == FileState.Open);
+    Check("默认目标", UpgradePlan.DefaultTarget(@"D:\族库\", 2026) == @"D:\族库_Revit2026" && UpgradePlan.DefaultTarget(@"D:\", 2026) == @"D:\升级_Revit2026", UpgradePlan.DefaultTarget(@"D:\", 2026));
+    Check("包含关系", UpgradePlan.Within(@"D:\a\b", @"d:\A") && UpgradePlan.Within(@"D:\a", @"D:\a\") && !UpgradePlan.Within(@"D:\ab", @"D:\a"));
+    Check("相对路径", UpgradePlan.Relative(@"D:\a\b\c.rfa", @"D:\a\") == @"b\c.rfa" && UpgradePlan.Relative(@"D:\c.rfa", @"D:\") == "c.rfa");
 }
 
 Console.WriteLine(fail == 0 ? "\n全部通过" : $"\n{fail} 项失败");
