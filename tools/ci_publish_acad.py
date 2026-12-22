@@ -169,10 +169,18 @@ def main():
     tmp.mkdir(exist_ok=True)
     published = []
     for pid in ids:
-        m, pkg = build_pkg(pid, tmp)
-        cur = live_version(pid)
-        if cur and ver_tuple(cur) >= ver_tuple(m["version"]) and not force:
-            print(f"跳过 {pid} {m['version']}（线上已是 {cur}）")
+        # 一个插件编不过只跳过它自己：整步退出会连累同一次运行里的 Revit 插件也推不上去
+        try:
+            m = json.loads((PLUGINS / pid / "plugin.json").read_text(encoding="utf-8"))
+            cur = live_version(pid)
+            if cur and ver_tuple(cur) >= ver_tuple(m["version"]) and not force:
+                print(f"跳过 {pid} {m['version']}（线上已是 {cur}）")
+                continue
+            m, pkg = build_pkg(pid, tmp)
+        except (SystemExit, OSError, ValueError, KeyError, StopIteration) as ex:
+            print(f"::error::AutoCAD 插件 {pid} 没上架：{str(ex) or type(ex).__name__}")
+            if dry:
+                raise
             continue
         print(f"上架 AutoCAD 插件 {pid} {m['version']}（线上：{cur or '无'}）")
         published.append(f"{pid} {m['version']}")

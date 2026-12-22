@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 图纸比对：两版图纸逐个对象比，列变更清单，画到图上，支持两个文件夹成对比。 -->
+  <PropertyGroup><AssemblyName>ThlDwgCompare</AssemblyName><RootNamespace>Thl.Acad.Compare</RootNamespace></PropertyGroup>
+</Project>

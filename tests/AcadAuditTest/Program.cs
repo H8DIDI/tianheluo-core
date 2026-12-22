@@ -104,5 +104,6 @@ fail += BlockTests.Run();
 fail += QtyTests.Run();
 fail += LayerTests.Run();
 fail += PathTests.Run();
+fail += CompareTests.Run();
 Console.WriteLine(fail == 0 ? "\n全部通过" : $"\n{fail} 项失败");
 return fail == 0 ? 0 : 1;
