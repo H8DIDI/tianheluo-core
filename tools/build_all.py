@@ -28,7 +28,7 @@ shutil.rmtree(root / "_deploytest", ignore_errors=True)
 run(["dotnet", "build", "THL.Egg.csproj", "-c", "Release", "-nologo"], cwd=root / "THL.Egg")
 run(["dotnet", "build", "THL.Host2020.csproj", "-c", "Release", "-nologo"], cwd=root / "THL.Host2020")
 run(["dotnet", "build", "-c", "Release", "-p:RevitAddinsDir=" + str(root / "_deploytest")], cwd=root / "THL.Host")
-for proj in ("well-depth", "schedule-excel", "plan-batch", "tag-check", "duct-snap", "duct-route", "mep-hop", "mep-detour", "mep-bundle", "mep-outline", "mep-corridor", "mep-break", "mep-restore", "mep-clash", "mep-continuity", "bank-hop", "bank-detour", "bank-break", "bank-restore", "bank-clash", "mep-opening"):
+for proj in ("well-depth", "schedule-excel", "plan-batch", "tag-check", "duct-snap", "duct-route", "mep-hop", "mep-detour", "mep-bundle", "mep-outline", "mep-corridor", "mep-break", "mep-restore", "mep-clash", "mep-continuity", "bank-hop", "bank-detour", "bank-break", "bank-restore", "bank-clash", "mep-opening", "batch-upgrade"):
     run(["dotnet", "build", "-c", "Release"], cwd=root / "plugins" / proj)
 
 # 2) 签名（可选，默认不签：见上面的说明）

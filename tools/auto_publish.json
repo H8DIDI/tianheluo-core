@@ -172,7 +172,8 @@
     "tag-check",
     "well-depth",
     "road-builder",
-    "mep-opening"
+    "mep-opening",
+    "batch-upgrade"
   ],
   "acad": [
     "dwg-audit",
