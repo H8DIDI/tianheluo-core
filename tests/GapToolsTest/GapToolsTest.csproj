@@ -4,5 +4,6 @@
   <ItemGroup>
     <Compile Include="..\..\plugins\mep-opening\OpeningMath.cs" Link="OpeningMath.cs" />
     <Compile Include="..\..\plugins\batch-upgrade\UpgradePlan.cs" Link="UpgradePlan.cs" />
+    <Compile Include="..\..\plugins\dim-split-merge\DimMath.cs" Link="DimMath.cs" />
   </ItemGroup>
 </Project>
