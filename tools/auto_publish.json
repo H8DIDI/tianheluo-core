@@ -175,6 +175,7 @@
     "schedule-kit",
     "layer-text",
     "param-audit",
+    "cad-to-model",
     "keynote-edit",
     "dim-line",
     "dim-tidy",
@@ -221,6 +222,7 @@
   "acad": [
     "dwg-audit",
     "well-extract",
-    "frame-plot"
+    "frame-plot",
+    "table-sync"
   ]
 }
