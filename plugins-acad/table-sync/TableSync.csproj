@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Excel 表格互通：Excel 插入成 CAD 表格并记住来源，两边改了可以互相更新；线和文字画的表也能导出。 -->
+  <PropertyGroup><AssemblyName>ThlTableSync</AssemblyName><RootNamespace>Thl.Acad.Tables</RootNamespace></PropertyGroup>
+</Project>
