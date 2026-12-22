@@ -439,6 +439,12 @@
     "cmd-search": {"group": "工位小工具", "status": "beta"},
     "mep-opening": {"group": "管线调整", "status": "beta"},
     "batch-upgrade": {"group": "模型检查与清理", "status": "beta"},
-    "dim-split-merge": {"group": "标注与标记", "status": "beta"}
+    "dim-split-merge": {"group": "标注与标记", "status": "beta"},
+    "link-batch": {"group": "协同联结", "status": "beta"},
+    "model-export": {"group": "图纸与导出", "status": "beta"},
+    "param-swap": {"group": "参数与族", "status": "beta"},
+    "nested-params": {"group": "参数与族", "status": "beta"},
+    "rebar-bsw": {"group": "结构与算量", "status": "beta"},
+    "pipe-spool": {"group": "管线调整", "status": "beta"}
   }
 }

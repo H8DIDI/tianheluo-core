@@ -1,7 +1,7 @@
 """把一批「参考开源项目重写」的 Python 插件登记进仓库（定时监控任务用）。
 用法：python tools/new_ref_plugins.py batch.json
 前提：python-src/<id>/script.py 已写好（__doc__ 第一行是一句话简介，纯函数放在「# Revit」分隔线前）。
-batch.json：{id: {name, glyph, cat, src:[来源网址, 许可证, 借鉴说明, 简称], pitch:{verb,obj,result,how,safe},
+batch.json：{id: {name, glyph, cat, src:[来源网址, 许可证, 借鉴说明, 简称]（没有参考项目的自研插件不写 src）, pitch:{verb,obj,result,how,safe},
              seo, problem:[...], steps:[...], modifies, features:[...]}}
 会写：python-src/<id>/SOURCE.md、README.md、store.json；登记 tools/pack_2020.py（0.1.0、2018-2026）、
 tools/pack_python.py、tools/plugin_map.json（beta）、tools/auto_publish.json。
@@ -26,11 +26,16 @@ def main(path):
         assert d["pitch"]["how"] in HOW and d["pitch"]["safe"] in SAFE, pid + "：pitch.how/safe 不在词表里"
 
     for pid, d in P.items():
-        url, lic, how, short = d["src"]
         folder = SRC / pid
-        (folder / "SOURCE.md").write_text(
-            "# 来源说明 · %s\n\n- 灵感来源：%s\n- 来源许可证：%s\n- 复用代码：否\n- 说明：%s\n- 本插件代码：天河落，MIT。\n"
-            % (d["name"], url, lic, how), encoding="utf-8")
+        if d.get("src"):
+            url, lic, how, short = d["src"]
+            source = ("# 来源说明 · %s\n\n- 灵感来源：%s\n- 来源许可证：%s\n- 复用代码：否\n- 说明：%s\n- 本插件代码：天河落，MIT。\n"
+                      % (d["name"], url, lic, how))
+            credit = ["功能思路参考 GitHub 开源项目 %s，代码是天河落独立重写的。" % short]
+        else:
+            source = "# 来源说明 · %s\n\n- 天河落自研，没有参考或复用第三方代码。\n- 本插件代码：天河落，MIT。\n" % d["name"]
+            credit = []
+        (folder / "SOURCE.md").write_text(source, encoding="utf-8")
         s = (folder / "script.py").read_text(encoding="utf-8")
         doc = "".join(eval("(" + re.search(r"__doc__ = \((.*?)\)\n", s, re.S).group(1) + ")"))
         log = "%APPDATA%\\Tianheluo\\logs\\" + pid + ".log"
@@ -46,7 +51,7 @@ def main(path):
         store = {"pitch": d["pitch"], "seoTitle": d["seo"], "summary": doc.split("\n")[0], "features": d["features"],
                  "problem": d["problem"], "steps": steps,
                  "notes": ["试用阶段：还没在真实项目里用过，请先在模型副本上试，有问题把弹窗或 %s 发回来。" % log,
-                           d["modifies"], "功能思路参考 GitHub 开源项目 %s，代码是天河落独立重写的。" % short]}
+                           d["modifies"]] + d.get("notes", []) + credit}
         (folder / "store.json").write_text(json.dumps(store, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     B = [(k, v["name"], v["cat"], v["glyph"]) for k, v in P.items()]

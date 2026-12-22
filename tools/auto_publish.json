@@ -147,7 +147,13 @@
     "dwg-layers",
     "halftone-sel",
     "room-callouts",
-    "cmd-search"
+    "cmd-search",
+    "link-batch",
+    "model-export",
+    "param-swap",
+    "nested-params",
+    "rebar-bsw",
+    "pipe-spool"
   ],
   "dotnet": [
     "bank-break",
