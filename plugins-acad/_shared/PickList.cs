@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
+#pragma warning disable 0649     // 每个插件只用到其中一部分
 namespace Thl.Acad
 {
     sealed class PickRow { public string[] Cells; public object Tag; public bool On = true; public Color? Color; }
