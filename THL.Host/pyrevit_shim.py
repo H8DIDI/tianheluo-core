@@ -509,10 +509,12 @@ class _Config(object):
 
 
 _configs = {}
+# 引擎是每个插件一套，所以载入时的 id 就是这个插件的 id；AI 端口里直接跑代码时为空
+_plugin_id = str(getattr(PyBridge, 'PluginId', '') or 'shared')
 
 
 def _get_config(section=None):
-    name = section or 'default'
+    name = _plugin_id + '.' + str(section or 'default')   # 每个插件各存各的，不会互相覆盖
     if name not in _configs:
         _configs[name] = _Config(name)
     return _configs[name]

@@ -129,6 +129,63 @@ Check("ClearPending 清干净", HostUpdater.Pending() == null && !Directory.Exis
     Check("host.json 不存在 → 抛异常（界面会提示，不会崩）", msg != null);
 }
 
+// ---- 退回上一版：只挑比当前旧、文件齐全的最近一份备份
+{
+    var addins = Path.Combine(tmp, "Addins"); 
+    void Bak(string name, string ver, bool addin = true)
+    {
+        var d = Path.Combine(addins, name); Directory.CreateDirectory(Path.Combine(d, "lib"));
+        File.WriteAllBytes(Path.Combine(d, "THL.Host.dll"), MakeDll(ver));
+        File.WriteAllText(Path.Combine(d, "lib", "os.py"), "x");
+        if (addin) File.WriteAllText(Path.Combine(d, "THL.addin"), "addin-" + ver);
+    }
+    Check("没有备份 → 不提供退回", HostUpdater.LatestBackup(addins) == null);
+    Bak("THL.old-20260101-000000", "0.1.0"); Bak("THL.old-20260201-000000", "0.2.0"); Bak("THL.old-20260301-000000", "0.2.0", addin: false); Bak("THL.old-20260401-000000", "9.0.0");
+    var b = HostUpdater.LatestBackup(addins);
+    Check("挑到最近的、比当前旧的完整备份", b != null && b.Value.Version == "0.2.0" && b.Value.Dir.EndsWith("20260201-000000"), b?.Dir ?? "null");
+    var st = HostUpdater.StageRollback(b!.Value.Dir, b.Value.Version);
+    Check("退回包的结构和更新包一样", File.ReadAllText(Path.Combine(st, "THL.addin")) == "addin-0.2.0" && File.Exists(Path.Combine(st, "THL", "THL.Host.dll")) && File.Exists(Path.Combine(st, "THL", "lib", "os.py")));
+    Check("本次刚下载的更新不算卡住", !HostUpdater.IsStuck(new PendingUpdate { Created = DateTime.UtcNow.AddMinutes(1).ToString("o") }));
+    Check("上次就下载好却没装上 → 提示", HostUpdater.IsStuck(new PendingUpdate { Created = DateTime.UtcNow.AddDays(-1).ToString("o") }));
+}
+
+// ---- 用户设置：写坏、占用都不能把按钮顺序和停用记录冲掉
+{
+    var cfgPath = Path.Combine(Store.Root, "config.json");
+    Store.SaveConfig(new Store.Config { Disabled = { "keep-me" } });
+    Store.SaveConfig(new Store.Config { Disabled = { "keep-me" }, Slots = { ["1"] = "a" } });
+    Check("保存时留下上一份备份", File.Exists(cfgPath + ".bak") && Directory.GetFiles(Store.Root, "*.tmp").Length == 0);
+    File.WriteAllText(cfgPath, "{\"disabled\": [\"keep");
+    Check("config.json 写坏 → 用上次的内容", Store.LoadConfig().Disabled.Contains("keep-me"));
+    Store.AssignSlot("b");
+    Check("写坏后再保存，停用记录还在", File.ReadAllText(cfgPath).Contains("keep-me"));
+}
+
+// ---- 已装插件目录：残留、重复都不影响列表
+{
+    void Plug(string dir, string id) { var d = Path.Combine(Store.PluginsDir, dir); Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, "plugin.json"), "{\"id\":\"" + id + "\",\"name\":\"" + dir + "\",\"type\":\"python\",\"script\":\"s.py\",\"revit\":\"2018-2030\"}"); }
+    Plug("p1", "p1"); Plug("p1 - 副本", "p1"); Plug("p2.new", "p2"); Plug("p3.old-aaaa", "p3"); Plug("p3.new", "p3");
+    Check("同 id 的副本和安装残留不进列表", Store.List().Count(p => p.Manifest.Id == "p1") == 1 && !Store.List().Any(p => p.Manifest.Id is "p2" or "p3"));
+    Store.CleanupLeftovers();
+    Check("换到一半崩溃 → 旧版放回去", Directory.Exists(Path.Combine(Store.PluginsDir, "p3")) && !Directory.Exists(Path.Combine(Store.PluginsDir, "p3.old-aaaa")));
+    Store.Uninstall("p1");
+    Check("卸载后不留残余", !Directory.GetDirectories(Store.PluginsDir).Any(d => Path.GetFileName(d).StartsWith("p1.")));
+}
+
+// ---- 商店清单：一条写坏不影响别的；settings 开关
+{
+    var cat = Path.Combine(tmp, "cat.json");
+    Store.SaveConfig(new Store.Config { CatalogUrl = cat });
+    const string okItem = "{\"id\":\"ok\",\"name\":\"好的\",\"version\":\"1.0.0\",\"download\":\"/dl/ok.thlp\",\"revit\":\"2018-2030\"}";
+    File.WriteAllText(cat, "{\"plugins\":[" + okItem + ",{\"id\":\"bad\",\"hostApi\":\"x\"}],\"settings\":{\"engineCache\":false,\"cleanEngine\":[\"ok\"],\"notice\":\"你好\"}}");
+    var items = await Store.FetchCatalogAsync();
+    Check("清单里一条写坏只跳过它自己", items.Count == 1 && items[0].Id == "ok");
+    Check("清单 settings 生效", !Store.Settings.EngineCache && Store.Settings.CleanEngine.Contains("ok") && Store.Settings.Notice == "你好");
+    File.WriteAllText(cat, "{\"plugins\":[" + okItem + "],\"settings\":{\"engineCache\":\"oops\"}}");
+    items = await Store.FetchCatalogAsync();
+    Check("settings 写坏或去掉 → 回到默认", items.Count == 1 && Store.Settings.EngineCache && Store.Settings.Runtime == null);
+}
+
 // ---- 宿主内置了应用脚本
 {
     using var s = typeof(HostUpdater).Assembly.GetManifestResourceStream("THL.Host.apply-update.ps1");

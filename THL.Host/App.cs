@@ -27,9 +27,23 @@ public class App : IExternalApplication
         catch (Exception ex)
         {
             Log($"启动失败 · Revit {SafeVersion(app)} · .NET {Environment.Version}\n{ex}");
-            try { Autodesk.Revit.UI.TaskDialog.Show("天河落 · 启动失败", $"{ex.GetType().Name}: {ex.Message}\n\n详细信息已保存到：\n{LogPath}\n请把这个文件发给供应商。"); } catch { }
+            try { ShowStartupError(ex); } catch { }
             return Result.Failed;
         }
+    }
+
+    /// <summary>启动失败：如果更新前的版本还在，给一个「恢复上一版」，用户不用自己重装。</summary>
+    static void ShowStartupError(Exception ex)
+    {
+        var dlg = new Autodesk.Revit.UI.TaskDialog("天河落 · 启动失败")
+        {
+            MainContent = $"{ex.GetType().Name}: {ex.Message}\n\n详细信息已保存到：\n{LogPath}\n请把这个文件发给供应商。",
+            CommonButtons = Autodesk.Revit.UI.TaskDialogCommonButtons.Close,
+        };
+        var bak = HostUpdater.LatestBackup();
+        if (bak != null) dlg.AddCommandLink(Autodesk.Revit.UI.TaskDialogCommandLinkId.CommandLink1, $"恢复上一版（v{bak.Value.Version}）", "关闭 Revit 后自动恢复，已装插件和设置不受影响。");
+        if (dlg.Show() == Autodesk.Revit.UI.TaskDialogResult.CommandLink1 && bak != null)
+            Log(HostUpdater.LaunchRollback(bak.Value.Dir, bak.Value.Version) ? $"已安排恢复到 v{bak.Value.Version}，Revit 关闭后执行" : "安排恢复上一版失败");
     }
 
     static string SafeVersion(UIControlledApplication app)
@@ -44,6 +58,7 @@ public class App : IExternalApplication
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+            if (new FileInfo(LogPath) is { Exists: true, Length: > 1024 * 1024 }) File.Delete(LogPath);   // 不让日志无限变大
             File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {text}\n");
         }
         catch { }
@@ -53,6 +68,8 @@ public class App : IExternalApplication
     {
         try { Directory.CreateDirectory(Store.PluginsDir); } catch { }
         try { HostUpdater.CleanupIfApplied(); } catch { }
+        Store.CleanupLeftovers();
+        RuntimePack.Cleanup();
         _asmPath = Assembly.GetExecutingAssembly().Location;
 #if NETFRAMEWORK
         InstallDependencyResolver();
@@ -165,18 +182,22 @@ public class App : IExternalApplication
                 bool direct = slot <= Store.DirectSlots;
                 var map = direct ? _buttons : _moreButtons;
                 bySlot.TryGetValue(slot, out var p);
-                if (p == null) { if (map.TryGetValue(slot, out var hide)) hide.Visible = false; continue; }
-                if (!map.TryGetValue(slot, out var btn))
+                try
                 {
-                    var data = new PushButtonData($"THL_Slot{slot:00}", p.Manifest.Name, _asmPath, $"THL.Host.Slot{slot:00}");
-                    btn = direct ? (PushButton)_panel!.AddItem(data) : _more!.AddPushButton(data);
-                    map[slot] = btn;
+                    if (p == null) { if (map.TryGetValue(slot, out var hide)) hide.Visible = false; continue; }
+                    if (!map.TryGetValue(slot, out var btn))
+                    {
+                        var data = new PushButtonData($"THL_Slot{slot:00}", p.Manifest.Name, _asmPath, $"THL.Host.Slot{slot:00}");
+                        btn = direct ? (PushButton)_panel!.AddItem(data) : _more!.AddPushButton(data);
+                        map[slot] = btn;
+                    }
+                    ConfigureButton(btn, p);
                 }
-                ConfigureButton(btn, p);
+                catch (Exception ex) { Log($"功能区第 {slot} 个按钮（{p?.Manifest.Id}）更新失败：{ex.GetType().Name}: {ex.Message}"); }   // 一个插件出错不影响后面的按钮
             }
             if (_more != null) try { _more.Visible = needMore; } catch { }
         }
-        catch { /* 功能区同步失败不影响插件中心 */ }
+        catch (Exception ex) { Log("功能区同步失败（不影响插件中心）：" + ex); }
     }
 
     /// <summary>第一次有插件溢出到第 19 位时，建一个「更多 ▾」下拉按钮。</summary>
