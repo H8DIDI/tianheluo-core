@@ -143,7 +143,10 @@
     "zu-cloud",
     "int-elevs",
     "line-style-purge",
-    "text-increment"
+    "text-increment",
+    "dwg-layers",
+    "halftone-sel",
+    "room-callouts"
   ],
   "dotnet": [
     "bank-break",
