@@ -93,13 +93,9 @@ def _tb_name(s):
 def asm_views(a):
     """装配体已有的视图 {id整数: View}。"""
     out = {}
-    try:
-        for i in DB.AssemblyViewUtils.AcquireAssemblyViews(doc, a.Id):
-            v = doc.GetElement(i)
-            if v is not None:
-                out[thl_eid(i)] = v
-    except Exception:
-        pass
+    for v in DB.FilteredElementCollector(doc).OfClass(DB.View):
+        if v.IsAssemblyView and v.AssociatedAssemblyInstanceId == a.Id:
+            out[thl_eid(v.Id)] = v
     return out
 
 

@@ -164,6 +164,17 @@
     "car-ramp",
     "legend-labels",
     "dim-freeze",
+    "sheet-layout",
+    "rev-manager",
+    "excel-table",
+    "sheet-qa",
+    "bulk-rename",
+    "param-grid",
+    "param-flow",
+    "match-props",
+    "schedule-kit",
+    "layer-text",
+    "param-audit",
     "cad-to-model"
   ],
   "dotnet": [
@@ -197,6 +208,7 @@
   "acad": [
     "dwg-audit",
     "well-extract",
-    "frame-plot"
+    "frame-plot",
+    "table-sync"
   ]
 }

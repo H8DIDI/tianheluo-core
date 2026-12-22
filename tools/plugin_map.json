@@ -472,6 +472,17 @@
     "car-ramp": {"group": "场地与道路", "status": "beta"},
     "legend-labels": {"group": "标注与标记", "status": "beta"},
     "dim-freeze": {"group": "标注与标记", "status": "beta"},
+    "sheet-layout": {"group": "图纸与导出", "status": "beta"},
+    "rev-manager": {"group": "图纸与导出", "status": "beta"},
+    "excel-table": {"group": "图纸与导出", "status": "beta"},
+    "sheet-qa": {"group": "图纸与导出", "status": "beta"},
+    "bulk-rename": {"group": "参数与族", "status": "beta"},
+    "param-grid": {"group": "参数与族", "status": "beta"},
+    "param-flow": {"group": "参数与族", "status": "beta"},
+    "match-props": {"group": "参数与族", "status": "beta"},
+    "schedule-kit": {"group": "工程量统计", "status": "beta"},
+    "layer-text": {"group": "参数与族", "status": "beta"},
+    "param-audit": {"group": "参数与族", "status": "beta"},
     "cad-to-model": {"group": "协同与对接", "status": "beta"}
   }
 }
