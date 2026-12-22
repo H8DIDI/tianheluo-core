@@ -138,6 +138,16 @@ namespace Thl.Acad
             return t.ObjectId;
         }
 
+        /// <summary>矩形外扩 margin 的云线，弧朝外凸，每段弧长约 arc。</summary>
+        public static Polyline Cloud(double x0, double y0, double x1, double y1, double margin, double arc)
+        {
+            x0 -= margin; y0 -= margin; x1 += margin; y1 += margin; double w = x1 - x0, h = y1 - y0; arc = Math.Max(arc, 2 * (w + h) / 200);
+            int nx = Math.Max(2, (int)Math.Round(w / arc)), ny = Math.Max(2, (int)Math.Round(h / arc)), k = 0; var p = new Polyline { Closed = true };
+            void Side(double ax, double ay, double bx, double by, int n) { for (int i = 0; i < n; i++) p.AddVertexAt(k++, new Point2d(ax + (bx - ax) * i / n, ay + (by - ay) * i / n), 0.5, 0, 0); }
+            Side(x0, y0, x1, y0, nx); Side(x1, y0, x1, y1, ny); Side(x1, y1, x0, y1, nx); Side(x0, y1, x0, y0, ny);
+            return p;
+        }
+
         public static string EscapeMText(string s) =>
             (s ?? "").Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("\r\n", "\n").Replace("\n", "\\P");
 
