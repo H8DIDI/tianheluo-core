@@ -199,4 +199,35 @@ def ag_voids(loops, tol=1.0):
         out.append((xs[min(a for a, _ in seen)], zs[min(b for _, b in seen)],
                     xs[max(a for a, _ in seen) + 1], zs[max(b for _, b in seen) + 1]))
     return sorted(out)
+
+
+def ag_chord(loops, c, lo, hi, vertical=True):
+    """直线 x=c（vertical）或 y=c 落在区域里的部分，限制在 [lo, hi] 内：[(a, b)]。"""
+    hits = []
+    k = 0 if vertical else 1
+    for poly in loops:
+        for i in range(len(poly)):
+            p, q = poly[i - 1], poly[i]
+            if (p[k] > c) != (q[k] > c):
+                hits.append(p[1 - k] + (q[1 - k] - p[1 - k]) * (c - p[k]) / (q[k] - p[k]))
+    hits.sort()
+    out = []
+    for a, b in zip(hits[::2], hits[1::2]):
+        a, b = max(a, lo), min(b, hi)
+        if b - a > AG_EPS:
+            out.append((a, b))
+    return out
+
+
+def ag_pack(lengths, full, kerf):
+    """切下来的余料接着用：把各段长度装进整块里，返回要用几整块（先长后短、放得下就放）。"""
+    bins = []
+    for L in sorted(lengths, reverse=True):
+        for i, left in enumerate(bins):
+            if left >= L - 0.5:
+                bins[i] = left - L - kerf
+                break
+        else:
+            bins.append(full - L - kerf)
+    return len(bins)
 # ---- arch_geo 结束 --------------------------------------------------------------

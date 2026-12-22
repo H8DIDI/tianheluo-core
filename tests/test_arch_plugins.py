@@ -89,6 +89,58 @@ check("infill 放不下过梁要提醒", any("放不下" in n for n in notes), n
 check("infill 过梁表", ns["lintel_h"](1200, opt["_表"]) == (120, True) and ns["lintel_h"](5000, opt["_表"]) == (300, False))
 check("infill 体积", near(ns["volume"]([("GZ", 0, 200, 0, 3000)], 200)["GZ"], 0.12, 1e-9))
 
+# 砌体排砖
+ns = load("brick-layout")
+c = ns["courses"](3000, 240, 15, 200, 120, 200)
+check("brick 分皮从导墙到顶", c[0] == (0.0, 200, "base") and c[-1][1:] == (3000, "top") and 120 <= c[-1][1] - c[-1][0] <= 200, c)
+check("brick 皮间留灰缝", all(near(b[0] - a[1], 15) for a, b in zip(c, c[1:]) if b[2] != "top"), c)
+c = ns["courses"](2990, 240, 15, 0, 0, 0)
+check("brick 不斜砌砌到顶", c[-1][2] == "cut" and c[-1][1] == 2990, c)
+for H_ in range(2700, 3700, 45):
+    c = ns["courses"](H_, 240, 15, 200, 120, 200)
+    ok = min(b - a for a, b, k in c if k != "top") >= 79 and near(c[-1][1], H_) and 119 <= c[-1][1] - c[-1][0] <= 200.5
+    check("brick 分皮没有薄皮 %d" % H_, ok and all(near(b[0] - a[1], 15) for a, b in zip(c, c[1:]) if b[2] != "top"), c)
+for w_ in (450, 700, 1230, 1830, 3333, 6000, 6010, 6100):
+    for first in (600, 300, 400, 200):
+        ps = ns["lay"](w_, 600, 15, first, 200)
+        check("brick 铺满 %d/%d" % (w_, first), near(sum(ps) + 15 * (len(ps) - 1), w_) and min(ps) >= min(w_, 199) and max(ps) <= 600.5, ps)
+o = dict(ns["DEFAULTS"])
+r = ns["layout"]([rect(0, 0, 6000, 3000)], o)
+check("brick 整墙错缝", r["short_lap"] == 0 and r["rows"] >= 9, (r["short_lap"], r["rows"]))
+r = ns["layout"]([wall, win], o)
+hit = [b for b in r["bricks"] if b[1] > 3001 and b[0] < 4499 and b[3] > 901 and b[2] < 2399]
+check("brick 避开门窗", not hit and not [b for b in r["bricks"] if b[1] > 1001 and b[0] < 1899 and b[2] < 2099], hit)
+sp = ns["specs"](r["bricks"])
+check("brick 切砖编号", sorted(v[0] for v in sp.values()) == list(range(1, len(sp) + 1)) and sum(v[1] for v in sp.values()) == len([b for b in r["bricks"] if not b[4]]))
+n = ns["need_full"](r["bricks"], 600, 240)
+check("brick 折合整块不超过总块数", len([b for b in r["bricks"] if b[4]]) < n <= len(r["bricks"]), n)
+check("brick 余料再用", ns["ag_pack"]([300, 290, 200, 200, 190], 600, 5) == 2 and ns["ag_pack"]([300, 300], 600, 5) == 2)
+
+# 墙地砖铺贴
+ns = load("tile-layout")
+o = dict(ns["DEFAULTS"], 缝宽=0.0, 横向="起边整砖", 竖向="起边整砖")
+T, V, HH = ns["layout"]([rect(0, 0, 1800, 1200)], o)
+check("tile 整除", len(T) == 6 and all(t[7] for t in T) and len(V) == 4 and HH == [(600.0, 0, 1800)], (len(T), V, HH))
+T, V, HH = ns["layout"]([rect(100, 50, 2000, 1250), rect(700, 650, 1300, 1250)], o)
+net = sum(t[6] for t in T) / 1e6
+check("tile 面积守恒", near(net, 1.9 * 1.2 - 0.36, 1e-6), net)
+check("tile 洞口处切砖", len([t for t in T if not t[7]]) == 2 and ns["need_full"](T, 600, 600) == len([t for t in T if t[7]]) + 1, ns["specs"](T))
+a = ns["axis_start"]
+check("tile 起末边", a(1900, 600, 0, "起边整砖") == 0 and near(a(1900, 600, 0, "末边整砖"), -500))
+check("tile 居中两边相等", near(*ns["edge_pieces"](1900, 600, 2, a(1900, 600, 2, "居中"))), a(1900, 600, 2, "居中"))
+check("tile 自动避免窄条", min(ns["edge_pieces"](1900, 600, 0, a(1900, 600, 0, ns["MODES"][0]))) >= 200)
+check("tile 自动保留整砖", a(2200, 600, 0, ns["MODES"][0]) in (0.0, -200.0), a(2200, 600, 0, ns["MODES"][0]))
+for W in range(610, 3000, 37):
+    for m_ in ns["MODES"]:
+        of = a(W, 600, 2, m_)
+        if not (-602 < of <= 0):
+            check("tile 起点范围", False, (W, m_, of))
+T, V, HH = ns["layout"]([rect(0, 0, 5200, 2400)], dict(o, 横向=ns["MODES"][0]), 2)
+check("tile 错缝也避免窄条", min(t[4] for t in T) >= 200, min(t[4] for t in T))
+T, V, HH = ns["layout"]([rect(0, 0, 3000, 2400)], dict(o, 缝宽=2.0), 2)
+cov = sum(t[6] for t in T) / 1e6
+check("tile 错缝铺满", 7.1 < cov < 7.2, cov)
+
 if __name__ == "__main__":
     print("\n全部通过" if not fail else "\n%d 项失败" % fail)
     sys.exit(1 if fail else 0)
