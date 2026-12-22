@@ -3,5 +3,6 @@
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\plugins\mep-opening\OpeningMath.cs" Link="OpeningMath.cs" />
+    <Compile Include="..\..\plugins\batch-upgrade\UpgradePlan.cs" Link="UpgradePlan.cs" />
   </ItemGroup>
 </Project>
