@@ -12,5 +12,12 @@
     <Compile Include="..\..\plugins\sweep-build\Sections.cs" Link="Sections.cs" />
     <Compile Include="..\..\plugins\size-types\SizeMath.cs" Link="SizeMath.cs" />
     <Compile Include="..\..\plugins\slab-slope\SlopeMath.cs" Link="SlopeMath.cs" />
+    <Compile Include="..\..\plugins\insul-batch\InsulRules.cs" Link="InsulRules.cs" />
+    <Compile Include="..\..\plugins\mep-iso\IsoMath.cs" Link="IsoMath.cs" />
+    <Compile Include="..\..\plugins\bank-build\BankMath.cs" Link="BankMath.cs" />
+    <Compile Include="..\..\plugins\cable-3d\CableMath.cs" Link="CableMath.cs" />
+    <Compile Include="..\..\plugins\circuit-kit\CircuitMath.cs" Link="CircuitMath.cs" />
+    <Compile Include="..\..\plugins\panel-sld\SldMath.cs" Link="SldMath.cs" />
+    <Compile Include="..\..\plugins\coverage\CoverMath.cs" Link="CoverMath.cs" />
   </ItemGroup>
 </Project>

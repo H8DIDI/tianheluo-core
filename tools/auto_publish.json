@@ -263,7 +263,18 @@
     "room-unfold",
     "slab-slope",
     "size-types",
-    "weight-cg"
+    "weight-cg",
+    "mep-align",
+    "mep-end",
+    "fitting-insert",
+    "mep-net",
+    "insul-batch",
+    "mep-iso",
+    "bank-build",
+    "cable-3d",
+    "circuit-kit",
+    "panel-sld",
+    "coverage"
   ],
   "acad": [
     "dwg-audit",

@@ -1,0 +1,15 @@
+{
+  "id": "insul-batch",
+  "name": "保温批量添加",
+  "version": "0.1.0",
+  "description": "写几条规则，例如「冷水、DN50 以下、30 厚」，就能给整个项目的水管、风管和管件加上保温，已有的可以统一改厚度。\n加之前按系统和厚度列出数量，不要的取消勾选。也能按系统批量删除保温。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "InsulBatch.dll",
+  "entry": "KaifaTools.Commands.InsulBatchCommand",
+  "glyph": "温",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}

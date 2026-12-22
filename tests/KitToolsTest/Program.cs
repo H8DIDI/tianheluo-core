@@ -1,8 +1,15 @@
 using System.IO.Compression;
+using KaifaTools.BankBuild;
+using KaifaTools.Cable3d;
+using KaifaTools.CircuitKit;
+using KaifaTools.Coverage;
 using KaifaTools.ElemSplit;
 using KaifaTools.GridTools;
+using KaifaTools.InsulBatch;
 using KaifaTools.Kit;
 using KaifaTools.LineBuild;
+using KaifaTools.MepIso;
+using KaifaTools.PanelSld;
 using KaifaTools.PatternMaker;
 using KaifaTools.SizeTypes;
 using KaifaTools.SlabSlope;
@@ -76,6 +83,22 @@ Check("踢面数", StairMath.Risers(3000, 165, true) == 20 && StairMath.Risers(3
     var s = StudMath.Studs(3000, 400, 45, new[] { (1000.0, 1900.0) }); Check("两端和洞边都有竖龙骨", s.Any(x => Near(x.X, 22.5)) && s.Any(x => Near(x.X, 2977.5)) && s.Any(x => Near(x.X, 977.5)) && s.Any(x => Near(x.X, 1922.5)), string.Join(",", s)); Check("洞口里的打断", s.Where(x => x.X > 1000 && x.X < 1900).All(x => x.Hole == 0) && s.Count(x => x.Hole == 0) == 2); Check("不重叠", s.Zip(s.Skip(1), (a, b) => b.X - a.X).All(d => d >= 40), string.Join(",", s.Select(x => x.X)));
     Check("尺寸清单", SizeMath.Parse("300x600\n300X700\n300*600", 2).Count == 2); Check("范围组合", SizeMath.Parse("200~400/100x500~600/50", 2).Count == 9); Check("维数不对报错", Throws(() => SizeMath.Parse("300", 2))); Check("命名", SizeMath.Name("KL {1}x{2}", new[] { 300.0, 600.5 }) == "KL 300x600.5");
     var sq = Sq(0, 0, 10, 10); var rd = SlopeMath.Ridge(sq, new[] { new P2(2.5, 5), new P2(7.5, 5) }, 0.1); Check("两个地漏分水线在中间", rd.Count(p => Near(p.X, 5)) == 2 && rd.Count == 6, string.Join(",", rd)); Check("分水点离两边一样远", rd.Where(p => Near(p.X, 5)).All(p => Near((p - new P2(2.5, 5)).Len, (p - new P2(7.5, 5)).Len)));
+}
+// ───────────── 机电 ─────────────
+{
+    var ru = InsulRules.Parse(new[] { "冷水, 50, 30", "冷水, *, 50", "*, 100, 20", "# 注释" }); Check("保温规则从上往下", InsulRules.Find(ru, "冷水供水", 50)!.Thick == 30 && InsulRules.Find(ru, "冷水供水", 65)!.Thick == 50 && InsulRules.Find(ru, "热水", 80)!.Thick == 20 && InsulRules.Find(ru, "热水", 150) is null); Check("保温规则写错报错", Throws(() => InsulRules.Parse(new[] { "冷水 50" })));
+    var x = IsoMath.Project(new P3(1, 0, 0), 0); var y = IsoMath.Project(new P3(0, 1, 0), 0); Check("正等测三轴等长", Near(x.Len, 1) && Near(y.Len, 1) && Near(IsoMath.Project(new P3(0, 0, 1), 0).Y, 1)); Check("45° 斜轴测", Near(IsoMath.Project(new P3(1, 0, 0), 1).X, 1) && Near(IsoMath.Project(new P3(0, 1, 0), 1).Len, 1) && Near(IsoMath.Project(new P3(0, 1, 0), 1).X, IsoMath.Project(new P3(0, 1, 0), 1).Y));
+    var pcf = IsoMath.Pcf("L1", new[] { new PcfPart { Name = "管", Ends = { (new P3(0, 0, 0), 100), (new P3(1000, 0, 0), 100) } }, new PcfPart { Kind = "ELBOW", Name = "弯头", Angle = 90, Center = new P3(1100, 0, 0), Ends = { (new P3(1000, 0, 0), 100), (new P3(1100, 100, 0), 100) } }, new PcfPart { Name = "管", Ends = { (new P3(1100, 100, 0), 100), (new P3(1100, 900, 0), 100) } } }); Check("PCF 内容", pcf.Contains("PIPELINE-REFERENCE L1") && pcf.Contains("    END-POINT 1000.0 0.0 0.0 100.0") && pcf.Contains("    ANGLE 9000") && pcf.Split("ITEM-CODE ITEM-001").Length == 4, pcf);
+    var g = BankMath.Grid(2, 3, 200, 180); Check("行列排管", g.Count == 6 && Near(g.Sum(p => p.X), 0) && Near(g.Max(p => p.Y), 180)); var tf = BankMath.Trefoil(2, 100, 300); Check("品字形两两等距", Near((tf[0] - tf[1]).Len, 100) && Near((tf[0] - tf[2]).Len, 100) && Near((tf[1] - tf[2]).Len, 100) && tf.Count == 6); var bx = BankMath.Box(g, 160, 80); Check("包封外框", Near(bx.R - bx.L, 400 + 160 + 160) && Near(bx.T - bx.B, 180 + 320));
+    var cs = CableMath.Parse(new[] { "A, 58, 2", "B, 24, 4" }); Check("电缆清单", cs.Count == 6 && Throws(() => CableMath.Parse(new[] { "A, x" }))); var ly = CableMath.Lay(cs, 200, 100, 5); Check("电缆互不相碰且在桥架里", ly.All(p => p != null) && Enumerable.Range(0, 6).All(i => Enumerable.Range(0, i).All(j => (ly[i]!.Value - ly[j]!.Value).Len >= (cs[i].Od + cs[j].Od) / 2 - 1e-6)) && Enumerable.Range(0, 6).All(i => Math.Abs(ly[i]!.Value.X) + cs[i].Od / 2 <= 100 + 1e-6 && ly[i]!.Value.Y + cs[i].Od / 2 <= 100 + 1e-6), string.Join(",", ly)); Check("放不下返回空", CableMath.Lay(cs, 60, 60, 0).Count(p => p is null) > 0);
+    Check("就近顺序", string.Join("", CircuitMath.Chain(new P2(0, 0), new[] { new P2(30, 0), new P2(10, 0), new P2(20, 0) })) == "120"); Check("设备统计", CircuitMath.Count(new[] { "灯", "开关", "灯" }) == "灯×2、开关×1"); var sp = CircuitMath.Split(Enumerable.Range(0, 12).Select(i => new P2(i % 4 * 10, i / 4 * 10)).ToList(), 5, 5); Check("按数量分组", sp.Count == 3 && sp.SelectMany(z => z).Distinct().Count() == 12 && sp.All(z => z.Count <= 5));
+    var kids = new Dictionary<int, int[]> { [0] = new[] { 1, 2 }, [2] = new[] { 3, 4 }, [4] = new[] { 0 } }; var tr = SldMath.Tree(new[] { 0 }, i => kids.TryGetValue(i, out var k) ? k : Array.Empty<int>()); Check("干线图布局（含成环）", tr.Count == 5 && tr[3].Col == 2 && Near(tr[2].Row, 1.5) && Near(tr[0].Row, 0.75), string.Join(",", tr)); Check("回路号排序", string.CompareOrdinal(SldMath.Key("L2"), SldMath.Key("L10")) < 0);
+}
+// ───────────── 覆盖范围 ─────────────
+{
+    var none = new List<(P2, P2)>(); var e = new Eye { At = new P2(0, 0), Far = 10 }; Check("无遮挡是整圆", Near(Geo.Area(CoverMath.See(e, none)) / (Math.PI * 100), 1, 0.01)); var f = new Eye { At = new P2(0, 0), Far = 10, Fov = Math.PI / 2, Dir = Math.PI }; Check("扇形四分之一", Near(Geo.Area(CoverMath.See(f, none)) / (Math.PI * 25), 1, 0.01)); Check("扇形朝向跨 ±180°", CoverMath.Sees(f, new P2(-5, -1), none) && CoverMath.Sees(f, new P2(-5, 1), none) && !CoverMath.Sees(f, new P2(5, 0), none));
+    var box = Sq(-3, -3, 6, 6); var room = Enumerable.Range(0, 4).Select(i => (box[i], box[(i + 1) % 4])).ToList(); Check("四面墙里正好是房间", Near(Geo.Area(CoverMath.See(e, room)), 36, 0.05), Geo.Area(CoverMath.See(e, room)));
+    var w = new List<(P2, P2)> { (new P2(4, -2), new P2(4, 2)) }; var see = CoverMath.See(e, w); Check("墙后看不到、墙边看得到", !CoverMath.Sees(e, new P2(6, 0), w) && CoverMath.Sees(e, new P2(6, 4), w) && !Geo.Inside(new P2(6, 0), see) && Geo.Inside(new P2(3.9, 0), see)); var rnd = new Random(3); int bad = 0; for (int i = 0; i < 2000; i++) { var p = new P2(rnd.NextDouble() * 20 - 10, rnd.NextDouble() * 20 - 10); if (Geo.Dist(p, see) < 0.06) continue; if (CoverMath.Sees(e, p, w) != Geo.Inside(p, see)) bad++; } Check("范围多边形和逐点判断一致", bad == 0, bad); Check("近处盲区", !CoverMath.Sees(new Eye { Far = 10, Near = 2 }, new P2(1, 0), none));
 }
 Console.WriteLine(fail == 0 ? "全部通过" : $"{fail} 项失败"); return fail;
 

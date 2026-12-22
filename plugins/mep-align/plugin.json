@@ -1,0 +1,15 @@
+{
+  "id": "mep-align",
+  "name": "管线对齐与升降",
+  "version": "0.1.0",
+  "description": "以一根管为基准，让其他横管平行、垂直或对到同一条线上，立管上下对齐；相连的一整串管线可以一起升降。\n水管、风管、桥架、线管都能用。每次动完会数一遍断开的接口，断了会提醒。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "MepAlign.dll",
+  "entry": "KaifaTools.Commands.MepAlignCommand",
+  "glyph": "齐",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}
