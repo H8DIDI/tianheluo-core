@@ -810,13 +810,16 @@ def main():
     if it is None:
         return
     cmd = it["cmd"]
-    if cmd is None:
-        why = "「{}」{}。".format(it["name"], it["note"])
-        if not it["note"]:
-            why = plugin_launcher().Request(it["id"])     # 空字符串 = 已排好，本插件结束后宿主马上运行它
+    why = "「{}」{}。".format(it["name"], it.get("note"))
+    if it["kind"] == "thl" and not it["note"]:
+        # 有宿主入口就优先用：本次会话里新装的插件，按钮有了但 PostCommand 启动不了它（Revit 限制，重启后才行）
+        pl = plugin_launcher()
+        if pl is not None:
+            why = pl.Request(it["id"])     # 空字符串 = 已排好，本插件结束后宿主马上运行它
             if not why:
                 save_hist(record_use(hist, it["key"]))
                 return
+    if cmd is None:
         if center is None:
             forms.alert(why, title=TITLE)
             return
