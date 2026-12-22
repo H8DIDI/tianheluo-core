@@ -439,6 +439,7 @@
     "cmd-search": {"group": "工位小工具", "status": "beta"},
     "mep-opening": {"group": "管线调整", "status": "beta"},
     "batch-upgrade": {"group": "模型检查与清理", "status": "beta"},
-    "dim-split-merge": {"group": "标注与标记", "status": "beta"}
+    "dim-split-merge": {"group": "标注与标记", "status": "beta"},
+    "auto-save": {"group": "模型检查与清理", "status": "beta"}
   }
 }
