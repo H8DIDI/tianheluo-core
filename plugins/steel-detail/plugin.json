@@ -1,0 +1,15 @@
+{
+  "id": "steel-detail",
+  "name": "加劲肋与端板",
+  "version": "0.1.0",
+  "description": "在工字形钢梁钢柱上，次梁搭过来的位置或按间距批量加加劲肋，梁端加带螺栓孔的端板，并汇总成板件清单。\n翼缘和腹板厚度从模型截面里自动读取，不用查表。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SteelDetail.dll",
+  "entry": "KaifaTools.Commands.SteelDetailCommand",
+  "glyph": "肋",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}

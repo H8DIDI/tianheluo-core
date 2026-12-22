@@ -1,0 +1,15 @@
+{
+  "id": "cut-list",
+  "name": "定尺下料优化",
+  "version": "0.1.0",
+  "description": "读取钢筋、型钢、管材的长度，按你给的定尺长度排出切割方案，算出要买几根、利用率和余料。\n可以同时给几种定尺，每根自动换成装得下的最短的。长度也能从 CSV 表读。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "CutList.dll",
+  "entry": "KaifaTools.Commands.CutListCommand",
+  "glyph": "裁",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}
