@@ -1017,5 +1017,43 @@ import gen_model_exporters as _gme
 check("m2f 导出脚本已同步（改了 exporters/ 要跑 tools/gen_model_exporters.py）",
       (SRC / "_shared" / "model_exporters.py").read_text(encoding="utf-8") == _gme.build())
 
+# 房间室内立面一键生成
+ns = load("int-elevs")
+f = ns["facing"]
+check("intelev 朝向", f(0, 1) == "北" and f(1, 0.2) == "东" and f(0, -1) == "南" and f(-1, 0) == "西")
+taken = set(["101 办公室-北"])
+check("intelev 重名", ns["unique_name"]("101 办公室-北", taken) == "101 办公室-北(2)" and ns["unique_name"]("101 办公室-北", taken) == "101 办公室-北(3)")
+check("intelev 范围", ns["extent"]([(0, 0), (4, 3)], 1) == (-1, -1, 5, 4))
+
+# 未使用线样式清理
+ns = load("line-style-purge")
+check("linestyle 未用", ns["unused_styles"]({5: "虚线-红", 6: "A", 7: "B"}, set([6])) == [(7, "B"), (5, "虚线-红")])
+
+# 文字编号递增
+ns = load("text-increment")
+b = ns["bump"]
+check("textinc 递增", b("A-09", 1) == "A-10" and b("3F", 1) == "4F" and b("1#", 2) == "3#" and b("第3层-005", 1) == "第3层-006")
+check("textinc 边界", b("无数字", 1) is None and b("A1", -2) is None and b("10", -1) == "9" and b("010", -1) == "009")
+check("textinc 顺序", ns["reading_order"]([(5, 0), (0, 10), (3, 10.1), (0, 0)], 0.5) == [1, 2, 3, 0])
+
+# DWG 图层批量开关
+ns = load("dwg-layers")
+L = {1: ("墙", False), 2: ("轴线", True), 3: ("墙", False), 4: ("文字", False)}
+check("dwg 隐藏", ns["plan"](L, set(["墙"]), "hide") == {1: True, 3: True})
+check("dwg 显示", ns["plan"](L, set(["轴线"]), "show") == {2: False})
+check("dwg 只显示", ns["plan"](L, set(["墙"]), "only") == {4: True})
+check("dwg 标签", ns["label"]("墙", 2, True) == "墙（2 个文件）  · 已隐藏" and ns["label"]("文字", 1, False) == "文字")
+
+# 所选构件半色调透明
+ns = load("halftone-sel")
+pp = ns["parse_percent"]
+check("halftone 透明度", pp("50") == 50 and pp(" 30% ") == 30 and pp("150") == 100 and pp("-5") == 0 and pp("abc") is None and pp(None) is None)
+
+# 房间放大平面批量建
+ns = load("room-callouts")
+check("callout 外扩", ns["callout_box"](0, 0, 10, 5, 1) == (-1, -1, 11, 6))
+t = set(["A-放大平面"])
+check("callout 重名", ns["unique_name"]("A-放大平面", t) == "A-放大平面(2)")
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

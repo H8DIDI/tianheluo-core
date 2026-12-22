@@ -137,6 +137,12 @@ PLUGINS = {
     "按构件画云线": ("rev-cloud-elements", "图纸与导出", "云"),
     "图形替换格式刷": ("graphics-match", "视图与显示", "刷"),
     "云族库": ("zu-cloud", "参数与族", "云"),
+    "房间室内立面一键生成": ("int-elevs", "视图与显示", "室"),
+    "未使用线样式清理": ("line-style-purge", "模型检查与清理", "线"),
+    "文字编号递增": ("text-increment", "标注与标记", "增"),
+    "DWG 图层批量开关": ("dwg-layers", "视图与显示", "层"),
+    "所选构件半色调透明": ("halftone-sel", "视图与显示", "淡"),
+    "房间放大平面批量建": ("room-callouts", "视图与显示", "索"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
