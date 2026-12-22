@@ -1,0 +1,15 @@
+{
+  "id": "sweep-build",
+  "name": "沿线断面放样",
+  "version": "0.1.0",
+  "description": "选一条线，选箱涵、管廊、拱形隧道、挡墙、散水、排水沟、明渠、路缘石等断面，按尺寸沿线放样，可分节段、放纵坡。\n也可以自己画一个断面来放样。生成后列出每段的长度、断面积、体积和起终点高程。",
+  "category": "场地与道路",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SweepBuild.dll",
+  "entry": "KaifaTools.Commands.SweepBuildCommand",
+  "glyph": "样",
+  "color": "#F59E0B",
+  "author": "didi",
+  "license": "MIT"
+}

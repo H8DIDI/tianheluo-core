@@ -1,0 +1,15 @@
+{
+  "id": "place-batch",
+  "name": "批量放置构件",
+  "version": "0.1.0",
+  "description": "在房间中心、按间距网格、随机、按 DWG 图块位置、按链接模型里的族、在柱底柱顶成批放构件，还能把灯具风口对齐吊顶网格。\n方向可以跟着房间长边、图块旋转角或链接构件。放完自动选中，方便接着改参数。",
+  "category": "参数与族",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PlaceBatch.dll",
+  "entry": "KaifaTools.Commands.PlaceBatchCommand",
+  "glyph": "放",
+  "color": "#FB923C",
+  "author": "didi",
+  "license": "MIT"
+}

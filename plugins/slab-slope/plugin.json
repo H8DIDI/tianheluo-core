@@ -1,0 +1,15 @@
+{
+  "id": "slab-slope",
+  "name": "楼板屋面找坡",
+  "version": "0.1.0",
+  "description": "在平板上点地漏或点方向，填坡度，自动加点并算好每个点的高度；多个地漏时自动找出分水线。\n用的是 Revit 自带的「修改子图元」，做完还能手工再调，也能一键恢复平板。",
+  "category": "砌体与装修",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SlabSlope.dll",
+  "entry": "KaifaTools.Commands.SlabSlopeCommand",
+  "glyph": "坡",
+  "color": "#D97757",
+  "author": "didi",
+  "license": "MIT"
+}
