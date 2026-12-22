@@ -172,7 +172,7 @@ def do_split():
         forms.alert("这张表的过滤条件已经满 8 个，加不下了。", title=TITLE)
         return
     fs = [d.GetField(i) for i in range(d.GetFieldCount())]
-    fs = [f for f in fs if f.CanFilter() and f.CanFilterByValuePresence() or f.CanFilterByString()]
+    fs = [f for f in fs if d.CanFilterByValue(f.FieldId)]
     f = rk_pick(fs, field_name, "按哪一列的值拆成多张（如标高、类型、注释）")
     if not f:
         return
