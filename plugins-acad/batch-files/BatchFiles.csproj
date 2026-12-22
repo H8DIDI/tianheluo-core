@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 图纸批量处理：转版本、清理、修外部参照路径、绑定、检查报告、合并。 -->
+  <PropertyGroup><AssemblyName>ThlBatchFiles</AssemblyName><RootNamespace>Thl.Acad.Batch</RootNamespace></PropertyGroup>
+</Project>
