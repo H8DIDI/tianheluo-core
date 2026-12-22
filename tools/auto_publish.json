@@ -276,6 +276,7 @@
     "quantity",
     "layer-std",
     "batch-files",
-    "dwg-compare"
+    "dwg-compare",
+    "line-tools"
   ]
 }
