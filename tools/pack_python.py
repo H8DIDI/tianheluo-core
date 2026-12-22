@@ -143,6 +143,8 @@ PLUGINS = {
     "DWG 图层批量开关": ("dwg-layers", "视图与显示", "层"),
     "所选构件半色调透明": ("halftone-sel", "视图与显示", "淡"),
     "房间放大平面批量建": ("room-callouts", "视图与显示", "索"),
+    "命令搜索": ("cmd-search", "工位小工具", "搜"),
+    "电缆占孔与长度统计": ("bank-cable", "井与管线", "缆"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

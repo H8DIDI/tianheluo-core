@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 开洞套管、批量升级、尺寸拆分合并、自动保存的纯计算测试，不需要 Revit；在本目录 dotnet run 即可 -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\plugins\mep-opening\OpeningMath.cs" Link="OpeningMath.cs" />
+    <Compile Include="..\..\plugins\batch-upgrade\UpgradePlan.cs" Link="UpgradePlan.cs" />
+    <Compile Include="..\..\plugins\dim-split-merge\DimMath.cs" Link="DimMath.cs" />
+    <Compile Include="..\..\plugins\auto-save\SavePlan.cs" Link="SavePlan.cs" />
+  </ItemGroup>
+</Project>
