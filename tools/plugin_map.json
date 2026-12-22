@@ -435,6 +435,8 @@
     "text-increment": {"group": "标注与标记", "status": "beta"},
     "dwg-layers": {"group": "视图与显示", "status": "beta"},
     "halftone-sel": {"group": "视图与显示", "status": "beta"},
-    "room-callouts": {"group": "视图与显示", "status": "beta"}
+    "room-callouts": {"group": "视图与显示", "status": "beta"},
+    "room-finish": {"group": "结构与算量", "status": "beta"},
+    "infill-frame": {"group": "结构与算量", "status": "beta"}
   }
 }

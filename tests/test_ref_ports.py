@@ -23,6 +23,10 @@ def load(pid):
     return ns
 
 
+# 土建与装修类插件的测试单独放在 test_arch_plugins.py，这里一起跑（CI 只调用本文件）
+import test_arch_plugins
+fail += test_arch_plugins.fail
+
 # 标记对齐
 ns = load("tag-align")
 items = [("a", 0.0, 0.0), ("b", 3.0, 1.0), ("c", 1.0, 5.0)]

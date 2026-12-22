@@ -146,7 +146,9 @@
     "text-increment",
     "dwg-layers",
     "halftone-sel",
-    "room-callouts"
+    "room-callouts",
+    "room-finish",
+    "infill-frame"
   ],
   "dotnet": [
     "bank-break",
