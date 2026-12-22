@@ -281,7 +281,11 @@
     "steel-detail",
     "cut-list",
     "pit-earth",
-    "boq-code"
+    "boq-code",
+    "topo-fit",
+    "cloud-tools",
+    "geo-import",
+    "strata-model"
   ],
   "acad": [
     "dwg-audit",

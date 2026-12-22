@@ -561,6 +561,10 @@
     "steel-detail": {"group": "结构与钢筋", "status": "beta"},
     "cut-list": {"group": "工程量统计", "status": "beta"},
     "pit-earth": {"group": "工程量统计", "status": "beta"},
-    "boq-code": {"group": "工程量统计", "status": "beta"}
+    "boq-code": {"group": "工程量统计", "status": "beta"},
+    "topo-fit": {"group": "场地与道路", "status": "beta"},
+    "cloud-tools": {"group": "场地与道路", "status": "beta"},
+    "geo-import": {"group": "场地与道路", "status": "beta"},
+    "strata-model": {"group": "场地与道路", "status": "beta"}
   }
 }

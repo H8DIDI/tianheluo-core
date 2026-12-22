@@ -1,3 +1,7 @@
+using KaifaTools.TopoFit;
+using KaifaTools.CloudTools;
+using KaifaTools.GeoImport;
+using KaifaTools.StrataModel;
 using KaifaTools.BankBuild;
 using KaifaTools.BoqCode;
 using KaifaTools.Cable3d;
@@ -122,6 +126,42 @@ Check("踢面数", StairMath.Risers(3000, 165, true) == 20 && StairMath.Risers(3
 {
     var rnd = new Random(5); var ps = Enumerable.Range(0, 800).Select(_ => new P2(rnd.NextDouble() * 100, rnd.NextDouble() * 60)).ToList(); var tr = Tin.Delaunay(ps); double ar = tr.Sum(t => (ps[t.B] - ps[t.A]).Cross(ps[t.C] - ps[t.A]) / 2); Check("三角网铺满凸包", Near(ar / Math.Abs(Geo.Area(Geo.Hull(ps))), 1, 0.003), ar / Math.Abs(Geo.Area(Geo.Hull(ps)))); double Zf(P2 p) => 0.1 * p.X + 0.2 * p.Y + 5; var tin = new Tin(tr.Select(t => new Tri(ps[t.A], Zf(ps[t.A]), ps[t.B], Zf(ps[t.B]), ps[t.C], Zf(ps[t.C])))); int bad = 0; for (int i = 0; i < 500; i++) { var p = new P2(10 + rnd.NextDouble() * 80, 10 + rnd.NextDouble() * 40); if (tin.Z(p) is not { } z || !Near(z, Zf(p), 1e-6)) bad++; } Check("平面上插值准确", bad == 0, bad); Check("范围外没有高度", tin.Z(new P2(-50, 0)) is null);
     var gd = new List<P2>(); for (int i = 0; i < 21; i++) for (int j = 0; j < 21; j++) gd.Add(new P2(i * 5, j * 5)); var tg = Tin.Delaunay(gd); Check("规则网格也能铺满", Near(tg.Sum(t => (gd[t.B] - gd[t.A]).Cross(gd[t.C] - gd[t.A]) / 2), 10000, 1) && tg.Count == 800, tg.Count);
+}
+// ───────────── 场地 ─────────────
+{
+    List<P2> Bx(double x, double y, double w, double h) => new List<P2> { new P2(x, y), new P2(x + w, y), new P2(x + w, y + h), new P2(x, y + h) };
+    // 平地 0，场地 20×10 挖到 -2，1:1 放坡
+    var old = new List<(P2 P, double Z)>(); for (int i = 0; i <= 30; i++) for (int j = 0; j <= 30; j++) old.Add((new P2(i * 2, j * 2), 0)); Func<P2, double?> flat = p => p.X >= 0 && p.X <= 60 && p.Y >= 0 && p.Y <= 60 ? 0 : (double?)null;
+    var pad = new List<Pad> { new Pad { Loop = Bx(20, 25, 20, 10), Z = -2 } }; Check("场地里外的高度", GradeMath.Z(new P2(30, 30), 0, pad, 1, 1.5) == -2 && Near(GradeMath.Z(new P2(41, 30), 0, pad, 1, 1.5), -1) && GradeMath.Z(new P2(50, 30), 0, pad, 1, 1.5) == 0);
+    var toe = GradeMath.Toe(new P2(40, 30), new P2(1, 0), -2, flat, 1, 1.5, 0.3); Check("坡顶线位置", toe is { } q && Near(q.P.X, 42, 0.01) && Near(q.Z, 0, 0.01));
+    var np = GradeMath.Points(old, flat, pad, 1, 1.5, 1); var tin = new Tin(Tin.Delaunay(np.Select(x => x.P).ToList()).Select(t => new Tri(np[t.A].P, np[t.A].Z, np[t.B].P, np[t.B].Z, np[t.C].P, np[t.C].Z)));
+    var (cut, fill) = GradeMath.Volume(flat, tin.Z, new P2(0, 0), new P2(60, 60), 0.25); double exact = 20 * 10 * 2 + 60 * 2 * 2 / 2.0 + Math.PI * 4 * 2 / 3; Check("平整挖方量", Near(cut, exact, exact * 0.03) && fill < 1, $"{cut} / {exact}");
+    var up = new List<Pad> { new Pad { Loop = Enumerable.Reverse(Bx(20, 25, 20, 10)).ToList(), Z = 3 } }; var t2 = GradeMath.Toe(new P2(40, 30), new P2(1, 0), 3, flat, 1, 1.5, 0.3); Check("填方坡脚（顺时针轮廓）", t2 is { } w && Near(w.P.X, 44.5, 0.01) && GradeMath.Points(old, flat, up, 1, 1.5, 1).Count(x => x.P.X > 44.4 && x.P.X < 44.6 && Near(x.Z, 0, 0.01)) > 5);
+
+    var low = new Dictionary<(int, int), double>(); for (int i = 0; i < 40; i++) for (int j = 0; j < 40; j++) low[(i, j)] = i * 0.05 + (i is > 10 and < 20 && j is > 10 and < 20 ? 9 : 0); var g = CloudMath.GroundCells(low, 1, 0.3, 0.2, 8); Check("去掉房子留下坡地", g.Count == 1600 - 81 && g.All(c => c.Z < 3), g.Count);
+    var st = CloudMath.Stat(Enumerable.Range(0, 1001).Select(i => i / 100.0 - 5).ToList(), 2.5); Check("偏差统计", Near(st.Mean, 0, 1e-6) && Near(st.In, 0.5, 0.01) && Near(st.Max, 4.9, 0.02));
+
+    // 地理数据
+    var (kx, ky) = GeoData.PerDegree(30); Check("每度多少米", Near(kx, 96486, 5) && Near(ky, 110852, 5), $"{kx} {ky}");
+    string osm = "<?xml version='1.0'?><osm><node id='1' lon='120' lat='30'/><node id='2' lon='120.001' lat='30'/><node id='3' lon='120.001' lat='30.001'/><node id='4' lon='120' lat='30.001'/><node id='5' lon='120.0003' lat='30.0003'/><node id='6' lon='120.0006' lat='30.0003'/><node id='7' lon='120.0006' lat='30.0006'/>"
+        + "<way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/><tag k='building' v='yes'/><tag k='building:levels' v='6'/><tag k='name' v='一号楼'/></way><way id='11'><nd ref='1'/><nd ref='3'/><tag k='highway' v='residential'/></way>"
+        + "<way id='20'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way><way id='21'><nd ref='1'/><nd ref='4'/><nd ref='3'/></way><way id='22'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='5'/></way><relation id='30'><member type='way' ref='20' role='outer'/><member type='way' ref='21' role='outer'/><member type='way' ref='22' role='inner'/><tag k='type' v='multipolygon'/><tag k='natural' v='water'/></relation></osm>";
+    var of = GeoData.Load(osm, ".osm", out var ce); var bd = of.Single(f => f.Kind == GeoKind.Building); var wt = of.Single(f => f.Kind == GeoKind.Water); Check("OSM 建筑", bd.Height == 18 && bd.Name == "一号楼" && Near(Math.Abs(Geo.Area(bd.Loops[0])), 96486.0 * 110852 * 1e-6, 5) && ce!.Value.Lon == 120.0005, Math.Abs(Geo.Area(bd.Loops[0])));
+    Check("OSM 道路和带岛的水面", of.Count == 3 && of.Single(f => f.Kind == GeoKind.Road) is { Width: 6, Area: false } && wt.Area && wt.Loops.Count == 2);
+    var gj = GeoData.Load("{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{\"height\":12.5,\"name\":\"\\u697c\"},\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[500000,3300000],[500020,3300000],[500020,3300010],[500000,3300010],[500000,3300000]]]}},{\"type\":\"Feature\",\"properties\":null,\"geometry\":null}]}", ".geojson", out var c2);
+    Check("GeoJSON 投影坐标", gj.Count == 1 && c2 is null && gj[0].Height == 12.5 && gj[0].Name == "楼" && Near(Geo.Area(gj[0].Loops[0]), 200) && Near(gj[0].Loops[0].Min(p => p.X), -10));
+    var km = GeoData.Load("<kml xmlns='http://www.opengis.net/kml/2.2'><Document><Placemark><name>A</name><Polygon><extrude>1</extrude><outerBoundaryIs><LinearRing><coordinates>120,30,20 120.001,30,20 120.001,30.001,20 120,30,20</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark><Placemark><LineString><coordinates>120,30 120.001,30.001</coordinates></LineString></Placemark></Document></kml>", ".kml", out _);
+    Check("KML", km.Count == 2 && km[0].Kind == GeoKind.Building && km[0].Height == 20 && km[0].Name == "A" && !km[1].Area && km[1].Width > 0);
+    var cj = GeoData.Load("{\"type\":\"CityJSON\",\"version\":\"1.1\",\"transform\":{\"scale\":[0.001,0.001,0.001],\"translate\":[1000,2000,5]},\"vertices\":[[0,0,0],[10000,0,0],[0,10000,0],[0,0,10000]],\"CityObjects\":{\"b1\":{\"type\":\"Building\",\"geometry\":[{\"type\":\"Solid\",\"lod\":\"2\",\"boundaries\":[[[[0,2,1]],[[0,1,3]],[[1,2,3]],[[2,0,3]]]]}]}}}", ".json", out _);
+    Check("CityJSON", cj.Count == 1 && cj[0].Kind == GeoKind.Building && cj[0].Faces!.Count == 4 && Near(cj[0].Faces!.Max(f => f[0].Max(p => p.Z)), 10));
+    bool threw = false; try { GeoData.Load("{\"type\": [1, 2", ".json", out _); } catch (KitException) { threw = true; } Check("残缺 JSON 给出提示", threw);
+
+    // 地层
+    var bad = new List<string>(); var hs = StrataMath.Read(Csv.Parse("孔号,X,Y,孔口标高,层名,层底深度\r\nA,0,0,10,填土,2\r\nA,,,,黏土,5\r\nA,,,,砂,9\r\nB,10,0,10,填土,2\r\nB,,,,砂,9\r\nC,0,10,10,填土,2\r\nC,,,,黏土,5\r\nC,,,,砂,9\r\nC,,,,坏,3\r\n"), true, bad);
+    var od = StrataMath.Order(hs); Check("读钻孔、排层序", hs.Count == 3 && bad.Count == 1 && string.Join("", od) == "填土黏土砂", string.Join(",", od) + bad.Count);
+    var lb = StrataMath.Levels(hs[1], od); Check("缺层厚度为 0", lb[1] == 8 && lb[2] == 8 && lb[3] == 1); var sp = StrataMath.Points(hs, 0).Select(x => x.P).ToList(); var tr = Tin.Delaunay(sp); var lv = hs.Select(h => StrataMath.Levels(h, od)).ToList();
+    Check("地层体积", tr.Count == 1 && Near(StrataMath.Volume(sp, tr, i => lv[i][0] - lv[i][1]), 100) && Near(StrataMath.Volume(sp, tr, i => lv[i][1] - lv[i][2]), 100) && StrataMath.Border(tr).Count == 3); var gp = StrataMath.Points(hs, 5); Check("往外扩一圈", gp.Count == 6 && gp.Skip(3).All(x => x.P.X < 0 || x.P.Y < 0 || x.P.X + x.P.Y > 10));
+    threw = false; try { StrataMath.Order(StrataMath.Read(Csv.Parse("A,0,0,10,a,2\r\nA,,,,b,5\r\nB,1,0,10,b,2\r\nB,,,,a,5\r\n"), true, bad)); } catch (KitException) { threw = true; } Check("层序矛盾给出提示", threw);
 }
 Console.WriteLine(fail == 0 ? "全部通过" : $"{fail} 项失败"); return fail;
 

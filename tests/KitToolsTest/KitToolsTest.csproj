@@ -27,5 +27,9 @@
     <Compile Include="..\..\plugins\cut-list\CutMath.cs" Link="CutMath.cs" />
     <Compile Include="..\..\plugins\pit-earth\PitMath.cs" Link="PitMath.cs" />
     <Compile Include="..\..\plugins\boq-code\BoqMath.cs" Link="BoqMath.cs" />
+    <Compile Include="..\..\plugins\strata-model\StrataMath.cs" Link="StrataMath.cs" />
+    <Compile Include="..\..\plugins\geo-import\GeoData.cs" Link="GeoData.cs" />
+    <Compile Include="..\..\plugins\cloud-tools\CloudMath.cs" Link="CloudMath.cs" />
+    <Compile Include="..\..\plugins\topo-fit\GradeMath.cs" Link="GradeMath.cs" />
   </ItemGroup>
 </Project>
