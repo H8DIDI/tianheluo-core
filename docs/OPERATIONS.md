@@ -27,6 +27,8 @@
 - `"runtime"`：在线更新 pyrevit 兼容层。`python tools/pack_runtime.py 1.0.1` 打包签名并打印要粘贴的内容，包放到网站 `dl/`。撤回就改回旧版本或整段删掉。
 - 插件用到新接口（见 `Store.HostApiVersion` 的注释）时在清单写 `"hostApi": 2`；自己不适合复用引擎的写 `"engine": "clean"`。
 
+- 常驻小窗、定时提醒类插件要支持随 Revit 启动：C# 在 `plugin.json`、Python 在 `store.json` 写 `"startup": true`，写法和注意事项见 `docs/ai_spec.md`。用户侧状态在 `config.json` 的 `startup` / `startupErrors`，日志在 `logs/startup.log`。
+
 ## 一次性/年度事项
 - Revit 新大版本（如 2027）：新增构建目标并在真实 Revit 里验证（net8/net10 的对应关系可能变化）。
 - 微信二维码过期（个人群码约 7 天，个人码更久）：替换网站仓库根目录 `wechat-didi.png`，再运行 `powershell -ExecutionPolicy Bypass -File toolsesize_qr.ps1` 重新生成页脚用的小图 `wechat-didi-sm.png`（两个文件都要提交），然后推送。

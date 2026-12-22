@@ -22,6 +22,7 @@ public class App : IExternalApplication
             var r = StartupCore(app);
 #if !THL_ACAD
             try { Egg.ArmAutoTest(app); } catch { }
+            try { AutoStart.Arm(app); } catch (Exception ex) { Log("随启动准备失败（不影响宿主）：" + ex.Message); }
 #endif
             Log($"启动成功 · Revit {app.ControlledApplication.VersionNumber} ({app.ControlledApplication.VersionBuild}) · .NET {Environment.Version} · 宿主 {typeof(App).Assembly.GetName().Version}");
             return r;
@@ -55,7 +56,7 @@ public class App : IExternalApplication
 
     static string LogPath => Path.Combine(Store.Root, "logs", "startup.log");
 
-    static void Log(string text)
+    internal static void Log(string text)
     {
         try
         {

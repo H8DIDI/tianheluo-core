@@ -126,7 +126,7 @@ internal static class PyRunner
         catch { /* 清不掉就按原样运行 */ }
     }
 
-    public static Result Run(Installed p, ExternalCommandData data, ref string message)
+    public static Result Run(Installed p, ExternalCommandData data, ref string message, bool startup = false)
     {
         var script = Path.Combine(p.Dir, p.Manifest.Script);
         if (!File.Exists(script)) { message = "找不到脚本 " + script; return Result.Failed; }
@@ -148,6 +148,7 @@ internal static class PyRunner
             var scope = engine.CreateScope();
             scope.SetVariable("__revit__", data.Application);
             scope.SetVariable("__file__", script);
+            scope.SetVariable("__thl_startup__", startup);   // 随 Revit 启动自动运行时为 True，插件可以据此不弹设置窗口
 
             try { cached.Code.Execute(scope); }
             catch (Exception ex) when (IsExit(ex)) { /* sys.exit() 视为正常结束 */ }
@@ -167,6 +168,7 @@ internal static class PyRunner
             catch { detail = ex.ToString(); }
             SaveLog(p, stream, detail);
             Drop(p.Manifest.Id);   // 出错后不复用这套引擎，下次全新开始
+            if (startup) { message = ex.Message; return Result.Failed; }   // 启动时不弹框，日志里有详细内容
             TaskDialog.Show("天河落 · 脚本出错：" + p.Manifest.Name, detail);
             // 上面已经弹过说明：不再写 message，否则 Revit 会接着弹一个「错误 - 不能忽略」框
             return Result.Failed;

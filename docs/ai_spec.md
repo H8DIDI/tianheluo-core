@@ -90,6 +90,7 @@ my-plugin_0.1.0.thlp  (zip)
 | `color` | 可选 | 图标主色，`#RRGGBB`；默认按分类配色 |
 | `homepage` | 可选 | 项目主页 |
 | `hostApi` | 可选 | 插件所需的宿主接口版本，整数，默认 `1`（目前宿主支持 `1`）。写 `1` 即可；宿主以后若升级了接口，会在发布说明里写明，旧插件不会被破坏 |
+| `startup` | 可选 | 默认 `false`。常驻小窗、定时提醒这类插件写 `true`，插件中心会多一个「随 Revit 启动」开关，**默认不勾，由用户自己打开**。自动运行时可能没有打开任何项目（`__revit__.ActiveUIDocument` 为空），不要弹设置窗口或提问；Python 用 `globals().get("__thl_startup__")` 判断，C# 看 `commandData.JournalData` 里有没有 `thl.startup`。出错会自动关掉这个插件的随启动。需要下一版宿主，旧宿主会忽略这个字段 |
 | `network` | 可选 | 默认 `false`。需要联网才填 `true`，并在 README 里说明访问了哪些地址、为什么（见第 9 节） |
 
 JSON Schema：<https://tianheluo.com/schema/plugin.schema.json>
@@ -102,9 +103,28 @@ JSON Schema：<https://tianheluo.com/schema/plugin.schema.json>
 - 标准库：随宿主提供（`os`、`sys`、`re`、`json`、`csv`、`math`、`traceback`、`datetime`、`collections` 等纯 Python 模块可用；依赖 C 扩展的库如 `numpy`、`pandas` **不可用**）。
 - 执行方式：脚本以 `__name__ == "__main__"` 运行，所以**末尾的 `if __name__ == "__main__": main()` 会生效**。
 - 预置全局变量：`__revit__`（`UIApplication`）、`__file__`（脚本完整路径）。
+- `__thl_startup__`（下一版宿主起）：随 Revit 启动自动运行时为 `True`，用户点开时为 `False`。旧宿主没有这个变量，用 `globals().get("__thl_startup__")` 取。
 - `sys.path` 包含：插件目录、宿主标准库目录、pyrevit 兼容层目录。
 - `sys.exit()` 视为正常结束。未捕获的异常会弹出「脚本出错」对话框并显示 traceback。
 - `print()` 的输出写入 `%APPDATA%\Tianheluo\logs\<id>.log`（脚本结束后落盘）。
+
+### 4.0 启动另一个已安装的插件（下一版宿主起）
+
+```python
+try:
+    from THL.Host import PluginLauncher
+except ImportError:
+    PluginLauncher = None          # 旧宿主没有这个入口
+if PluginLauncher is not None:
+    why = PluginLauncher.Request("desk-cat")   # 传插件 id
+    if why:                         # 空字符串 = 已排好；否则是不能运行的原因，直接显示给用户
+        forms.alert(why)
+```
+
+- 当前插件正常结束后马上运行它，和点功能区按钮一样；没排进功能区 40 个位置的插件也能启动。
+- 只能在插件运行过程中调用（弹着模态窗口时可以；脚本结束后留下的常驻小窗里、随 Revit 启动时都不行，会返回原因）。
+- 只运行本机已安装、已启用、天河落签名校验通过的插件；一次只排一个（再调一次会换成后面那个），被这样启动的插件不能再接着排。
+- C# 插件不引用宿主，可以按名字反射 `THL.Host.PluginLauncher.Request(string)`。
 
 ### 4.1 访问 Revit
 

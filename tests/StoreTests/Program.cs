@@ -26,12 +26,24 @@ Check("停用生效", !Store.List().First(i => i.Manifest.Id == "well-depth").En
 Store.SetEnabled("well-depth", true);
 Check("再启用生效", Store.List().First(i => i.Manifest.Id == "well-depth").Enabled);
 
+// 随 Revit 启动：默认关；打开、出错只关自己、停用记录不受影响、更新保留、卸载清掉
+Check("随启动默认全关", Store.LoadConfig().Startup.Count == 0 && !Store.List().Any(i => i.Manifest.Startup));
+Store.SetStartup("well-depth", true); Store.SetStartup("well-depth", true); Store.SetStartup("well-number", true);
+Check("打开随启动不重复", string.Join(",", Store.LoadConfig().Startup) == "well-depth,well-number");
+Store.StartupFailed("well-depth", "测试");
+Check("出错只关掉自己", string.Join(",", Store.LoadConfig().Startup) == "well-number" && Store.LoadConfig().StartupErrors["well-depth"] == "测试" && Store.List().First(i => i.Manifest.Id == "well-depth").Enabled);
+Store.SetStartup("well-depth", true);
+Check("重新打开清掉出错记录", Store.LoadConfig().StartupErrors.Count == 0);
+Store.InstallPackage(pkgs.First(p => Path.GetFileName(p).StartsWith("well-depth")));
+Check("更新插件保留随启动", Store.LoadConfig().Startup.Contains("well-depth"));
+
 // 原地更新：改版本号后重装，旧文件被替换
 Store.InstallPackage(pkgs[0]);
 Check("重复安装不产生重复项", Store.List().Count == pkgs.Length);
 
 Store.Uninstall("well-number");
 Check("卸载后少一个", Store.List().Count == pkgs.Length - 1);
+Check("卸载后不再随启动", !Store.LoadConfig().Startup.Contains("well-number"));
 
 // 恶意包：zip-slip
 var evil = Path.Combine(tmp, "evil.thlp");
