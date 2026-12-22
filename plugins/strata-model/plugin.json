@@ -1,0 +1,15 @@
+{
+  "id": "strata-model",
+  "name": "钻孔地层建模",
+  "version": "0.1.0",
+  "description": "选一份钻孔表，自动把各孔的土层连成三维实体，画出钻孔柱，并算出每层体积。切剖面就能看到地层。\n某个孔缺一层时按尖灭处理。层序有矛盾会提示是哪几层。",
+  "category": "场地与道路",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "StrataModel.dll",
+  "entry": "KaifaTools.Commands.StrataModelCommand",
+  "glyph": "层",
+  "color": "#F59E0B",
+  "author": "didi",
+  "license": "MIT"
+}

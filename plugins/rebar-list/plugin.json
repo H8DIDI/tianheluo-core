@@ -1,0 +1,15 @@
+{
+  "id": "rebar-list",
+  "name": "钢筋编号与料表",
+  "version": "0.1.0",
+  "description": "把直径、形状、尺寸一样的钢筋归并成一个编号，生成带弯折简图的钢筋料表，按规格汇总重量，并导出 Excel。\n也能把钢筋所在构件的标记、类别、楼层写进钢筋参数，明细表里就能按构件分。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "RebarList.dll",
+  "entry": "KaifaTools.Commands.RebarListCommand",
+  "glyph": "料",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}

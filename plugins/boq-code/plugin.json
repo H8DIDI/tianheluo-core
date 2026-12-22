@@ -1,0 +1,15 @@
+{
+  "id": "boq-code",
+  "name": "清单编码挂接",
+  "version": "0.1.0",
+  "description": "准备一张自己的清单表，写明每条编码对应哪些类别、类型、材质，插件就把编码写进构件参数，并按编码汇总工程量。\n可以先导出一份模板，里面已经列好项目里用到的类型，只要填编码。没对上的类型会单独列出来。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "BoqCode.dll",
+  "entry": "KaifaTools.Commands.BoqCodeCommand",
+  "glyph": "编",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

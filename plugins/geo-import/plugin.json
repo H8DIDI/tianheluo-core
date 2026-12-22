@@ -1,0 +1,15 @@
+{
+  "id": "geo-import",
+  "name": "周边环境导入",
+  "version": "0.1.0",
+  "description": "选一个地图数据文件，自动做出项目周边的建筑体块、道路、水面和绿地，按类别上好颜色。\n建筑高度取数据里的高度或层数，没有就用你填的默认高度。可以只要中心多少米以内的。",
+  "category": "场地与道路",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "GeoImport.dll",
+  "entry": "KaifaTools.Commands.GeoImportCommand",
+  "glyph": "城",
+  "color": "#F59E0B",
+  "author": "didi",
+  "license": "MIT"
+}
