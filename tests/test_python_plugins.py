@@ -1,7 +1,8 @@
 """Python 插件的离线检查（不需要 Revit），发布前自动运行。用法：python tests/test_python_plugins.py
 ① 每个 python-src/<id>/script.py 展开 `# @include` 后语法正确；被引用的共用片段都存在。
 ② 井大样项目配置：配置 → 设置窗口里的文本 → 配置，往返一致；格式不对的行要报错。
-③ 共用设置窗口的多行字段（lines）在显示时用 \\r\\n 连接（曾被误写成真换行，导致所有引用它的插件语法错误）。"""
+③ 共用设置窗口的多行字段（lines）在显示时用 \\r\\n 连接（曾被误写成真换行，导致所有引用它的插件语法错误）。
+⑧ 展开 include 后没有「用了却没定义」的名字（pyflakes；没装就跳过）——只跑纯函数的测试查不到 Revit 那一半的这类错。"""
 import io, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -109,6 +110,26 @@ for pid in _AUTO:
         check("2020 兼容（%s）：%s" % (name, pid), not m, m.group(0) if m else "")
     if "GetTaggedLocalElementIds" in t:
         check("2020 兼容（标记取构件有 TaggedLocalElementId 兜底）：" + pid, "TaggedLocalElementId" in t.replace("GetTaggedLocalElementIds", ""))
+
+
+# ⑧ 未定义的名字：插件 Revit 那一半不会在离线测试里执行，拼错变量名、漏 include 共用片段只能靠静态检查发现。
+try:
+    from pyflakes import checker as _pfc, messages as _pfm
+    import ast as _ast
+except ImportError:
+    _pfc = None
+    print("SKIP 未定义名字检查（pip install pyflakes 后才会跑）")
+if _pfc is not None:
+    _ALLOW = set(["__revit__", "__file__", "__shiftclick__", "__forceddebugmode__", "__context__", "unicode", "basestring", "long", "unichr", "xrange", "raw_input", "execfile", "reload"])
+    for script in sorted(list(SRC.glob("*/script.py")) + list(SRC.glob("*/tools/*/script.py"))):
+        pid = str(script.parent.relative_to(SRC))
+        try:
+            tree = _ast.parse(expand(script.read_text(encoding="utf-8")))
+        except Exception:
+            continue   # 语法错误在 ① 里已经报了
+        bad = sorted(set("%s（行 %s）" % (m.message_args[0], m.lineno) for m in _pfc.Checker(tree, pid).messages
+                         if isinstance(m, _pfm.UndefinedName) and m.message_args[0] not in _ALLOW))
+        check("没有未定义的名字：" + pid, not bad, "、".join(bad[:8]))
 
 print("\n%s" % ("全部通过" if not fail else "%d 项失败" % fail))
 sys.exit(1 if fail else 0)
