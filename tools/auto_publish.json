@@ -209,6 +209,7 @@
     "dwg-audit",
     "well-extract",
     "frame-plot",
-    "table-sync"
+    "table-sync",
+    "point-mark"
   ]
 }
