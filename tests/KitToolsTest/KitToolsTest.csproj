@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 共用 Kit 和各插件 *Math 的纯计算测试，不需要 Revit；在本目录 dotnet run 即可 -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\plugins\_shared\Kit\KitData.cs" Link="KitData.cs" />
+    <Compile Include="..\..\plugins\elem-split\SplitMath.cs" Link="SplitMath.cs" />
+    <Compile Include="..\..\plugins\line-build\LineMath.cs" Link="LineMath.cs" />
+    <Compile Include="..\..\plugins\grid-tools\GridMath.cs" Link="GridMath.cs" />
+    <Compile Include="..\..\plugins\stair-quick\StairMath.cs" Link="StairMath.cs" />
+    <Compile Include="..\..\plugins\pattern-maker\PatternMath.cs" Link="PatternMath.cs" />
+    <Compile Include="..\..\plugins\stud-frame\StudMath.cs" Link="StudMath.cs" />
+    <Compile Include="..\..\plugins\sweep-build\Sections.cs" Link="Sections.cs" />
+    <Compile Include="..\..\plugins\size-types\SizeMath.cs" Link="SizeMath.cs" />
+    <Compile Include="..\..\plugins\slab-slope\SlopeMath.cs" Link="SlopeMath.cs" />
+  </ItemGroup>
+</Project>

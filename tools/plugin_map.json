@@ -469,6 +469,24 @@
     "brick-layout": {"group": "砌体与装修", "status": "beta"},
     "tile-layout": {"group": "砌体与装修", "status": "beta"},
     "opening-detail": {"group": "图纸与导出", "status": "beta"},
-    "car-ramp": {"group": "场地与道路", "status": "beta"}
+    "car-ramp": {"group": "场地与道路", "status": "beta"},
+    "line-build": {"group": "砌体与装修", "status": "beta"},
+    "grid-tools": {"group": "砌体与装修", "status": "beta"},
+    "wall-kit": {"group": "砌体与装修", "status": "beta"},
+    "elem-split": {"group": "砌体与装修", "status": "beta"},
+    "place-batch": {"group": "参数与族", "status": "beta"},
+    "stair-quick": {"group": "砌体与装修", "status": "beta"},
+    "elem-locate": {"group": "参数与族", "status": "beta"},
+    "mat-paint": {"group": "视图与显示", "status": "beta"},
+    "pattern-maker": {"group": "砌体与装修", "status": "beta"},
+    "conc-face": {"group": "工程量统计", "status": "beta"},
+    "stud-frame": {"group": "砌体与装修", "status": "beta"},
+    "sweep-build": {"group": "场地与道路", "status": "beta"},
+    "curtain-sort": {"group": "工程量统计", "status": "beta"},
+    "text-3d": {"group": "视图与显示", "status": "beta"},
+    "room-unfold": {"group": "砌体与装修", "status": "beta"},
+    "slab-slope": {"group": "砌体与装修", "status": "beta"},
+    "size-types": {"group": "参数与族", "status": "beta"},
+    "weight-cg": {"group": "工程量统计", "status": "beta"}
   }
 }

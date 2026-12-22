@@ -1,0 +1,15 @@
+{
+  "id": "conc-face",
+  "name": "模板与抹灰面积",
+  "version": "0.1.0",
+  "description": "逐个面计算柱、梁、墙、板、基础的外露面积，和别的构件贴着的部分自动扣掉，按楼层和类型汇总模板量、抹灰量。\n可以把每个构件的面积写进参数，也可以生成一层薄面板，直接看哪些面算进去了。结果能导出 Excel。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ConcFace.dll",
+  "entry": "KaifaTools.Commands.ConcFaceCommand",
+  "glyph": "模",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "mat-paint",
+  "name": "材质吸管与涂刷",
+  "version": "0.1.0",
+  "description": "点一个面吸取材质，再点别的面刷上去；也能按顶面、底面、侧面给一批构件整片涂，批量清除或替换涂层材质。\n用的是 Revit 的「填色」，只改表面外观，不动构件本身的材质和构造层。",
+  "category": "视图与显示",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "MatPaint.dll",
+  "entry": "KaifaTools.Commands.MatPaintCommand",
+  "glyph": "刷",
+  "color": "#38BDF8",
+  "author": "didi",
+  "license": "MIT"
+}
