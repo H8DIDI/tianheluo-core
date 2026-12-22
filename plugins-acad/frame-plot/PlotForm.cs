@@ -10,13 +10,16 @@ namespace Thl.Acad.Frames
 {
     sealed class PlotForm
     {
-        public enum Do { Close, Sample, Auto, Print, Split }
+        public enum Do { Close, Sample, Auto, Print, Split, Files }
 
         public List<Frame> Frames = new List<Frame>();
         public List<string> Layouts = new List<string>();
         public List<string> Devices = new List<string>(), Styles = new List<string>();
         public string FileName = "", DefaultDir = "";
         public Action<Frame> Zoom;
+        public StampSet Stamp = new StampSet();
+        public bool Multi;                                          // 列表里是另外选的一批文件，不是当前图
+        public Func<List<Frame>, string, List<Frame>> Sorter;
         public Func<Form, string, DialogResult> ShowDialog;       // 由插件提供（AutoCAD 的模态显示）
 
         public Do Action = Do.Close;
@@ -32,7 +35,7 @@ namespace Thl.Acad.Frames
             var f = _f = Ui.NewForm("天河落 · 图框批量打印", 940, 640);
             f.FormBorderStyle = FormBorderStyle.Sizable; f.MaximizeBox = true; f.MinimumSize = new Size(900, 560);
             _sum = Ui.Label(f, "", 14, 12, 912); _sum.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right; _sum.Height = 22;
-            Ui.Label(f, "双击一行在图上看位置；图号、图名、图幅可以直接改（只用来起文件名和选纸，不改图）。", 14, 36, 912, SystemColors.GrayText).Height = 20;
+            Ui.Label(f, (Multi ? "这是另外选的一批文件；" : "双击一行在图上看位置；") + "图号、图名、图幅可以直接改（只用来起文件名和选纸，不改图）。", 14, 36, 912, SystemColors.GrayText).Height = 20;
 
             _g = new DataGridView
             {
@@ -42,7 +45,7 @@ namespace Thl.Acad.Frames
             };
             _g.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "打", FillWeight = 26 });
             void T(string h, int w, bool ro) => _g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = h, FillWeight = w, ReadOnly = ro, SortMode = DataGridViewColumnSortMode.NotSortable });
-            T("序号", 34, true); T("位置", 60, true); T("图号", 110, false); T("图名", 200, false);
+            T("序号", 34, true); T("位置", Multi ? 130 : 60, true); T("图号", 110, false); T("图名", 200, false);
             var cp = new DataGridViewComboBoxColumn { HeaderText = "图幅", FillWeight = 80, FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox };
             cp.Items.Add("");
             foreach (var p in FrameRules.Papers) cp.Items.Add(p.Name);
@@ -58,7 +61,7 @@ namespace Thl.Acad.Frames
                 else if (e.ColumnIndex == 5) { FrameRules.SetPaper(x, Convert.ToString(v)); _g.Rows[e.RowIndex].Cells[6].Value = x.ScaleText; }
             };
             _g.CurrentCellDirtyStateChanged += (_, __) => { if (_g.IsCurrentCellDirty && !(_g.CurrentCell is DataGridViewTextBoxCell)) _g.CommitEdit(DataGridViewDataErrorContexts.Commit); };
-            _g.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && (e.ColumnIndex < 3 || e.ColumnIndex > 5)) Zoom?.Invoke(Frames[e.RowIndex]); };
+            _g.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && (e.ColumnIndex < 3 || e.ColumnIndex > 5) && !Multi) Zoom?.Invoke(Frames[e.RowIndex]); };
             _g.DataError += (_, e) => e.ThrowException = false;
             f.Controls.Add(_g);
 
@@ -66,20 +69,23 @@ namespace Thl.Acad.Frames
             var p1 = new Panel { Left = 0, Top = 396, Width = 940, Height = 244, Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
             f.Controls.Add(p1);
             Btn(p1, "全选", 14, 4, 66, () => All(true)); Btn(p1, "全不选", 86, 4, 72, () => All(false));
-            Btn(p1, "在图上看", 164, 4, 84, () => { if (_g.CurrentRow != null) Zoom?.Invoke(Frames[_g.CurrentRow.Index]); });
-            Btn(p1, "点一个图框做样例…", 254, 4, 146, () => End(Do.Sample));
-            Btn(p1, "重新自动识别", 406, 4, 110, () => End(Do.Auto));
+            Btn(p1, "在图上看", 164, 4, 84, () => { if (_g.CurrentRow != null) Zoom?.Invoke(Frames[_g.CurrentRow.Index]); }).Enabled = !Multi;
+            Btn(p1, "点一个图框做样例…", 254, 4, 146, () => End(Do.Sample)).Enabled = !Multi;
+            Btn(p1, "打多个文件…", 522, 4, 106, () => End(Do.Files));
+            Btn(p1, Multi ? "回到当前图" : "重新自动识别", 406, 4, 110, () => End(Do.Auto));
             Ui.Label(p1, "顺序", 640, 10);
             _order = Combo(p1, 680, 6, 246, FrameRules.Orders, Order);
-            _order.SelectedIndexChanged += (_, __) => { Order = (string)_order.SelectedItem; Frames = FrameRules.Sort(Frames, Order, Layouts); Fill(); };
+            _order.SelectedIndexChanged += (_, __) => { Order = (string)_order.SelectedItem; Frames = Sorter != null ? Sorter(Frames, Order) : FrameRules.Sort(Frames, Order, Layouts); Fill(); };
             _order.Anchor = AnchorStyles.Top | AnchorStyles.Right;
 
             var gb = new GroupBox { Text = "打印", Left = 14, Top = 38, Width = 560, Height = 156 }; p1.Controls.Add(gb);
             Ui.Label(gb, "打印机", 12, 28); _dev = Combo(gb, 70, 24, 476, Devices, Device.Length > 0 ? Device : Devices.FirstOrDefault());
             Ui.Label(gb, "打印样式", 12, 60); _ctb = Combo(gb, 84, 56, 200, new[] { "（图里原来的）" }.Concat(Styles), Ctb.Length > 0 ? Ctb : "monochrome.ctb");
             Ui.Label(gb, "纸张", 300, 60); _paper = Combo(gb, 340, 56, 206, new[] { "按图框的图幅", "全部缩到 A3", "全部缩到 A4", "全部缩到 A2", "全部缩到 A1" }, Paper.Length > 0 ? "全部缩到 " + Paper : "按图框的图幅");
-            _one = new RadioButton { Text = "合成一个 PDF", Left = 14, Top = 90, AutoSize = true, Checked = OneFile }; _each = new RadioButton { Text = "每张一个 PDF", Left = 150, Top = 90, AutoSize = true, Checked = !OneFile };
+            _one = new RadioButton { Text = Multi ? "每个文件一个 PDF" : "合成一个 PDF", Left = 14, Top = 90, AutoSize = true, Checked = OneFile }; _each = new RadioButton { Text = "每张一个 PDF", Left = 160, Top = 90, AutoSize = true, Checked = !OneFile };
             gb.Controls.Add(_one); gb.Controls.Add(_each);
+            var st = Btn(gb, "水印和签名…", 426, 86, 120, null); void St() => st.Text = Stamp.Any ? "✓ 水印和签名…" : "水印和签名…"; St();
+            st.Click += (_, __) => { using (var w = StampForm.Create(Stamp)) if (w.ShowDialog(_f) == DialogResult.OK) St(); };
             var hint = Ui.Label(gb, "", 12, 124, 536, SystemColors.GrayText); hint.Height = 20;
             void DevChanged()
             {
@@ -103,7 +109,7 @@ namespace Thl.Acad.Frames
             Fill();
         }
 
-        static Button Btn(Control p, string t, int x, int y, int w, Action a) { var b = Ui.Btn(p, t, x, y, w); b.Click += (_, __) => a(); return b; }
+        static Button Btn(Control p, string t, int x, int y, int w, Action a) { var b = Ui.Btn(p, t, x, y, w); if (a != null) b.Click += (_, __) => a(); return b; }
 
         static ComboBox Combo(Control p, int x, int y, int w, IEnumerable<string> items, string sel)
         {
@@ -129,7 +135,7 @@ namespace Thl.Acad.Frames
             for (int i = 0; i < Frames.Count; i++)
             {
                 var x = Frames[i];
-                _g.Rows.Add(x.Use, i + 1, x.SpaceText, x.Number, x.Title, x.Paper, x.ScaleText, x.Basis);
+                _g.Rows.Add(x.Use, i + 1, x.File.Length > 0 ? Path.GetFileName(x.File) + " · " + x.SpaceText : x.SpaceText, x.Number, x.Title, x.Paper, x.ScaleText, x.Basis);
             }
             _filling = false;
             Sum();

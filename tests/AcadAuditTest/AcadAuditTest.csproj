@@ -10,5 +10,6 @@
     <Compile Include="..\..\plugins-acad\batch-files\PathRules.cs" />
     <Compile Include="..\..\plugins-acad\dwg-compare\CompareRules.cs" />
     <Compile Include="..\..\plugins-acad\line-tools\LineRules.cs" />
-    <Compile Include="..\..\plugins-acad\long-section\ProfRules.cs" /></ItemGroup>
+    <Compile Include="..\..\plugins-acad\long-section\ProfRules.cs" />
+    <Compile Include="..\..\plugins-acad\frame-plot\StampRules.cs" /></ItemGroup>
 </Project>

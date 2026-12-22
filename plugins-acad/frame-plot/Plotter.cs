@@ -15,6 +15,7 @@ namespace Thl.Acad.Frames
     {
         public List<Frame> Frames;
         public string Device, Ctb = "", PaperOverride = "";     // PaperOverride 不为空：统一缩放到这个图幅
+        public StampSet Stamp = new StampSet(); public List<FrameText> Texts;   // 水印和签名
         public string PdfPath;                                    // 合成一个
         public List<string> PdfPaths;                             // 每张一个
     }
