@@ -4,6 +4,7 @@ __title__ = "构件换标高\n位置不动"
 __author__ = "tianheluo"
 __doc__ = ("把选中构件的参照标高换成另一个标高，同时自动改偏移量，构件在空间里的位置不动。\n"
            "支持墙（底部约束）、楼板、天花板、屋顶、柱（底部和顶部）、梁、管道/风管/桥架/线管、门窗设备等族实例。\n"
+           "也可以选「自动」，每个构件各自换到离它最近的标高，跨很多层一次改完。\n"
            "适合修正画错标高、调整楼层划分。先预览，一个事务，Ctrl+Z 可撤销；改完会核对位置，有移动的会列出。")
 
 # ============================================================
@@ -12,6 +13,18 @@ __doc__ = ("把选中构件的参照标高换成另一个标高，同时自动�
 def new_offset(old_offset, old_level_elev, new_level_elev):
     """绝对高度 = 标高 + 偏移，保持不变。"""
     return old_offset + old_level_elev - new_level_elev
+
+
+def nearest_level(z, elevs, below=False, tol=1.0):
+    """离高度 z 最近的标高下标。below=True 时只取 z 以下的（容差 tol，板面比标高低一点仍算本层）；都在上面就取最低的。"""
+    if not elevs:
+        return None
+    if below:
+        under = [i for i, e in enumerate(elevs) if e <= z + tol]
+        if not under:
+            return min(range(len(elevs)), key=lambda i: elevs[i])
+        return max(under, key=lambda i: elevs[i])
+    return min(range(len(elevs)), key=lambda i: (abs(elevs[i] - z), elevs[i]))
 
 
 # 各类构件的（标高参数，偏移参数）对，按顺序尝试；同一构件可能有多对（柱的底和顶）
@@ -74,6 +87,25 @@ def writable(e):
     return have
 
 
+def pick_target(e, pair, auto, target, levels, elevs):
+    """这一对参数要换到哪个标高。自动时按构件现在的绝对高度找。"""
+    if auto is None:
+        return target
+    lv, off = pair
+    old = e.Document.GetElement(e.get_Parameter(bip(lv)).AsElementId())
+    if old is None:
+        return None
+    if off is not None:
+        z = old.Elevation + e.get_Parameter(bip(off)).AsDouble()
+    else:
+        bb = e.get_BoundingBox(None)
+        if bb is None:
+            return None
+        z = bb.Max.Z - levels[0].ProjectElevation + levels[0].Elevation     # 梁按顶面算
+    below = auto == "below" and lv != "FAMILY_TOP_LEVEL_PARAM" and off is not None
+    return levels[nearest_level(z, elevs, below)]
+
+
 def zmin(e):
     bb = e.get_BoundingBox(None)
     return bb.Min.Z if bb is not None else None
@@ -88,10 +120,13 @@ def main():
         return
     levels = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level), key=lambda l: l.Elevation)
     labels = ["{}（{:.0f}）".format(l.Name, l.Elevation * 304.8) for l in levels]
-    pick = forms.SelectFromList.show(labels, title="换到哪个标高", button_name="下一步")
+    AUTO = ["自动：各自换到下面最近的标高", "自动：各自换到最近的标高（上下都算）"]
+    pick = forms.SelectFromList.show(AUTO + labels, title="换到哪个标高", button_name="下一步")
     if not pick:
         return
-    target = levels[labels.index(pick)]
+    auto = None if pick in labels else ("below" if pick == AUTO[0] else "near")
+    target = levels[labels.index(pick)] if auto is None else None
+    elevs = [l.Elevation for l in levels]
     top_too = False
     if any("FAMILY_TOP_LEVEL_PARAM" in writable(e) for e in elems):
         top_too = forms.alert("柱的顶部标高也一起换吗？", title=TITLE, yes=True, no=True, sub_msg="选「否」只换底部标高")
@@ -106,7 +141,7 @@ def main():
         forms.alert("选中的构件都不支持换标高：\n" + "\n".join(skipped[:10]), title=TITLE)
         return
     if not forms.alert("把 {} 个构件换到「{}」，位置不动。{}继续吗？".format(
-            len(plan), target.Name, "\n（另有 {} 个不支持，会跳过）\n".format(len(skipped)) if skipped else ""),
+            len(plan), target.Name if auto is None else "离各自最近的标高", "\n（另有 {} 个不支持，会跳过）\n".format(len(skipped)) if skipped else ""),
             title=TITLE, yes=True, no=True):
         return
     ok, bad, moved = 0, [], []
@@ -114,18 +149,20 @@ def main():
         before = dict((thl_eid(e.Id), zmin(e)) for e, _ in plan)
         for e, pairs in plan:
             try:
-                for lv, off in pairs:
+                # 先把每对要换到哪算好，免得改了一个影响另一个
+                goal = [(p, pick_target(e, p, auto, target, levels, elevs)) for p in pairs]
+                for (lv, off), to in goal:
                     lp = e.get_Parameter(bip(lv))
                     old_lv = doc.GetElement(lp.AsElementId())
-                    if old_lv is None or old_lv.Id == target.Id:
+                    if old_lv is None or to is None or old_lv.Id == to.Id:
                         continue
                     if off is not None:
                         op = e.get_Parameter(bip(off))
-                        v = new_offset(op.AsDouble(), old_lv.Elevation, target.Elevation)
-                        lp.Set(target.Id)
+                        v = new_offset(op.AsDouble(), old_lv.Elevation, to.Elevation)
+                        lp.Set(to.Id)
                         op.Set(v)
                     else:
-                        lp.Set(target.Id)
+                        lp.Set(to.Id)
                 ok += 1
             except Exception as ex:
                 bad.append("{}：{}".format(thl_eid(e.Id), ex))
