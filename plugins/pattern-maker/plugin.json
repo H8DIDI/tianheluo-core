@@ -1,0 +1,15 @@
+{
+  "id": "pattern-maker",
+  "name": "填充图案生成",
+  "version": "0.1.0",
+  "description": "填砖的长宽，直接生成通缝、错缝、人字铺、六边形的模型填充图案，也能把自己画的一组线变成填充图案。\n生成的是真实尺寸的模型填充，在各种比例下都对，还能对齐和标尺寸。可以顺手设成某个材质的表面图案。",
+  "category": "砌体与装修",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PatternMaker.dll",
+  "entry": "KaifaTools.Commands.PatternMakerCommand",
+  "glyph": "纹",
+  "color": "#D97757",
+  "author": "didi",
+  "license": "MIT"
+}
