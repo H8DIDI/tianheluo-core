@@ -16,6 +16,8 @@ public sealed class Manifest
 #if THL_ACAD
     /// <summary>AutoCAD 宿主：支持的 AutoCAD 版本（"2018+"、"2025-2026"），写在 plugin.json 的 acad 字段。没写 = 不是 AutoCAD 插件。</summary>
     [JsonPropertyName("acad")] public string Revit { get; set; } = "";
+    /// <summary>在应用级运行（CommandFlags.Session）：插件要打开、切换或关闭图纸时写 true。改当前图时插件要自己 LockDocument。</summary>
+    [JsonPropertyName("session")] public bool Session { get; set; }
 #else
     [JsonPropertyName("revit")] public string Revit { get; set; } = "2026";
 #endif
@@ -186,10 +188,16 @@ public static class Store
     /// <summary>服务端 API 根地址（去掉结尾斜杠）。</summary>
     public static string ApiBase => LoadConfig().ApiBase.TrimEnd('/');
 
+#if THL_ACAD
+    // AutoCAD 的按钮是动态建的，没有槽位上限（排版见 THL.Acad/RibbonPlan.cs）
+    public const int DirectSlots = int.MaxValue;
+    public const int MaxSlots = int.MaxValue;
+#else
     /// <summary>功能区「直接显示」的按钮数；其余的进「更多 ▾」下拉。</summary>
     public const int DirectSlots = 18;
     /// <summary>功能区可达（直显 + 下拉）的插件总数，等于预置的 SlotNN 类数量。超出的只能在插件中心运行。</summary>
     public const int MaxSlots = 40;
+#endif
 
 #if THL_ACAD
     /// <summary>AutoCAD 宿主：当前 AutoCAD 年份（运行时取）。</summary>
