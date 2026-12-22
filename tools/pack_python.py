@@ -151,6 +151,7 @@ PLUGINS = {
     "梁板墙批量配筋": ("rebar-bsw", "结构与算量", "筋"),
     "管段预制切分下料": ("pipe-spool", "管线调整", "段"),
     "电缆占孔与长度统计": ("bank-cable", "井与管线", "缆"),
+    "喷淋布点与连管": ("sprinkler-layout", "管线调整", "喷"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
