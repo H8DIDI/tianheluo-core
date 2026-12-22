@@ -147,7 +147,8 @@
     "dwg-layers",
     "halftone-sel",
     "room-callouts",
-    "cmd-search"
+    "cmd-search",
+    "bank-cable"
   ],
   "dotnet": [
     "bank-break",
