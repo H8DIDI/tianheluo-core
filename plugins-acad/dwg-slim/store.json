@@ -1,0 +1,4 @@
+{
+  "summary": "Revit 导出的 DWG 瘦身：去 CAD 底图块、连碎线、去碎图形、合并重复块，195 MB → 11 MB。",
+  "table": "DWG 瘦身"
+}

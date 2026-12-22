@@ -22,13 +22,23 @@
 - 再画一次会先换掉上次画的；「清除云线」一键删掉。只认自己画的对象（带扩展数据 `THL_AUDIT`），你自己画在这个图层上的东西不会被删。
 - 再次审图时不会把旁注里的文字当成图纸内容。
 
-批处理：`THLRUN dwg-audit?report=D:\审图\A.csv` 不弹窗直接出报告；加 `;cloud=1` 同时画云线；`THLRUN dwg-audit?clear=1` 只清除云线。设置存在 `%AppData%\Tianheluo\AutoCAD\settings\dwg-audit.txt`。
+### 手动批注（0.3.0 起）
+第一个窗口点「手动批注和清单…」：
+1. 写意见，或双击一条常用意见。「记住这条意见」会存起来，下次直接用；「编辑常用意见」用记事本改，一行一条，写成「专业：意见」。
+2. 点「在图上框位置」，框出有问题的地方，会画云线并写「批1 …」，编号自动往后排。可以连着写。
+3. 「批注清单」列出图上全部批注，双击看位置；勾选后标成已改（绿色）、不改（灰色）、待改（红色），或者删掉。
+4. 导出 Excel，或「汇总多张图」把一批图的批注合成一份清单（只读，不改图）。
+
+批注在图层 `THL-批注`，和自动审图画的云线分开，清除云线不会删批注。意见以图上的文字为准，直接在图上改字也行。
+
+批处理：`THLRUN dwg-audit?notes=批注.xlsx` 导出批注，加 `;files=文件夹` 汇总一批图。`THLRUN dwg-audit?report=D:\审图\A.csv` 不弹窗直接出报告；加 `;cloud=1` 同时画云线；`THLRUN dwg-audit?clear=1` 只清除云线。设置存在 `%AppData%\Tianheluo\AutoCAD\settings\dwg-audit.txt`。
 
 ## 和 Revit 版的分工
 Revit 里用「规范条文校核」直接量构件（门、房间、楼梯、栏杆）；这个插件审的是出图后的 DWG：编号、标注、设计说明这些只在图纸上的文字。
 
 ## 已知限制
-- 试用：只在离线测试里验证过规则，还没在真实 AutoCAD 里跑过；有问题把 `%AppData%\Tianheluo\AutoCAD\logs\dwg-audit.log` 发回来。
+- 试用：只在离线测试里验证过规则，还没在真实 AutoCAD 里跑过，画批注、改状态也一样；有问题把 `%AppData%\Tianheluo\AutoCAD\logs\dwg-audit.log` 发回来。
+- 在同一个空间里复制批注，两份会算成同一条，请重新框一条。
 - 不读外部参照和块内部（块属性除外）的文字。
 
 来源与许可见 [SOURCE.md](SOURCE.md)。

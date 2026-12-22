@@ -1,7 +1,8 @@
 // 天河落 · DWG 规范审图（dwg-audit）：读当前图（模型空间 + 布局里的文字、多行文字、块属性），
 // 按规则查防火门编号、踏步尺寸、净高标注、栏杆高度、引用的规范版本；每条问题列出实测值、规范阈值、条文号，双击缩放到那段文字。
 // 审图本身只读；只有点「画云线到图上」并确认后才往图层「THL-审图」里加云线（CloudDraw.cs），可撤销、可一键清除。
-// 参数（THLRUN dwg-audit?k=v;...）：report=<路径.csv> 无界面直接出报告；再加 cloud=1 同时画云线（批处理 / 自动测试）；clear=1 只清除云线。
+// 参数（THLRUN dwg-audit?k=v;...）：report=<路径.csv> 无界面直接出报告；再加 cloud=1 同时画云线（批处理 / 自动测试）；clear=1 只清除云线；
+// notes=<xlsx> 导出手动批注清单，可加 files=<文件夹> 汇总多张图。
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -38,12 +39,19 @@ namespace Thl.Acad.Audit
             {
                 if (doc == null) return "规范审图：请先打开图纸。";
                 if (Args.B(args, "clear", false)) return $"规范审图：清除了 {CloudDraw.Clear(doc)} 个审图标记。";
+                var nx = Args.S(args, "notes");
+                if (nx.Length > 0)
+                {
+                    var bad = new List<string>(); List<NoteAt> l; var dir = Args.S(args, "files");
+                    if (dir.Length > 0) l = Notes.Collect(Directory.GetFiles(dir, "*.dwg").OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList(), doc, out bad); else using (doc.LockDocument()) l = Notes.Read(doc.Database, Path.GetFileName(doc.Name));
+                    XlsxLite.Write(Files.Free(nx), Notes.Sheet(l)); return $"规范审图：导出 {l.Count} 条批注。" + string.Join("；", bad);
+                }
                 var o = AuditOptions.Load(File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile, Encoding.UTF8) : "");
                 var report = Args.S(args, "report");
                 if (report.Length == 0)
                 {
                     if (Ui.IsConsole) return "规范审图：无界面运行时需要参数 report=<路径.csv>。";
-                    if (!Settings(o)) return "规范审图：已取消。";
+                    var go = Settings(o); if (go == DialogResult.Yes) return "手动批注：" + new Notes(doc).Run(); if (go != DialogResult.OK) return "规范审图：已取消。";
                     try { Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)); File.WriteAllText(SettingsFile, o.Save(), new UTF8Encoding(false)); } catch { }
                 }
                 List<Found> found;
@@ -86,7 +94,7 @@ namespace Thl.Acad.Audit
                     foreach (ObjectId id in btr)
                     {
                         var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                        if (ent == null || CloudDraw.IsOurs(ent)) continue;   // 自己画的审图标记不再审
+                        if (ent == null || CloudDraw.IsOurs(ent) || Draw.TagOf(ent, Notes.App) != null) continue;   // 自己画的审图标记不再审
                         foreach (var (text, pos, ownerId) in TextsOf(tr, ent))
                         {
                             n++;
@@ -292,7 +300,7 @@ namespace Thl.Acad.Audit
         }
 
         // ---------------------------------------------------------------- 设置
-        static bool Settings(AuditOptions o)
+        static DialogResult Settings(AuditOptions o)
         {
             var f = Ui.NewForm("天河落 · 规范审图", 620, 430);
             var tt = new ToolTip();
@@ -314,11 +322,12 @@ namespace Thl.Acad.Audit
             Ui.Label(f, Rules.Disclaimer, 16, y + 6, 588, Color.FromArgb(146, 64, 14)).Height = 60;
             var ok = Ui.Btn(f, "开始审图", 400, 386, 100); ok.DialogResult = DialogResult.OK; f.AcceptButton = ok;
             var ca = Ui.Btn(f, "取消", 506, 386, 98); ca.DialogResult = DialogResult.Cancel;
-            if (Ui.Show(f, "dwg-audit") != DialogResult.OK) return false;
+            var nt = Ui.Btn(f, "手动批注和清单…", 16, 386, 130); nt.DialogResult = DialogResult.Yes;
+            var go = Ui.Show(f, "dwg-audit"); if (go != DialogResult.OK) return go;
             o.FireDoor = cDoor.Checked; o.Stair = cStair.Checked; o.NetHeight = cNet.Checked; o.Railing = cRail.Checked; o.Codes = cCode.Checked;
             o.DoorMinMm = Ui.Val(tDoor, 900); o.NetHeightMinM = Ui.Val(tNet, 2.0); o.RailingMinMm = Ui.Val(tRail, 1050);
             o.ApplyProfile(AuditOptions.StairProfiles[Math.Max(0, cbProf.SelectedIndex)][0]);
-            return true;
+            return DialogResult.OK;
         }
     }
 }
