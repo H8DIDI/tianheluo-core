@@ -115,6 +115,29 @@ namespace Thl.Acad
             }
         }
 
+        /// <summary>画一张普通的 CAD 表格：第一行是表头。at 是左上角，h 是字高。</summary>
+        public static ObjectId Table(Database db, Transaction tr, BlockTableRecord space, Point3d at, IList<string[]> rows, double h)
+        {
+            int nr = rows.Count, nc = rows.Max(r => r.Length);
+            var t = new Table();
+            t.SetDatabaseDefaults(db); t.TableStyle = db.Tablestyle; t.SetSize(nr, nc); t.Position = at;
+            // 默认样式把第一行当标题并整行合并，先拆开，全部按数据行处理
+            try { if (t.Cells[0, 0].IsMerged == true) t.UnmergeCells(t.Cells[0, 0].GetMergeRange()); } catch { }
+            for (int r = 0; r < Math.Min(2, nr); r++) try { t.Rows[r].Style = "_DATA"; } catch { try { t.Rows[r].Style = "Data"; } catch { } }
+            for (int c = 0; c < nc; c++) t.Columns[c].Width = h * Math.Max(3, 1.5 + rows.Max(r => c < r.Length ? (r[c] ?? "").Sum(ch => ch > 255 ? 1.05 : 0.75) : 0));
+            for (int r = 0; r < nr; r++)
+            {
+                for (int c = 0; c < nc; c++)
+                {
+                    t.Cells[r, c].TextHeight = h; t.Cells[r, c].Alignment = CellAlignment.MiddleCenter;
+                    if (c < rows[r].Length && !string.IsNullOrEmpty(rows[r][c])) t.Cells[r, c].TextString = EscapeMText(rows[r][c]);
+                }
+                t.Rows[r].Height = h * 2;
+            }
+            space.AppendEntity(t); tr.AddNewlyCreatedDBObject(t, true); t.GenerateLayout();
+            return t.ObjectId;
+        }
+
         public static string EscapeMText(string s) =>
             (s ?? "").Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("\r\n", "\n").Replace("\n", "\\P");
 

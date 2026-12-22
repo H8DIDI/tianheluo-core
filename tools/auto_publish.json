@@ -240,6 +240,7 @@
     "frame-plot",
     "table-sync",
     "point-mark",
-    "text-tools"
+    "text-tools",
+    "block-tools"
   ]
 }
