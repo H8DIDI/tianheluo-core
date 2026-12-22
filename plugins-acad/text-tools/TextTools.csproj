@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 文字批量处理：多组查找替换（可跨文件）、改内容、对齐合并、统一样式、找手改的尺寸。 -->
+  <PropertyGroup><AssemblyName>ThlTextTools</AssemblyName><RootNamespace>Thl.Acad.Texts</RootNamespace></PropertyGroup>
+</Project>

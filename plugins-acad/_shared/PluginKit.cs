@@ -161,6 +161,14 @@ namespace Thl.Acad
             (Matrix3d.Rotation(-v.ViewTwist, v.ViewDirection, v.Target) * Matrix3d.Displacement(v.Target - Point3d.Origin) * Matrix3d.PlaneToWorld(v.ViewDirection)).Inverse();
     }
 
+    /// <summary>处理一批文件时让鼠标转圈，结束自动恢复。</summary>
+    sealed class Busy : IDisposable
+    {
+        readonly System.Windows.Forms.Cursor _old;
+        public Busy(Document doc) { _old = System.Windows.Forms.Cursor.Current; if (!Ui.IsConsole) System.Windows.Forms.Cursor.Current = System.Windows.Forms.Cursors.WaitCursor; }
+        public void Dispose() { if (!Ui.IsConsole) System.Windows.Forms.Cursor.Current = _old; }
+    }
+
     static class Files
     {
         /// <summary>已有同名文件时加 (2)(3)…，不覆盖。</summary>
