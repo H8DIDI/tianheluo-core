@@ -1,0 +1,114 @@
+name: build-acad-host
+
+# 构建并测试 AutoCAD 宿主（THL.Acad，2018~2024 的 net48 和 2025+ 的 net8 两套）。不需要装 AutoCAD。
+# - 推送到 main / 提交 PR：构建 + 测试，产物上传为 artifact。
+# - 推送形如 acad-host-v0.2.0 的标签：再创建 GitHub Release，附上宿主更新包和安装包，
+#   之后用 tools/release_acad_host.py 写进网站（步骤见 docs/ACAD_HOST.md）。
+
+on:
+  push:
+    branches: [main]
+    tags: ["acad-host-v*"]
+    paths: &paths
+      - "THL.Acad/**"
+      - "THL.Host/**"
+      - "THL.Host2020/Compat/**"
+      - "setup/install-acad.ps1"
+      - "tools/pack_acad.py"
+      - "tools/detzip.py"
+      - "tests/AcadHostTest/**"
+      - "tests/acad_update_test.ps1"
+      - ".github/workflows/build-acad-host.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      published:
+        description: "网站仓库的分支：不测刚构建的，改测那个分支上用户会下载到的安装包（空 = 测刚构建的）"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # 仅标签构建时需要，用来创建 Release
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tag matches version
+        if: startsWith(github.ref, 'refs/tags/acad-host-v')
+        shell: bash
+        run: grep -q "<InformationalVersion>${GITHUB_REF_NAME#acad-host-v}<" THL.Acad/THL.Acad.csproj
+
+      - name: Build and package host (net48 + net8)
+        run: python tools/pack_acad.py --host-only
+
+      - name: Build tests
+        run: dotnet build tests/AcadHostTest/AcadHostTest.csproj -c Release -nologo -v q
+
+      - name: Fetch published plugins and host 0.1.0
+        env:
+          PUBLISHED: ${{ inputs.published }}
+        shell: bash
+        run: python tests/AcadHostTest/fetch_site.py "$RUNNER_TEMP/site" ${PUBLISHED:+--published "$PUBLISHED"}
+
+      - name: Ribbon, store and plugin center (AutoCAD 2025+ build)
+        env:
+          THL_HOME: ${{ runner.temp }}\home8
+        run: tests\AcadHostTest\bin\Release\net8.0-windows\AcadHostTest.exe ui ${{ runner.temp }}\site ${{ runner.temp }}\shots
+
+      - name: Ribbon, store and plugin center (AutoCAD 2018-2024 build)
+        if: success() || failure()
+        env:
+          THL_HOME: ${{ runner.temp }}\home48
+        run: tests\AcadHostTest\bin\Release\net48\AcadHostTest.exe ui ${{ runner.temp }}\site ${{ runner.temp }}\shots
+
+      - name: Install, update from published 0.1.0, roll back
+        if: success() || failure()
+        shell: powershell
+        run: |
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          & tests\acad_update_test.ps1 -Site ${{ runner.temp }}\site
+
+      - name: Checksums
+        shell: bash
+        run: |
+          cd dist-acad
+          sha256sum THL-Acad-Host_*.zip THL-AutoCAD-Setup.zip | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: tianheluo-acad-host
+          path: |
+            dist-acad/*.zip
+            dist-acad/SHA256SUMS.txt
+            ${{ runner.temp }}/shots/*.png
+
+      # 不标成 Latest：仓库首页的「最新版本」留给 Revit 宿主
+      - name: Create Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/acad-host-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AutoCAD 宿主 ${{ github.ref_name }}
+          make_latest: "false"
+          body_path: docs/acad_host_notes.txt
+          files: |
+            dist-acad/THL-Acad-Host_*.zip
+            dist-acad/THL-AutoCAD-Setup.zip
+            dist-acad/SHA256SUMS.txt

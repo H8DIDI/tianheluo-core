@@ -96,5 +96,8 @@ Check("JSON 转义", Rules.JsonStr("a\"b\\\n") == "\"a\\\"b\\\\\\n\"");
     Check("云线旁注", nl.Count == 2 && nl[0].StartsWith("审1 违规：") && nl[0].Contains("要求 ") && nl[0].Contains("GB 50352"), string.Join(" / ", nl));
     Check("旁注转义", Cloud.MTextEscape(@"a\b{c}") == @"a\\b\{c\}");
 }
+fail += FrameTests.Run();
+fail += TableTests.Run();
+fail += PointTests.Run();
 Console.WriteLine(fail == 0 ? "\n全部通过" : $"\n{fail} 项失败");
 return fail == 0 ? 0 : 1;

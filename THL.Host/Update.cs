@@ -215,7 +215,6 @@ public static class HostUpdater
         catch { return false; }
     }
 
-#if !THL_ACAD
     // ---------------------------------------------------------------- 4) 退回上一版
     /// <summary>更新时留下的备份里，比当前旧的最近一份；没有返回 null。</summary>
     public static (string Dir, string Version)? LatestBackup() => LatestBackup(TargetDir);
@@ -223,10 +222,18 @@ public static class HostUpdater
     {
         try
         {
+#if THL_ACAD
+            // 备份在 THL.bundle 旁边：…\ApplicationPlugins\THL.bundle.old-<时间>
+            foreach (var d in Directory.GetDirectories(Path.GetDirectoryName(targetDir)!, Path.GetFileName(targetDir) + ".old-*").OrderByDescending(x => x, StringComparer.Ordinal))
+            {
+                var dll = Path.Combine(d, "Contents", AcadInfo.Fx, "THL.Acad.dll");
+                if (!File.Exists(dll) || !File.Exists(Path.Combine(d, "PackageContents.xml"))) continue;
+#else
             foreach (var d in Directory.GetDirectories(targetDir, "THL.old-*").OrderByDescending(x => x, StringComparer.Ordinal))
             {
                 var dll = Path.Combine(d, "THL.Host.dll");
                 if (!File.Exists(dll) || !File.Exists(Path.Combine(d, "THL.addin"))) continue;
+#endif
                 Version v;
                 try { v = Norm(AssemblyName.GetAssemblyName(dll).Version ?? new Version(0, 0, 0)); } catch { continue; }
                 if (v < Current) return (d, v.ToString(3));
@@ -255,11 +262,14 @@ public static class HostUpdater
         foreach (var f in Directory.GetFiles(backupDir, "*", SearchOption.AllDirectories))
         {
             var rel = f.Substring(backupDir.TrimEnd(Path.DirectorySeparatorChar).Length + 1);
+#if THL_ACAD
+            var dest = Path.Combine(staging, rel);
+#else
             var dest = rel == "THL.addin" ? Path.Combine(staging, rel) : Path.Combine(staging, "THL", rel);
+#endif
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Copy(f, dest, true);
         }
         return staging;
     }
-#endif
 }

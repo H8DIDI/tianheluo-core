@@ -10,6 +10,11 @@ namespace THL.Host;
 /// <summary>插件中心：搜索 / 运行 / 安装 / 更新 / 停用 / 卸载。纯代码构建的深色窗口。</summary>
 public sealed class LauncherWindow : Window
 {
+#if THL_ACAD
+    const string AppName = "AutoCAD";
+#else
+    const string AppName = "Revit";
+#endif
     /// <summary>用户选择「运行」的插件；窗口关闭后由 OpenLauncher 执行。</summary>
     public Installed? RunTarget { get; private set; }
     /// <summary>连点 Logo 5 次：关窗后由 OpenLauncher 启动彩蛋（需要 Revit API 上下文）。</summary>
@@ -320,30 +325,26 @@ public sealed class LauncherWindow : Window
     /// <summary>「随 Revit 启动」开关：只有插件自己声明支持时才出现，默认不勾。</summary>
     UIElement? StartupBox(Installed p)
     {
-#if THL_ACAD
-        return null;
-#else
         if (!p.Manifest.Startup) return null;
         var id = p.Manifest.Id;
         var cfg = Store.LoadConfig();
         var box = new CheckBox
         {
-            Content = "随 Revit 启动", IsChecked = cfg.Startup.Contains(id), IsEnabled = p.Enabled, Foreground = Fg, FontSize = 12,
+            Content = "随 " + AppName + " 启动", IsChecked = cfg.Startup.Contains(id), IsEnabled = p.Enabled, Foreground = Fg, FontSize = 12,
             Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
-            ToolTip = "勾上后，下次打开 Revit 会自动运行这个插件。出错时只会关掉它自己，不影响 Revit 启动。",
+            ToolTip = $"勾上后，下次打开 {AppName} 会自动运行这个插件。出错时只会关掉它自己，不影响 {AppName} 启动。",
         };
         box.Click += (_, _) =>
         {
             bool on = box.IsChecked == true;
             Store.SetStartup(id, on);
-            Flash(on ? $"「{p.Manifest.Name}」下次打开 Revit 时会自动运行。" : $"「{p.Manifest.Name}」不再随 Revit 启动。");
+            Flash(on ? $"「{p.Manifest.Name}」下次打开 {AppName} 时会自动运行。" : $"「{p.Manifest.Name}」不再随 {AppName} 启动。");
         };
         if (!cfg.StartupErrors.TryGetValue(id, out var why)) return box;
         var sp = new StackPanel();
         sp.Children.Add(box);
         sp.Children.Add(new TextBlock { Text = "上次随启动出错，已自动关掉：" + why, Foreground = Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 12, 0) });
         return sp;
-#endif
     }
 
     /// <summary>功能区排序设置：选中插件后置顶/上移/下移/置底（也可 Ctrl+↑/↓），保存后功能区立即按新顺序排列。</summary>
@@ -664,13 +665,9 @@ public sealed class LauncherWindow : Window
         var pending = HostUpdater.Pending();
         if (pending != null)
         {
-#if THL_ACAD
-            _bannerText.Text = $"宿主更新 v{pending.Version} 已下载，关闭 AutoCAD 后会自动安装（当前 v{HostUpdater.Current}）。";
-#else
             _bannerText.Text = HostUpdater.IsStuck(pending)
-                ? $"宿主更新 v{pending.Version} 上次没有装上（可能被安全软件拦截，或还有别的 Revit 开着）。请关闭所有 Revit 窗口再等一分钟；还不行就从 tianheluo.com 下载安装程序覆盖安装，插件和设置会保留。"
-                : $"宿主更新 v{pending.Version} 已下载，关闭 Revit 后会自动安装（当前 v{HostUpdater.Current}）。";
-#endif
+                ? $"宿主更新 v{pending.Version} 上次没有装上（可能被安全软件拦截，或还有别的 {AppName} 开着）。请关闭所有 {AppName} 窗口再等一分钟；还不行就从 tianheluo.com 下载安装程序覆盖安装，插件和设置会保留。"
+                : $"宿主更新 v{pending.Version} 已下载，关闭 {AppName} 后会自动安装（当前 v{HostUpdater.Current}）。";
             _bannerBtn.Visibility = Visibility.Collapsed; _banner.Visibility = Visibility.Visible; return;
         }
         if (_hostRelease != null && HostUpdater.IsNewer(_hostRelease.Version))
