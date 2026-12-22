@@ -1,12 +1,14 @@
 r"""天河落 AutoCAD：编译宿主 + 插件并打包到 dist-acad/。
 
-  python tools/pack_acad.py            # 编译 + 打包
+  python tools/pack_acad.py            # 编译 + 打包（宿主、安装包、全部插件）
+  python tools/pack_acad.py --host-only  # 只打宿主和安装包（GitHub Actions 发布宿主时用）
   python tools/pack_acad.py --install  # 再装到本机（宿主 → %AppData%\Autodesk\ApplicationPlugins\THL.bundle，
                                        #             插件 → %AppData%\Tianheluo\AutoCAD\plugins\<id>）。AutoCAD 要先关掉。
 
 产物：
   dist-acad/THL.bundle/                 自动加载包（PackageContents.xml + Contents/net48 + Contents/net8）
   dist-acad/THL-Acad-Host_<ver>.zip     同上内容（zip 根 = bundle 根），宿主自更新包 / 手动安装用
+  dist-acad/THL-AutoCAD-Setup.zip       第一次安装用：解压后双击「双击安装.bat」，插件在插件中心里下载
   dist-acad/<id>_<ver>.thlp             插件包：plugin.json + net48/ + net8/
   dist-acad/install-acad.ps1            安装脚本（复制 THL.bundle、装 dist-acad 里的插件）
 所有 zip 用 detzip 固定时间戳：同样的内容得到逐字节相同的包。
@@ -31,7 +33,7 @@ FX = {"net48": "net48", "net8": "net8.0-windows"}
 
 
 def build(proj):
-    r = subprocess.run(["dotnet", "build", str(proj), "-c", "Release", "-nologo", "-v", "q"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(["dotnet", "build", str(proj), "-p:EnableWindowsTargeting=true", "-c", "Release", "-nologo", "-v", "q"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         print(r.stdout[-4000:], r.stderr[-2000:])
         sys.exit(f"编译失败：{proj}")
@@ -43,6 +45,46 @@ def files_of(out_dir):
 
 def host_version():
     return re.search(r"<InformationalVersion>([^<]+)<", (HOST / "THL.Acad.csproj").read_text(encoding="utf-8")).group(1)
+
+
+INSTALL_BAT = (
+    "@echo off\r\n"
+    "chcp 65001 >nul\r\n"
+    "powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0install-acad.ps1\"{args}\r\n"
+    "echo.\r\n"
+    "pause\r\n"
+)
+README = """天河落 · AutoCAD 插件宿主 {ver}（AutoCAD 2018 及以上）
+
+安装（约 10 秒）
+  1. 先把这个压缩包整个解压出来，关掉 AutoCAD。
+  2. 双击「双击安装.bat」，看到「宿主已装到…」就好了。装过旧版的直接覆盖安装，已装插件和设置保留。
+  3. 打开 AutoCAD，第一次会弹「安全性 - 未签名的可执行文件（THL.Acad.dll）」，点「始终加载」。
+     功能区最右边出现「天河落」选项卡。
+  4. 点「插件中心 → 商店」，挑需要的插件点「安装」，马上能用，不用重启。
+
+以后更新
+  插件和宿主都在「插件中心」里更新，不用再下这个包。
+
+新版本有问题
+  关掉 AutoCAD，双击「退回上一版.bat」；或在 AutoCAD 命令行输入 THLROLLBACK。
+
+卸载
+  双击「卸载.bat」（已装插件和设置保留在 %AppData%\\Tianheluo\\AutoCAD）。
+
+遇到问题：https://tianheluo.com/contact
+"""
+
+
+def pack_setup(entries, ver):
+    """第一次安装用的压缩包：宿主 + 安装 / 退回 / 卸载脚本。"""
+    with detzip.create(DIST / "THL-AutoCAD-Setup.zip") as zf:
+        for name, data in entries:
+            detzip.writestr(zf, "THL.bundle/" + name, data)
+        detzip.write(zf, ROOT / "setup" / "install-acad.ps1", "install-acad.ps1")
+        for name, args in (("双击安装.bat", ""), ("退回上一版.bat", " -Rollback"), ("卸载.bat", " -Uninstall")):
+            detzip.writestr(zf, name, INSTALL_BAT.format(args=args).encode("utf-8"))
+        detzip.writestr(zf, "说明.txt", README.format(ver=ver).replace("\n", "\r\n").encode("utf-8-sig"))
 
 
 def pack_host():
@@ -65,6 +107,7 @@ def pack_host():
     with detzip.create(z) as zf:
         for name, data in entries:
             detzip.writestr(zf, name, data)
+    pack_setup(entries, ver)
     print(f"宿主 v{ver}：{bundle}  {z.name}")
     return ver
 
@@ -92,6 +135,8 @@ def pack_plugin(d):
 def main():
     DIST.mkdir(exist_ok=True)
     pack_host()
+    if "--host-only" in sys.argv:
+        return
     pkgs = [pack_plugin(d) for d in sorted(PLUGINS.iterdir()) if (d / "plugin.json").exists()]
     shutil.copy2(ROOT / "setup" / "install-acad.ps1", DIST / "install-acad.ps1")
     if "--install" in sys.argv:

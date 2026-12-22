@@ -6,15 +6,17 @@ AutoCAD 版的插件平台，对应 Revit 宿主 `THL.Host`。支持 AutoCAD 201
 
 | 路径 | 内容 |
 |---|---|
-| `THL.Acad/` | 宿主：功能区、命令 `THL` / `THLRUN`、热加载、自更新脚本、`PackageContents.xml` |
-| `THL.Host/Store.cs` `Update.cs` `LauncherWindow.cs` `Icons.cs` `LogoGeometry.cs` | 和 Revit 宿主**共用**（商店、.thlp 安装与 SHA256 校验、宿主自更新、插件中心窗口）。AutoCAD 的差异写在 `#if THL_ACAD` 里，Revit 编译结果 IL 不变 |
+| `THL.Acad/` | 宿主：功能区（`RibbonPlan.cs` 排版、`RibbonUi.cs` 建按钮）、命令、热加载、随启动、自更新脚本、`PackageContents.xml` |
+| `THL.Host/Store.cs` `Update.cs` `LauncherWindow.cs` `Icons.cs` `LogoGeometry.cs` `FuzzySearch.cs` 等 | 和 Revit 宿主**共用**（商店、.thlp 安装与 SHA256 校验、宿主自更新、插件中心窗口）。AutoCAD 的差异写在 `#if THL_ACAD` 里 |
 | `plugins-acad/` | AutoCAD 插件；`Directory.Build.props` 统一两套目标，`_shared/AcadUtil.cs` 共用小工具 |
 | `plugins-acad/dwg-slim/` | DWG 瘦身（算法直接编译 `dwgslim/Slim.cs`，和 Revit 导出后台的 THLSLIM 同一份） |
 | `plugins-acad/dwg-underlay/` | 套图 |
 | `plugins-acad/dwg-tidy/` | 出图美化：Revit 导出 DWG 规范化（缺字体→gbenor+gbcbig、线型周期按纸面重排、删重叠重复线、浅色加深、底图/场地淡显、可选随层/文字遮罩、PURGE）。规则表 `%AppData%\Tianheluo\AutoCAD\settings\dwg-tidy.txt`；`diag=<txt>` 只体检。参数 `current=1` / `files=a|b;outdir=` |
 | `plugins-acad/acad-sheets/` | 图集管理（id `acad-sheets`；Revit 商店已有 `sheet-manager`，所以不用这个 id）：图框学习 → 外部参照图框 + 图签属性块、框选/命名视图建图纸、列表排序/编号/目录、批量 PDF。见下文 |
-| `tools/pack_acad.py` | 编译 + 打包到 `dist-acad/`；`--install` 装到本机 |
-| `setup/install-acad.ps1` | 安装/卸载脚本 |
+| `tools/pack_acad.py` | 编译 + 打包到 `dist-acad/`；`--host-only` 只打宿主，`--install` 装到本机 |
+| `tools/release_acad_host.py` | 把发布好的宿主写进网站目录 |
+| `setup/install-acad.ps1` | 安装 / 退回上一版 / 卸载脚本 |
+| `tests/AcadHostTest/` `tests/acad_update_test.ps1` | 不用装 AutoCAD 的自动测试，见「测试」 |
 
 ## 版本跨度
 
@@ -25,10 +27,10 @@ AutoCAD 版的插件平台，对应 Revit 宿主 `THL.Host`。支持 AutoCAD 201
 | 2021–2024 | R24.0–R24.3 | Framework 4.8 | `Contents/net48/` |
 | 2025 / 2026 | R25.0 / R25.1 | .NET 8 | `Contents/net8/` |
 
-net48 版按 NuGet `AutoCAD.NET 22.0.0`（= 2018 接口）编译，只编译不分发，往上兼容；net8 版引用本机 AutoCAD 2026 的程序集，只用了 2025 就有的接口。
+net48 版按 NuGet `AutoCAD.NET 22.0.0`（= 2018 接口）编译，只编译不分发，往上兼容；net8 版按 NuGet `AutoCAD.NET 25.0.1`（= 2025 接口）编译。两套都不需要本机装 AutoCAD。
 `PackageContents.xml` 用 `SeriesMin/SeriesMax` 让 AutoCAD 自己挑对应的 DLL。
 
-> **只在 AutoCAD 2026 实机测过。** 2018–2024 只保证 net48 版能编译通过；本机没有这些版本，没法实机测。
+> **0.1.0 只在 AutoCAD 2026 实机测过；0.2.0 还没在真实 AutoCAD 里跑过**，自动测试覆盖的范围见「测试」。2018–2024 从未实机测过。
 > 2018 自带 .NET 4.6/4.7，机器上要装 .NET Framework 4.8（Win10 1903 以后自带）。
 
 ## 和 Revit 宿主的对应
@@ -36,14 +38,14 @@ net48 版按 NuGet `AutoCAD.NET 22.0.0`（= 2018 接口）编译，只编译不�
 | Revit 宿主 | AutoCAD 宿主 |
 |---|---|
 | `THL.addin` | `%AppData%\Autodesk\ApplicationPlugins\THL.bundle\PackageContents.xml`（自动加载，不用 NETLOAD，不改 SECURELOAD） |
-| 功能区 12 个槽位类 | AdWindows 动态按钮，个数不限；切换工作空间（WSCURRENT）后自动补回 |
+| 功能区 12 个槽位类 | AdWindows 动态按钮，个数不限；切换工作空间（WSCURRENT）后自动补回。每个分类一个面板；启用的插件超过 10 个后每类直接显示 3 个，其余进「更多」 |
 | 按钮 → IExternalCommand | 按钮 → `SendStringToExecute("_THLRUN <id>")`，在文档上下文里运行；没开图时直接在应用上下文跑 |
 | 数据目录 `%AppData%\Tianheluo` | `%AppData%\Tianheluo\AutoCAD`（独立，和 Revit 的已装插件/配置互不相通） |
-| 商店 `plugins.json` / `host.json` | `pluginsacad.json` / `hostacad.json`（网站上还没有，待上线） |
+| 商店 `plugins.json` / `host.json` | `pluginsacad.json` / `hostacad.json` |
 | plugin.json `revit` 字段 | `acad` 字段（如 `"2018+"`）；没有 `acad` 字段的包（Revit 插件）拒绝安装 |
 | 包内 DLL 在根目录 | 包内分 `net48\` 和 `net8\` 两份，宿主按当前 AutoCAD 选 |
 | 热加载 | 同样每次从磁盘读字节到内存加载：net8 用可回收的 AssemblyLoadContext，net48 按内容缓存 |
-| 自更新 apply-update.ps1 | `apply-update-acad.ps1`：AutoCAD 退出后原子改名备份 THL.bundle、复制新版，失败回滚 |
+| 自更新 apply-update.ps1 | `apply-update-acad.ps1`：AutoCAD 退出后先在旁边复制好并核对版本，再改名换上，失败回滚；旧版留 2 份在 `THL.bundle.old-<时间>` |
 | IronPython | 不带 |
 
 ## 插件约定
@@ -54,6 +56,8 @@ plugin.json：
 { "id": "dwg-slim", "name": "DWG 瘦身", "version": "0.1.0", "acad": "2018+", "hostApi": 1,
   "dll": "ThlDwgSlimAcad.dll", "entry": "Thl.Acad.DwgSlim.Plugin", "category": "出图", "glyph": "瘦", "color": "#2F8CFF" }
 ```
+
+可选字段：`"session": true` 在应用级运行（要打开、切换或关闭图纸的插件用；改当前图要自己 `LockDocument`），`"startup": true` 插件中心多一个「随 AutoCAD 启动」开关（默认不勾，自动运行时 args 里有 `startup=1`，出错只关掉它自己）。用了 `session` 就写 `"hostApi": 2`，旧宿主会提示先更新。
 
 入口类不用引用宿主 DLL，只要有一个方法（反射调用）：
 
@@ -71,6 +75,8 @@ public string Execute(Document doc)
 
 - `THL`：插件中心（搜索、运行、安装 .thlp、商店、更新、停用、卸载）。
 - `THLRUN <id>[?参数]`：运行插件。功能区按钮就是发这个命令。
+- `THLRUNS <id>`：在应用级运行，宿主按 `session` 字段自动选用。插件要启动另一个插件时发 `THLRUN <id>` 就行。
+- `THLROLLBACK`：关闭 AutoCAD 后换回上一版宿主。功能区出不来时也能用；AutoCAD 里完全不能用时双击安装包里的「退回上一版.bat」。
 - `THLTESTPRESS`：自动测试用，只在环境变量 `THL_TEST=1` 时可用（按 Id 走功能区按钮真正的点击处理）。
 - 测试截图：环境变量 `THL_SNAP_DIR=<目录>` 时，插件中心和插件对话框显示后自动截图存 png 并关闭。
 
@@ -83,6 +89,24 @@ powershell -ExecutionPolicy Bypass -File dist-acad\install-acad.ps1 [-Plugins di
 ```
 
 `THL-Acad-Host_<ver>.zip` 的根就是 THL.bundle 的内容，既是手动安装包也是自更新包（`hostacad.json` 的 assets 键为 `acad`）。
+`THL-AutoCAD-Setup.zip` 是第一次安装用的：宿主 + 双击就能用的安装 / 退回 / 卸载 .bat，插件在插件中心里下载。
+
+### 发布宿主
+
+1. 改 `THL.Acad/THL.Acad.csproj` 的三处版本号，在 `docs/acad_host_notes.txt` 最上面加一段说明，合并到 main。
+2. 推标签 `acad-host-v<版本>`：`build-acad-host.yml` 构建、测试，建 GitHub Release（不会标成 Latest）。
+3. 下载 Release 的两个 zip 到一个目录，运行 `python tools/release_acad_host.py <网站目录> <那个目录>`，网站提 PR 合并后插件中心就能看到新版本。
+4. 要撤回：把网站的 `hostacad.json` 改回上一版（旧的更新包一直留着）。已经更新的电脑用 `THLROLLBACK` 退回。
+
+插件的上架是另一条线：`tools/ci_publish_acad.py`，只加不改别的插件条目。
+
+### 测试
+
+`build-acad-host.yml` 在每个相关 PR 上跑，不需要 AutoCAD：
+- `AcadHostTest ui`：功能区排版和真实的 AdWindows 按钮对象、读线上清单、搜索、安装 / 停用 / 卸载、随启动、插件中心窗口（截图在 artifact 里）；net8 和 net48 各跑一遍。
+- `acad_update_test.ps1`：线上发布过的 0.1.0 自己下载并更新到新版、再退回；更新包缺文件、版本不对、文件被占用时原来的宿主不动；双击安装 / 退回 / 卸载。
+
+测不到的：AutoCAD 真正加载 THL.bundle、命令和插件运行、切换工作空间。这些要在真实 AutoCAD 里看。
 
 ## 一键出图向导（acad-sheets 默认界面）
 
