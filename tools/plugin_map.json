@@ -470,6 +470,8 @@
     "tile-layout": {"group": "砌体与装修", "status": "beta"},
     "opening-detail": {"group": "图纸与导出", "status": "beta"},
     "car-ramp": {"group": "场地与道路", "status": "beta"},
+    "legend-labels": {"group": "标注与标记", "status": "beta"},
+    "dim-freeze": {"group": "标注与标记", "status": "beta"},
     "sheet-layout": {"group": "图纸与导出", "status": "beta"},
     "rev-manager": {"group": "图纸与导出", "status": "beta"},
     "excel-table": {"group": "图纸与导出", "status": "beta"},

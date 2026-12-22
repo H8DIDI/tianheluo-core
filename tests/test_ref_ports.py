@@ -1300,5 +1300,31 @@ check("spk 直通和支路", ns["run_and_branch"]([(1, 0, 0), (0, 0, -1), (-1, 0
 pts = [ns["rot"]((x * 3000, y * 3000), 0.5) for y in range(2) for x in range(5)]
 check("spk 认已有喷头方向", len(ns["group_rows"]([ns["rot"](p, -ns["heads_angle"](pts)) for p in pts])) == 2)
 
+# 图例构件批量标注
+ns = load("legend-labels")
+lt = ns["label_text"]
+check("legend 类型标记", lt("类型标记", "M1021", "门-1000x2100", "单扇门", 5) == "M1021")
+check("legend 无标记用类型名", lt("类型标记", "", "门-1000x2100", "单扇门", 5) == "门-1000x2100")
+check("legend 标记+数量", lt("类型标记 + 数量", "C1515", "窗", "", 12) == "C1515  12 个")
+check("legend 族名类型名", lt("族名：类型名", "", "800x600", "风机盘管", 0) == "风机盘管：800x600")
+check("legend 只写数量", lt("只写数量", "x", "y", "z", 0) == "0 个")
+box = (0.0, 10.0, 20.0, 30.0)
+check("legend 插入点", ns["label_point"](box, 3.0) == (10.0, 7.0))
+fl = ns["find_label"]
+check("legend 找到下方文字", fl(box, [(50.0, 5.0), (11.0, 6.0), (9.0, 2.0)], 12.0, 2.0) == 1)
+check("legend 上方和太远不算", fl(box, [(10.0, 40.0), (10.0, -5.0), (30.0, 6.0)], 12.0, 2.0) is None)
+
+# 尺寸标注冻结
+ns = load("dim-freeze")
+wp = ns["witness_positions"]
+check("freeze 单段", wp([(5.0, 10.0)]) == [0.0, 10.0])
+check("freeze 多段", wp([(5.0, 10.0), (12.0, 4.0)]) == [0.0, 10.0, 14.0])
+check("freeze 多段反向", wp([(12.0, 4.0), (5.0, 10.0)]) == [14.0, 10.0, 0.0])
+fp = ns["free_positions"]
+check("freeze 保留轴网后补线", fp([0.0, 2.0, 5.0, 10.0], [0.0, 10.0], 0.01) == [2.0, 5.0])
+check("freeze 全部补线", fp([0.0, 5.0], [], 0.01) == [0.0, 5.0])
+check("freeze 轴网对不上", fp([0.0, 3.0], [0.0, 7.0], 0.01) is None)
+check("freeze 保留端点太多", fp([0.0], [0.0, 1.0], 0.01) is None)
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
