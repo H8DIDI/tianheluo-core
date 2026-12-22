@@ -94,8 +94,9 @@ powershell -ExecutionPolicy Bypass -File dist-acad\install-acad.ps1 [-Plugins di
 ### 发布宿主
 
 1. 改 `THL.Acad/THL.Acad.csproj` 的三处版本号，在 `docs/acad_host_notes.txt` 最上面加一段说明，合并到 main。
-2. 推标签 `acad-host-v<版本>`：`build-acad-host.yml` 构建、测试，建 GitHub Release（不会标成 Latest）。
-3. 下载 Release 的两个 zip 到一个目录，运行 `python tools/release_acad_host.py <网站目录> <那个目录>`，网站提 PR 合并后插件中心就能看到新版本。
+2. 打包：`python tools/pack_acad.py --host-only`（Windows、Linux 都行），再 `python tools/release_acad_host.py <网站目录>`，网站提 PR。
+   也可以推标签 `acad-host-v<版本>` 让 `build-acad-host.yml` 建 GitHub Release，再用 Release 里的两个 zip：`python tools/release_acad_host.py <网站目录> <放 zip 的目录>`。云端会话推不了标签，0.2.0 用的是前一种，没有 Release。
+3. 合并网站 PR 前，在 Actions 里手动运行 `build-acad-host`，`published` 填网站 PR 的分支：测的就是用户会下载到的那两个文件。通过后合并，插件中心就能看到新版本。
 4. 要撤回：把网站的 `hostacad.json` 改回上一版（旧的更新包一直留着）。已经更新的电脑用 `THLROLLBACK` 退回。
 
 插件的上架是另一条线：`tools/ci_publish_acad.py`，只加不改别的插件条目。
