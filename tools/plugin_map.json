@@ -530,6 +530,19 @@
     "room-unfold": {"group": "砌体与装修", "status": "beta"},
     "slab-slope": {"group": "砌体与装修", "status": "beta"},
     "size-types": {"group": "参数与族", "status": "beta"},
-    "weight-cg": {"group": "工程量统计", "status": "beta"}
+    "weight-cg": {"group": "工程量统计", "status": "beta"},
+    "clash-any": {"group": "模型检查与清理", "status": "beta"},
+    "issue-board": {"group": "协同与对接", "status": "beta"},
+    "link-datum": {"group": "协同与对接", "status": "beta"},
+    "link-elements": {"group": "协同与对接", "status": "beta"},
+    "file-keeper": {"group": "协同与对接", "status": "beta"},
+    "time-track": {"group": "工位小工具", "status": "beta"},
+    "batch-files": {"group": "协同与对接", "status": "beta"},
+    "workset-kit": {"group": "协同与对接", "status": "beta"},
+    "cad-detail": {"group": "图纸与导出", "status": "beta"},
+    "mesh-import": {"group": "协同与对接", "status": "beta"},
+    "measure-kit": {"group": "标注与标记", "status": "beta"},
+    "view-state": {"group": "视图与显示", "status": "beta"},
+    "carbon-calc": {"group": "工程量统计", "status": "beta"}
   }
 }
