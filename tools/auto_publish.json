@@ -155,7 +155,13 @@
     "nested-params",
     "rebar-bsw",
     "pipe-spool",
-    "bank-cable"
+    "bank-cable",
+    "room-finish",
+    "infill-frame",
+    "brick-layout",
+    "tile-layout",
+    "opening-detail",
+    "car-ramp"
   ],
   "dotnet": [
     "bank-break",
