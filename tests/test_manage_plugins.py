@@ -93,5 +93,54 @@ check("layer 文字", f(ls, "{序号}. {厚度}厚{材质}", "；") == "1. 20厚
 f = load("param-audit")["advise"]
 check("audit 建议", "可以删" in f(0, 10, [], 1) and "同名" in f(3, 10, [], 2) and f(3, 10, [], 1) == "")
 
+# 注释记号
+ns = load("keynote-edit")
+h, rows = ns["parse"]("# 说明\nA\t墙体\r\nA1\t砖墙\tA\nB1\t孤儿\tB\n\n")
+check("key 解析往返", h == ["# 说明"] and ns["parse"](ns["dump"](h, rows)) == (h, rows) and rows[1] == ["A1", "砖墙", "A"], rows)
+check("key 查错", ns["problems"](rows) == ["B1 的上级 B 不存在"] and "圈" in ns["problems"]([["a", "", "b"], ["b", "", "a"]])[0] and "重复" in ns["problems"]([["a", "", ""], ["a", "", ""]])[0])
+check("key 分级", [(d, r[0]) for d, r in ns["tree"](rows)] == [(0, "A"), (1, "A1"), (0, "B1")] and len(ns["tree"]([["a", "", "b"], ["b", "", "a"]])) == 2)
+ns["rename"](rows, "A", "Z")
+check("key 改编号带下级", [r[0] + r[2] for r in rows] == ["Z", "A1Z", "B1B"])
+
+# 沿线标尺寸
+ns = load("dim-line")
+check("line 相交", abs(ns["cross_t"]((0, 0), (10, 0), (4, -1), (4, 1)) - 0.4) < 1e-9 and ns["cross_t"]((0, 0), (10, 0), (4, 1), (4, 2)) is None and ns["cross_t"]((0, 0), (10, 0), (0, 1), (10, 1)) is None)
+check("line 穿过矩形", ns["hits_box"]((0, 0), (10, 10), (4, 4, 6, 6)) and not ns["hits_box"]((0, 0), (10, 0), (4, 1, 6, 2)))
+u, idx = ns["main_dir"]((0, 0), (10, 0.5), [(1, 0), (-1, 0), (0, 1), (0.8, 0.6)])
+check("line 主方向", u == (1, 0) and idx == [0, 1], (u, idx))
+
+ns = load("dim-tidy")
+check("tidy 等距", ns["spread"]([10, 25, 18], 8) == [0, 1, 0], ns["spread"]([10, 25, 18], 8))
+check("tidy 错开", ns["stagger"]([(100, 10), (5, 10), (5, 10), (5, 10), (50, 10), (5, 10)]) == [0, 1, 2, 1, 0, 1])
+
+ns = load("spot-batch")
+check("spot 引线", ns["lead"]((0, 0), -5, 5, 3) == ((-5, 5), (-8, 5)))
+check("spot 重心取最大三角形", ns["centroid"]([((0, 0, 0), (1, 0, 0), (0, 1, 0)), ((0, 0, 3), (30, 0, 3), (0, 30, 3))]) == (10, 10, 3))
+check("anno 汇总", load("anno-copy")["summary"]({"文字": 3, "尺寸": 5}) == "尺寸 5、文字 3")
+check("style 分组", load("style-merge")["same_groups"]([(1, "a"), (2, "b"), (3, "a")]) == [[1, 3]])
+ns = load("note-kit")
+check("note 模板", ns["fill"]("管径 {直径} {没有}", {"直径": "DN50"}.get) == "管径 DN50 ？" and ns["fields"]("{a}-{b}") == ["a", "b"])
+ns = load("text-io")
+check("text 双语", ns["combine"]("平面\r", "PLAN", True) == "平面\nPLAN" and ns["combine"]("平面\nPLAN", "PLAN", True) == "平面\nPLAN" and ns["combine"]("a", "b", False) == "b")
+check("text 归并", ns["group"]([("文字", "a", 1), ("文字", "a\r", 2), ("图名", "a", 3), ("文字", " ", 4)]) == [("文字", "a", [1, 2]), ("图名", "a", [3])])
+
+# 视图类
+ns = load("section-box-fit")
+check("sbox 楼层范围", ns["floor_range"]([0, 10, 20], 0, 1) == (0, 20) and ns["floor_range"]([0, 10, 20], 2, 2, 12) == (20, 32))
+ns = load("quick-section")
+m, u, half = ns["cut_line"]((0, 0), (10, 0), True, 2)
+check("sec 横剖线", m == (5, 0) and u == (0, 1) and half == 2 and ns["look_up"]((-1, 0)) == (1, 0) and ns["look_up"]((0, -1)) == (0, 1))
+check("vis 归并说明", load("vis-across")["chunk_views"]([("A", "x"), ("B", "x"), ("C", "y")]) == ["x：A、B", "y：C"])
+ns = load("why-hidden")
+z = ns["z_reason"]
+check("why 视图范围", "以上" in z(20, 21, 4, 10, 0, 0) and "以下" in z(-9, -8, 4, 10, 0, -4) and "以上" in z(6, 7, 4, 10, 0, 0) and z(0, 10, 4, 10, 0, 0) == "" and z(-3, -2, 4, 10, 0, None) != "" and z(-50, 1, 4, None, None, None) == "")
+check("why 裁剪外", ns["off_box"]((0, 0, 1, 1), (2, 0, 5, 5)) and not ns["off_box"]((0, 0, 3, 1), (2, 0, 5, 5)))
+f = load("view-marks")["should_hide"]
+check("marks 规则", f("", "A1", "没放到图纸上的") and not f("A2", "A1", "没放到图纸上的") and f("A2", "A1", "不在同一张图纸上的") and not f("A1", "A1", "不在同一张图纸上的"))
+ns = load("view-batch")
+check("batch 名字", ns["names_for"]("一层", "{名称}-提资", 2) == ["一层-提资 1", "一层-提资 2"] and ns["names_for"]("一层", "{名称}-提资", 1) == ["一层-提资"])
+check("batch 视图范围", ns["range_ok"](100, 200, None, None) and not ns["range_ok"](2300, 1200, 0, 0) and ns["range_ok"](None, None, 0, 100))
+check("sync 变化", load("view-sync")["moved"]({1: (0, 0, 1, 1), 2: (0, 0, 1, 1)}, {1: (0, 0, 1, 1.5), 2: (0, 0, 1, 1), 3: (0, 0, 1, 1)}, 0.1) == [1])
+
 if __name__ == "__main__":
     sys.exit(1 if test_arch_plugins.fail else 0)

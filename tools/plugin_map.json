@@ -483,6 +483,20 @@
     "schedule-kit": {"group": "工程量统计", "status": "beta"},
     "layer-text": {"group": "参数与族", "status": "beta"},
     "param-audit": {"group": "参数与族", "status": "beta"},
-    "cad-to-model": {"group": "协同与对接", "status": "beta"}
+    "cad-to-model": {"group": "协同与对接", "status": "beta"},
+    "keynote-edit": {"group": "标注与标记", "status": "beta"},
+    "dim-line": {"group": "标注与标记", "status": "beta"},
+    "dim-tidy": {"group": "标注与标记", "status": "beta"},
+    "spot-batch": {"group": "标注与标记", "status": "beta"},
+    "anno-copy": {"group": "标注与标记", "status": "beta"},
+    "style-merge": {"group": "标注与标记", "status": "beta"},
+    "note-kit": {"group": "标注与标记", "status": "beta"},
+    "text-io": {"group": "标注与标记", "status": "beta"},
+    "quick-section": {"group": "视图与显示", "status": "beta"},
+    "vis-across": {"group": "视图与显示", "status": "beta"},
+    "why-hidden": {"group": "视图与显示", "status": "beta"},
+    "view-marks": {"group": "视图与显示", "status": "beta"},
+    "view-batch": {"group": "视图与显示", "status": "beta"},
+    "view-sync": {"group": "视图与显示", "status": "beta"}
   }
 }
