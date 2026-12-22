@@ -150,6 +150,7 @@ PLUGINS = {
     "嵌套族参数批量关联": ("nested-params", "参数与族", "嵌"),
     "梁板墙批量配筋": ("rebar-bsw", "结构与算量", "筋"),
     "管段预制切分下料": ("pipe-spool", "管线调整", "段"),
+    "电缆占孔与长度统计": ("bank-cable", "井与管线", "缆"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

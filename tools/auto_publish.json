@@ -153,7 +153,8 @@
     "param-swap",
     "nested-params",
     "rebar-bsw",
-    "pipe-spool"
+    "pipe-spool",
+    "bank-cable"
   ],
   "dotnet": [
     "bank-break",
@@ -180,7 +181,8 @@
     "road-builder",
     "mep-opening",
     "batch-upgrade",
-    "dim-split-merge"
+    "dim-split-merge",
+    "auto-save"
   ],
   "acad": [
     "dwg-audit",
