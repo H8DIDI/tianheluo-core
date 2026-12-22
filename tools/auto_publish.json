@@ -146,7 +146,9 @@
     "text-increment",
     "dwg-layers",
     "halftone-sel",
-    "room-callouts"
+    "room-callouts",
+    "cmd-search",
+    "bank-cable"
   ],
   "dotnet": [
     "bank-break",
@@ -170,7 +172,11 @@
     "season-fx",
     "tag-check",
     "well-depth",
-    "road-builder"
+    "road-builder",
+    "mep-opening",
+    "batch-upgrade",
+    "dim-split-merge",
+    "auto-save"
   ],
   "acad": [
     "dwg-audit",
