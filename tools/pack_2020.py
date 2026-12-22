@@ -13,7 +13,7 @@ INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
 # 「适用 Revit」写宿主认得的范围（如 2018-2026）；只有确实用到某年份才有的接口、又没法降级的才缩小范围（mep-vt-kit：建视图样板要 2020+）。
 # 用 tools/check_plugin_years.py（C#）和 tools/api_year_scan.py（Python）核对各年份接口。
 PLUGINS = {
-    "assembly-sheets": ("装配体一键出图", "图纸与导出", "0.1.0", "装", "2018-2026"),
+    "assembly-sheets": ("装配体一键出图", "图纸与导出", "0.1.1", "装", "2018-2026"),
     "cad-align": ("CAD 链接自动对位", "协同联结", "0.1.1", "位", "2018-2026"),
     "cad-to-mep": ("CAD 线生成管线", "管线调整", "0.1.1", "线", "2018-2026"),
     "color-by-param": ("按参数值着色", "视图与显示", "0.1.1", "色", "2018-2026"),
