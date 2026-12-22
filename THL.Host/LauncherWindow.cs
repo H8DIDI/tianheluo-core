@@ -55,6 +55,9 @@ public sealed class LauncherWindow : Window
         Background = Bg; Foreground = Fg;
         FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
 
+        // 关窗后停掉还没执行的搜索刷新和分批追加
+        Closed += (_, _) => { _renderGen++; _searchTimer.Stop(); };
+
         var root = new DockPanel { Margin = new Thickness(0) };
 
         // 搜索框
@@ -204,7 +207,8 @@ public sealed class LauncherWindow : Window
         {
             if (gen != _renderGen || start >= items.Count) return;
             int end = Math.Min(items.Count, start + Batch);
-            for (int k = start; k < end; k++) _list.Children.Add(make(items[k]));
+            // 这段在界面空闲时执行，窗口关了以后异常会直接落到 Revit 的消息循环里（可能带崩 Revit），所以单行出错就跳过
+            for (int k = start; k < end; k++) try { _list.Children.Add(make(items[k])); } catch { }
             Dispatcher.BeginInvoke(new Action(() => Next(end)), System.Windows.Threading.DispatcherPriority.Background);
         }
         if (i < items.Count) Dispatcher.BeginInvoke(new Action(() => Next(i)), System.Windows.Threading.DispatcherPriority.Background);
@@ -495,7 +499,7 @@ public sealed class LauncherWindow : Window
             btn.Click += async (_, _) =>
             {
                 btn.IsEnabled = false; Flash("正在下载「" + c.Name + "」…");
-                try { var m = await Store.InstallFromCatalogAsync(c); Flash($"已安装「{m.Name}」v{m.Version}，现在就能用，无需重启。"); }
+                try { var m = await InstallFreshAsync(c); Flash($"已安装「{m.Name}」v{m.Version}，现在就能用，无需重启。"); }
                 catch (Exception ex) { Flash("安装失败：" + Store.Describe(ex)); }
                 Render();
             };
@@ -519,6 +523,21 @@ public sealed class LauncherWindow : Window
         }
         var r = await _catalogTask;
         _catalog = r.Catalog; _counts = r.Counts;
+    }
+
+    /// <summary>从商店安装。列表可能是上次的本地缓存或几分钟前读的：插件刚升级时旧包已从网站删掉，下载或校验会失败，
+    /// 这时重新读一次清单，清单里这个插件确实变了就按新的再装一次；没变就把原来的错误报出来。</summary>
+    async Task<Manifest> InstallFreshAsync(CatalogItem c)
+    {
+        try { return await Store.InstallFromCatalogAsync(c); }
+        catch (Exception first)
+        {
+            CatalogItem? now = null;
+            try { await RefreshCatalogAsync(true); now = _catalog?.FirstOrDefault(x => x.Id == c.Id); } catch { }
+            if (now == null || (now.Version == c.Version && now.Sha256 == c.Sha256 && now.Download == c.Download))
+            { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(first).Throw(); throw; }
+            return await Store.InstallFromCatalogAsync(now);
+        }
     }
 
     async Task LoadCatalogAsync()
@@ -621,7 +640,7 @@ public sealed class LauncherWindow : Window
     async Task UpdateOneAsync(CatalogItem c, Button btn)
     {
         btn.IsEnabled = false; Flash("正在更新「" + c.Name + "」…");
-        try { var m = await Store.InstallFromCatalogAsync(c); Flash($"已更新「{m.Name}」到 v{m.Version}，现在就能用，无需重启。"); }
+        try { var m = await InstallFreshAsync(c); Flash($"已更新「{m.Name}」到 v{m.Version}，现在就能用，无需重启。"); }
         catch (Exception ex) { Flash("更新失败：" + Store.Describe(ex)); }
         Render();
     }
@@ -634,7 +653,7 @@ public sealed class LauncherWindow : Window
         foreach (var c in todo)
         {
             Flash($"正在更新 {ok + failed.Count + 1}/{todo.Count}：{c.Name}…");
-            try { await Store.InstallFromCatalogAsync(c); ok++; }
+            try { await InstallFreshAsync(c); ok++; }
             catch (Exception ex) { failed.Add($"{c.Name}（{Store.Describe(ex)}）"); }
         }
         _updateAll.IsEnabled = true;
