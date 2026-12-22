@@ -193,6 +193,7 @@
   ],
   "acad": [
     "dwg-audit",
-    "well-extract"
+    "well-extract",
+    "frame-plot"
   ]
 }
