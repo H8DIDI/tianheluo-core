@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 图层标准化：按 Excel 标准表改图层名、颜色、线型、线宽，改成随层，按图层拆图。 -->
+  <PropertyGroup><AssemblyName>ThlLayerStd</AssemblyName><RootNamespace>Thl.Acad.Layers</RootNamespace></PropertyGroup>
+</Project>
