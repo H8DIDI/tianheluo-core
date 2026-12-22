@@ -31,6 +31,8 @@ public sealed class Manifest
     [JsonPropertyName("script")] public string Script { get; set; } = "";
     /// <summary>Python 插件的引擎方式（可选）："clean" = 每次运行都新建引擎，不复用（插件自己不适合复用时用）。</summary>
     [JsonPropertyName("engine")] public string Engine { get; set; } = "";
+    /// <summary>插件支持随 Revit 启动（可选，默认 false）。只是让插件中心多一个开关，用户不打开就不会自动运行。</summary>
+    [JsonPropertyName("startup")] public bool Startup { get; set; }
     public bool IsPython => string.Equals(Type, "python", StringComparison.OrdinalIgnoreCase);
 }
 
@@ -119,7 +121,7 @@ public static class Store
 {
     /// <summary>本宿主支持的插件接口版本。插件接口有增加或改动时加 1，并在发布说明里写明；
     /// 用到新接口的插件在清单里写 hostApi，旧宿主会提示更新而不是运行到一半出错。
-    /// 2（2026-12）：pyrevit 兼容层补 TransactionGroup / 选择 / get_config 等，清单字段 engine，在线运行时包。</summary>
+    /// 2（2026-12）：pyrevit 兼容层补 TransactionGroup / 选择 / get_config 等，清单字段 engine / startup，按编号运行插件 PluginLauncher，在线运行时包。</summary>
     public const int HostApiVersion = 2;
 
     /// <summary>用户数据目录。可用环境变量 THL_HOME 覆盖（测试用）。
@@ -148,6 +150,9 @@ public static class Store
         /// <summary>宿主最新版本信息（可改成本地路径或内网地址，便于离线/测试）。</summary>
         [JsonPropertyName("hostUpdateUrl")] public string HostUpdateUrl { get; set; } = DefaultHostUpdateUrl;
         [JsonPropertyName("disabled")] public List<string> Disabled { get; set; } = new();
+        /// <summary>用户打开了「随 Revit 启动」的插件 id；出错被关掉的记在 startupErrors（id → 原因）。</summary>
+        [JsonPropertyName("startup")] public List<string> Startup { get; set; } = new();
+        [JsonPropertyName("startupErrors")] public Dictionary<string, string> StartupErrors { get; set; } = new();
         /// <summary>功能区槽位 → 插件 id。装卸插件后槽位保持稳定，按钮不会串。</summary>
         [JsonPropertyName("slots")] public Dictionary<string, string> Slots { get; set; } = new();
         /// <summary>服务端 API 根地址（反馈、将来的授权/云端插件都走它）。可改成内网或测试地址。</summary>
@@ -388,6 +393,25 @@ public static class Store
         return result;
     }
 
+    /// <summary>打开/关闭某个插件的「随 Revit 启动」，并清掉上次的出错记录。</summary>
+    public static void SetStartup(string id, bool on)
+    {
+        var cfg = LoadConfig();
+        cfg.Startup.RemoveAll(x => x == id);
+        cfg.StartupErrors.Remove(id);
+        if (on) cfg.Startup.Add(id);
+        SaveConfig(cfg);
+    }
+
+    /// <summary>自动运行出错：只关掉这一个插件的随启动，记下原因给插件中心显示。插件本身仍可手动运行。</summary>
+    public static void StartupFailed(string id, string why)
+    {
+        var cfg = LoadConfig();
+        cfg.Startup.RemoveAll(x => x == id);
+        cfg.StartupErrors[id] = why;
+        SaveConfig(cfg);
+    }
+
     public static void SetEnabled(string id, bool enabled)
     {
         var cfg = LoadConfig();
@@ -469,6 +493,7 @@ public static class Store
         var old = MoveAside(dir);
         if (old != null) try { Directory.Delete(old, true); } catch { }
         SetEnabled(id, true); // 清掉停用记录
+        SetStartup(id, false);
     }
 
     /// <summary>把插件目录整体改名挪开（同盘改名要么成功要么什么都不动），返回新路径；目录不存在返回 null。</summary>

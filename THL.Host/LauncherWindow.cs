@@ -305,8 +305,33 @@ public sealed class LauncherWindow : Window
                 }
             }
             var verText = upd != null ? $"v{p.Manifest.Version} → v{upd.Version}" : "v" + p.Manifest.Version;
-            return Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), buttons.ToArray());
+            return Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), StartupBox(p), buttons.ToArray());
         });
+    }
+
+    /// <summary>「随 Revit 启动」开关：只有插件自己声明支持时才出现，默认不勾。</summary>
+    UIElement? StartupBox(Installed p)
+    {
+        if (!p.Manifest.Startup) return null;
+        var id = p.Manifest.Id;
+        var cfg = Store.LoadConfig();
+        var box = new CheckBox
+        {
+            Content = "随 Revit 启动", IsChecked = cfg.Startup.Contains(id), IsEnabled = p.Enabled, Foreground = Fg, FontSize = 12,
+            Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+            ToolTip = "勾上后，下次打开 Revit 会自动运行这个插件。出错时只会关掉它自己，不影响 Revit 启动。",
+        };
+        box.Click += (_, _) =>
+        {
+            bool on = box.IsChecked == true;
+            Store.SetStartup(id, on);
+            Flash(on ? $"「{p.Manifest.Name}」下次打开 Revit 时会自动运行。" : $"「{p.Manifest.Name}」不再随 Revit 启动。");
+        };
+        if (!cfg.StartupErrors.TryGetValue(id, out var why)) return box;
+        var sp = new StackPanel();
+        sp.Children.Add(box);
+        sp.Children.Add(new TextBlock { Text = "上次随启动出错，已自动关掉：" + why, Foreground = Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 12, 0) });
+        return sp;
     }
 
     /// <summary>功能区排序设置：选中插件后置顶/上移/下移/置底（也可 Ctrl+↑/↓），保存后功能区立即按新顺序排列。</summary>
@@ -513,7 +538,7 @@ public sealed class LauncherWindow : Window
                 catch (Exception ex) { Flash("安装失败：" + Store.Describe(ex)); }
                 Render();
             };
-            return Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, btn);
+            return Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, null, btn);
         });
     }
 
@@ -816,7 +841,7 @@ public sealed class LauncherWindow : Window
     }
 
     static UIElement Row(ImageSource icon, string name, string ver, string desc, string cat, bool enabled, Pitch? pitch, params Button[] buttons)
-        => Row(icon, name, ver, desc, cat, enabled, pitch, null, "", buttons);
+        => Row(icon, name, ver, desc, cat, enabled, pitch, null, "", null, buttons);
 
     /// <summary>签名标记：已认证（绿）/ 未审核（灰）/ 被改过（红）</summary>
     static Border TrustChip(SigResult s) => s.Level switch
@@ -828,7 +853,7 @@ public sealed class LauncherWindow : Window
 
     static Border WithTip(Border b, string tip) { b.ToolTip = tip; b.Margin = new Thickness(8, 1, 0, 0); return b; }
 
-    static UIElement Row(ImageSource icon, string name, string ver, string desc, string cat, bool enabled, Pitch? pitch, SigResult? sig, string author, params Button[] buttons)
+    static UIElement Row(ImageSource icon, string name, string ver, string desc, string cat, bool enabled, Pitch? pitch, SigResult? sig, string author, UIElement? extra, params Button[] buttons)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -851,6 +876,7 @@ public sealed class LauncherWindow : Window
         var d = new TextBlock { Text = desc, Foreground = Mute, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 12, 0) };
         if (pitch != null) { d.MaxHeight = 40; d.TextTrimming = TextTrimming.CharacterEllipsis; d.ToolTip = desc; }
         left.Children.Add(d);
+        if (extra != null) left.Children.Add(extra);
         var img = new System.Windows.Controls.Image { Source = icon, Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = enabled ? 1 : 0.45 };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         Grid.SetColumn(img, 0); grid.Children.Add(img);
