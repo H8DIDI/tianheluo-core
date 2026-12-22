@@ -163,7 +163,8 @@
     "opening-detail",
     "car-ramp",
     "legend-labels",
-    "dim-freeze"
+    "dim-freeze",
+    "cad-to-model"
   ],
   "dotnet": [
     "bank-break",

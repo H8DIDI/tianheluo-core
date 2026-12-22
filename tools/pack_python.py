@@ -163,6 +163,7 @@ PLUGINS = {
     "汽车坡道生成": ("car-ramp", "场地与道路", "坡"),
     "图例构件批量标注": ("legend-labels", "标注与标记", "例"),
     "尺寸标注冻结": ("dim-freeze", "标注与标记", "冻"),
+    "CAD 图纸翻模": ("cad-to-model", "协同与对接", "翻"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)

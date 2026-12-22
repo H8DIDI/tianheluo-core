@@ -471,6 +471,7 @@
     "opening-detail": {"group": "图纸与导出", "status": "beta"},
     "car-ramp": {"group": "场地与道路", "status": "beta"},
     "legend-labels": {"group": "标注与标记", "status": "beta"},
-    "dim-freeze": {"group": "标注与标记", "status": "beta"}
+    "dim-freeze": {"group": "标注与标记", "status": "beta"},
+    "cad-to-model": {"group": "协同与对接", "status": "beta"}
   }
 }

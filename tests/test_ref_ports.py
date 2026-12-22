@@ -26,6 +26,8 @@ def load(pid):
 # 土建与装修类插件的测试单独放在 test_arch_plugins.py，这里一起跑（CI 只调用本文件）
 import test_arch_plugins
 fail += test_arch_plugins.fail
+import test_cad_to_model
+fail += test_cad_to_model.fail
 
 # 标记对齐
 ns = load("tag-align")
