@@ -36,6 +36,9 @@ jobs:
 
       # Python 插件离线检查（语法、2020 兼容、分类、未定义的名字）和参考插件的纯函数测试
       - name: Python plugin checks
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
         run: |
           pip install pyflakes
           python -W ignore tests/test_python_plugins.py
