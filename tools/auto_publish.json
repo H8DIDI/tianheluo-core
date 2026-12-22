@@ -148,6 +148,12 @@
     "halftone-sel",
     "room-callouts",
     "cmd-search",
+    "link-batch",
+    "model-export",
+    "param-swap",
+    "nested-params",
+    "rebar-bsw",
+    "pipe-spool",
     "bank-cable"
   ],
   "dotnet": [
