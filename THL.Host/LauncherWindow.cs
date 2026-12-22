@@ -836,7 +836,7 @@ public sealed class LauncherWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var left = new StackPanel { Opacity = enabled ? 1 : 0.5 };
-        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        var head = new WrapPanel();   // 右边按钮多、宽度不够时，作者和分类换到下一行，不被切掉
         head.Children.Add(new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Fg });
         head.Children.Add(new TextBlock { Text = ver, FontSize = 12, Foreground = Mute, Margin = new Thickness(8, 4, 0, 0) });
         if (!string.IsNullOrWhiteSpace(author))
