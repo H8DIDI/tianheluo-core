@@ -275,6 +275,7 @@
     "block-tools",
     "quantity",
     "layer-std",
-    "batch-files"
+    "batch-files",
+    "dwg-compare"
   ]
 }
