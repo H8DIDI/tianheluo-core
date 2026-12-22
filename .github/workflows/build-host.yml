@@ -34,6 +34,16 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Python 插件离线检查（语法、2020 兼容、分类、未定义的名字）和参考插件的纯函数测试
+      - name: Python plugin checks
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
+        run: |
+          pip install pyflakes
+          python -W ignore tests/test_python_plugins.py
+          python -W ignore tests/test_ref_ports.py
+
       # 顺序有要求：彩蛋程序先编，宿主编译时会把它拷进输出目录
       - name: Build Egg
         run: dotnet build THL.Egg/THL.Egg.csproj -c Release -nologo

@@ -19,6 +19,7 @@ CAT_COLORS = {
     "地形": (0.45, 0.60, 0.38), "Topography": (0.45, 0.60, 0.38),
 }
 GLASS_WORDS = ("玻璃", "glass", "glazing")
+WV_FT = 0.3048   # Revit 内部单位英尺 → 米（自带一份，不依赖引用它的脚本有没有定义 FT）
 
 def hash_color(name):
     """类别名 → 稳定的柔和颜色 (r, g, b)，0~1。"""
@@ -183,9 +184,9 @@ class Exporter(object):
             self.groups[(ci,) + rgba] = g
         c = g[0]
         for p in pts:
-            c.append(p.X * FT)
-            c.append(p.Y * FT)
-            c.append(p.Z * FT)
+            c.append(p.X * WV_FT)
+            c.append(p.Y * WV_FT)
+            c.append(p.Z * WV_FT)
         g[1].append(ei)
         self.ntri += 1
 
