@@ -32,6 +32,20 @@ public sealed class LauncherWindow : Window
     readonly Button _bannerBtn = MakeButton("下载更新", true);
     readonly Button _checkBtn = MakeButton("检查更新", false), _updateAll = MakeButton("全部更新", true);
     bool _busy;
+    /// <summary>这次打开窗口后是否已联网读过商店清单（读过就不再重复下载）。</summary>
+    // 商店清单和下载数整个 Revit 进程共用：10 分钟内再打开插件中心不重复下载（手动「检查更新」除外）
+    static Task<(List<CatalogItem> Catalog, Dictionary<string, long> Counts)>? _catalogTask;
+    static DateTime _catalogAt;
+    static Task<HostRelease?>? _hostTask;
+    static DateTime _hostAt;
+    static readonly TimeSpan ReuseFor = TimeSpan.FromMinutes(10);
+    /// <summary>分类筛选：空 = 全部。</summary>
+    string _category = "";
+    readonly WrapPanel _cats = new() { Margin = new Thickness(20, 8, 20, 0) };
+    /// <summary>搜索防抖：停顿一下再刷新列表，连续打字不会每个字都重建一遍。</summary>
+    readonly System.Windows.Threading.DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    /// <summary>每次 Render 加一；分批追加的行发现编号变了就停（已经有更新的一次渲染）。</summary>
+    int _renderGen;
 
     public LauncherWindow()
     {
@@ -41,18 +55,22 @@ public sealed class LauncherWindow : Window
         Background = Bg; Foreground = Fg;
         FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
 
+        // 关窗后停掉还没执行的搜索刷新和分批追加
+        Closed += (_, _) => { _renderGen++; _searchTimer.Stop(); };
+
         var root = new DockPanel { Margin = new Thickness(0) };
 
         // 搜索框
         var top = new Border { Padding = new Thickness(20, 16, 20, 12), BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1) };
         _search.FontSize = 18; _search.Background = Brushes.Transparent; _search.Foreground = Fg;
         _search.CaretBrush = Blue; _search.BorderThickness = new Thickness(0); _search.Padding = new Thickness(2, 6, 2, 6);
-        _search.TextChanged += (_, _) => Render();
+        _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); Render(); };
+        _search.TextChanged += (_, _) => { _searchTimer.Stop(); _searchTimer.Start(); };
         _search.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter && !_storeTab) { var first = Filter(Store.List()).FirstOrDefault(p => p.Enabled); if (first != null) Run(first); }
+            if (e.Key == Key.Enter && !_storeTab) { var first = Filter(InstalledInOrder()).FirstOrDefault(p => p.Enabled); if (first != null) Run(first); }
         };
-        var ph = new TextBlock { Text = "搜索插件…", Foreground = B("#5D5D69"), FontSize = 18, IsHitTestVisible = false, Margin = new Thickness(8, 6, 0, 0) };
+        var ph = new TextBlock { Text = "搜索插件…  拼音、首字母、或说要干什么都行", Foreground = B("#5D5D69"), FontSize = 18, IsHitTestVisible = false, Margin = new Thickness(8, 6, 0, 0) };
         _search.TextChanged += (_, _) => ph.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var logo = new System.Windows.Controls.Image { Source = Icons.Logo(64), Width = 30, Height = 30, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
@@ -78,8 +96,8 @@ public sealed class LauncherWindow : Window
         // 标签
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 10, 20, 0) };
         StyleTab(_tabInstalled, "已安装"); StyleTab(_tabStore, "商店");
-        _tabInstalled.Click += (_, _) => { _storeTab = false; Render(); };
-        _tabStore.Click += async (_, _) => { _storeTab = true; Render(); await LoadCatalogAsync(); };
+        _tabInstalled.Click += (_, _) => { _storeTab = false; _category = ""; Render(); };
+        _tabStore.Click += async (_, _) => { _storeTab = true; _category = ""; Render(); await LoadCatalogAsync(); };
         tabs.Children.Add(_tabInstalled); tabs.Children.Add(_tabStore);
         // 官网地址：分享插件时别人能找到你。单击打开，右键复制
         const string SiteUrl = "https://tianheluo.com";
@@ -99,6 +117,7 @@ public sealed class LauncherWindow : Window
         DockPanel.SetDock(site, Dock.Right);
         tabRow.Children.Add(site); tabRow.Children.Add(tabs);
         DockPanel.SetDock(tabRow, Dock.Top); root.Children.Add(tabRow);
+        DockPanel.SetDock(_cats, Dock.Top); root.Children.Add(_cats);
 
         // 底栏
         var bottom = new Border { Padding = new Thickness(20, 10, 20, 10), BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -126,6 +145,8 @@ public sealed class LauncherWindow : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Loaded += (_, _) =>
         {
+            // 先用上次存下的商店清单：商店页秒开、更新提示马上有；联网刷新完再换成最新的
+            _catalog ??= Store.CachedCatalog();
             _search.Focus(); Render(); UpdateBanner();
             Flash($"天河落 v{HostUpdater.Current}　·　正在检查更新…");
             _ = CheckAllAsync(true);
@@ -133,12 +154,66 @@ public sealed class LauncherWindow : Window
     }
 
     // ---------- 渲染 ----------
-    IEnumerable<Installed> Filter(IEnumerable<Installed> src)
+    IEnumerable<Installed> Filter(IEnumerable<Installed> src) => ByCategory(Search(src), p => Store.CategoryOf(p.Manifest));
+
+    IEnumerable<Installed> Search(IEnumerable<Installed> src)
     {
+        // 模糊搜索（FuzzySearch：拼音、首字母、同音错字、近义词、一句话描述），有搜索词时按相关程度排
         var q = _search.Text.Trim();
-        return q.Length == 0 ? src : src.Where(p => (p.Manifest.Name + p.Manifest.Id + p.Manifest.Description + p.Manifest.Category
-                + " " + (Store.Cached(p.Manifest.Id)?.SearchText ?? ""))
-            .Contains(q, StringComparison.OrdinalIgnoreCase));
+        return q.Length == 0 ? src : FuzzySearch.Rank(src, p =>
+        {
+            var c = Store.Cached(p.Manifest.Id);
+            return FuzzySearch.ForPlugin(Store.DisplayName(p.Manifest), c?.Aliases.Concat(new[] { p.Manifest.Name }) ?? new[] { p.Manifest.Name },
+                p.Manifest.Id, c?.Pitch, c?.Category ?? p.Manifest.Category, c?.Summary, p.Manifest.Description + " " + (c?.Description ?? ""), c?.Features);
+        }, q);
+    }
+
+    IEnumerable<T> ByCategory<T>(IEnumerable<T> src, Func<T, string> cat)
+        => _category.Length == 0 ? src : src.Where(x => cat(x) == _category);
+
+    /// <summary>分类按钮行：「全部」+ 当前页（已按搜索过滤）里出现的分类，顺序同商店；每个带数量。</summary>
+    void RenderCategories(IEnumerable<string> cats)
+    {
+        _cats.Children.Clear();
+        var counts = cats.Where(c => !string.IsNullOrWhiteSpace(c)).GroupBy(c => c).ToDictionary(g => g.Key, g => g.Count());
+        if (_category.Length > 0 && !counts.ContainsKey(_category)) counts[_category] = 0;
+        if (counts.Count < 2 && _category.Length == 0) { _cats.Visibility = Visibility.Collapsed; return; }
+        _cats.Visibility = Visibility.Visible;
+        var order = Store.Groups.ToList();
+        var names = counts.Keys.OrderBy(c => { int i = order.IndexOf(c); return i < 0 ? int.MaxValue : i; }).ThenBy(c => c, StringComparer.CurrentCulture);
+        _cats.Children.Add(CatChip("全部", "", counts.Values.Sum()));
+        foreach (var c in names) _cats.Children.Add(CatChip(c, c, counts[c]));
+    }
+
+    Button CatChip(string text, string value, int n)
+    {
+        bool on = _category == value;
+        var b = new Button
+        {
+            Content = text + "  " + n, FontSize = 12, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand,
+            Foreground = on ? Brushes.White : Mute, Background = on ? Blue : Brushes.Transparent, BorderBrush = on ? Blue : Line, BorderThickness = new Thickness(1),
+        };
+        b.Template = FlatTemplate(10);
+        b.Click += (_, _) => { _category = value; Render(); };
+        return b;
+    }
+
+    /// <summary>先同步放前 20 行（首屏马上可见），其余在界面空闲时分批追加，列表再长也不会卡住窗口。</summary>
+    void AddRows<T>(IReadOnlyList<T> items, Func<T, UIElement> make)
+    {
+        const int First = 20, Batch = 25;
+        int gen = _renderGen;
+        int i = 0;
+        for (; i < items.Count && i < First; i++) _list.Children.Add(make(items[i]));
+        void Next(int start)
+        {
+            if (gen != _renderGen || start >= items.Count) return;
+            int end = Math.Min(items.Count, start + Batch);
+            // 这段在界面空闲时执行，窗口关了以后异常会直接落到 Revit 的消息循环里（可能带崩 Revit），所以单行出错就跳过
+            for (int k = start; k < end; k++) try { _list.Children.Add(make(items[k])); } catch { }
+            Dispatcher.BeginInvoke(new Action(() => Next(end)), System.Windows.Threading.DispatcherPriority.Background);
+        }
+        if (i < items.Count) Dispatcher.BeginInvoke(new Action(() => Next(i)), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     void Render()
@@ -148,23 +223,30 @@ public sealed class LauncherWindow : Window
         _tabInstalled.Content = updateCount > 0 ? $"已安装 · {updateCount} 个可更新" : "已安装";
         _updateAll.Visibility = updateCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         _updateAll.Content = $"全部更新 ({updateCount})";
+        _renderGen++;
         _list.Children.Clear();
         if (_storeTab) RenderStore(); else RenderInstalled();
     }
 
     /// <summary>已安装插件按功能区顺序（Store 的 slots）排列；没有槽位的排在后面。</summary>
-    List<Installed> InstalledInOrder() => Store.List()
-        .OrderBy(p => { int s = Store.SlotOf(p.Manifest.Id); return s == 0 ? int.MaxValue : s; })
-        .ThenBy(p => Store.DisplayName(p.Manifest), StringComparer.OrdinalIgnoreCase)
-        .ToList();
+    List<Installed> InstalledInOrder()
+    {
+        var slots = Store.SlotMap();
+        return Store.List()
+            .OrderBy(p => slots.TryGetValue(p.Manifest.Id, out var s) ? s : int.MaxValue)
+            .ThenBy(p => Store.DisplayName(p.Manifest), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
 
     void RenderInstalled()
     {
         var all = InstalledInOrder();
-        var items = Filter(all).ToList();
+        var searched = Search(all).ToList();
+        RenderCategories(searched.Select(p => Store.CategoryOf(p.Manifest)));
+        var items = ByCategory(searched, p => Store.CategoryOf(p.Manifest)).ToList();
         if (items.Count == 0)
         {
-            _list.Children.Add(Empty(Store.List().Count == 0
+            _list.Children.Add(Empty(all.Count == 0
                 ? "还没有安装任何插件。\n到「商店」页一键安装，或点右下角「安装插件包…」选择 .thlp 文件。"
                 : "没有匹配的插件。"));
             return;
@@ -174,14 +256,25 @@ public sealed class LauncherWindow : Window
         sortBtn.Click += (_, _) => ShowSortDialog();
         DockPanel.SetDock(sortBtn, Dock.Right);
         head.Children.Add(sortBtn);
+        int over = all.Count(p => p.Enabled) - Store.MaxSlots;
+        if (over > 0)
+        {
+            var tip = new TextBlock
+            {
+                Text = $"功能区最多放 {Store.MaxSlots} 个插件，排在后面的 {over} 个没有按钮，可以在这里点「运行」。想换哪些上功能区，点「排序」把它们移到前 {Store.MaxSlots} 个，或停用不常用的。",
+                Foreground = Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 560, VerticalAlignment = VerticalAlignment.Center,
+            };
+            DockPanel.SetDock(tip, Dock.Left);
+            head.Children.Add(tip);
+        }
         _list.Children.Add(head);
 
-        foreach (var p in items)
+        AddRows(items, p =>
         {
             var pid = p.Manifest.Id;
             var run = MakeButton("运行", true); run.IsEnabled = p.Enabled; run.Click += (_, _) => Run(p);
             var toggle = MakeButton(p.Enabled ? "停用" : "启用", false);
-            toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。功能区按钮在重启 Revit 后更新。"); Render(); };
+            toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。关闭插件中心后功能区按钮跟着更新。"); Render(); };
             var del = MakeButton("卸载", false);
             del.Click += (_, _) =>
             {
@@ -212,9 +305,33 @@ public sealed class LauncherWindow : Window
                 }
             }
             var verText = upd != null ? $"v{p.Manifest.Version} → v{upd.Version}" : "v" + p.Manifest.Version;
-            var rowEl = Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, p.Manifest.Category, p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), buttons.ToArray());
-            _list.Children.Add(rowEl);
-        }
+            return Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), StartupBox(p), buttons.ToArray());
+        });
+    }
+
+    /// <summary>「随 Revit 启动」开关：只有插件自己声明支持时才出现，默认不勾。</summary>
+    UIElement? StartupBox(Installed p)
+    {
+        if (!p.Manifest.Startup) return null;
+        var id = p.Manifest.Id;
+        var cfg = Store.LoadConfig();
+        var box = new CheckBox
+        {
+            Content = "随 Revit 启动", IsChecked = cfg.Startup.Contains(id), IsEnabled = p.Enabled, Foreground = Fg, FontSize = 12,
+            Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+            ToolTip = "勾上后，下次打开 Revit 会自动运行这个插件。出错时只会关掉它自己，不影响 Revit 启动。",
+        };
+        box.Click += (_, _) =>
+        {
+            bool on = box.IsChecked == true;
+            Store.SetStartup(id, on);
+            Flash(on ? $"「{p.Manifest.Name}」下次打开 Revit 时会自动运行。" : $"「{p.Manifest.Name}」不再随 Revit 启动。");
+        };
+        if (!cfg.StartupErrors.TryGetValue(id, out var why)) return box;
+        var sp = new StackPanel();
+        sp.Children.Add(box);
+        sp.Children.Add(new TextBlock { Text = "上次随启动出错，已自动关掉：" + why, Foreground = Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 12, 0) });
+        return sp;
     }
 
     /// <summary>功能区排序设置：选中插件后置顶/上移/下移/置底（也可 Ctrl+↑/↓），保存后功能区立即按新顺序排列。</summary>
@@ -230,14 +347,14 @@ public sealed class LauncherWindow : Window
             lb.Items.Clear();
             for (int i = 0; i < order.Count; i++)
             {
-                var where = (i + 1).ToString().PadLeft(2) + ".";
+                var where = i < Store.MaxSlots ? (i + 1).ToString().PadLeft(2) + "." : "（无按钮）";
                 lb.Items.Add(new ListBoxItem
                 {
                     Content = where + "   " + Store.DisplayName(order[i].Manifest),
                     Foreground = i < Store.DirectSlots ? Fg : Mute,
                     Padding = new Thickness(6, 4, 6, 4),
                     BorderBrush = Line,
-                    BorderThickness = new Thickness(0, 0, 0, i == Store.DirectSlots - 1 && order.Count > Store.DirectSlots ? 2 : 0),
+                    BorderThickness = new Thickness(0, 0, 0, (i == Store.DirectSlots - 1 || i == Store.MaxSlots - 1) && order.Count > i + 1 ? 2 : 0),
                 });
             }
             if (sel >= 0 && sel < order.Count) { lb.SelectedIndex = sel; lb.ScrollIntoView(lb.Items[sel]); lb.Focus(); }
@@ -395,38 +512,80 @@ public sealed class LauncherWindow : Window
 
     void RenderStore()
     {
-        if (_catalog == null) { _list.Children.Add(Empty("正在连接商店…")); return; }
+        if (_catalog == null) { _cats.Visibility = Visibility.Collapsed; _list.Children.Add(Empty("正在连接商店…")); return; }
         var installed = Store.List().ToDictionary(i => i.Manifest.Id, i => i.Manifest.Version);
         var q = _search.Text.Trim();
-        var items = _catalog.Where(c => q.Length == 0 || c.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (items.Count == 0) { _list.Children.Add(Empty("商店里暂时没有可安装的插件。")); return; }
-        foreach (var c in items)
+        var searched = FuzzySearch.Rank(_catalog, c => c.SearchDoc, q);   // 有搜索词时按相关程度排
+        RenderCategories(searched.Select(c => c.Category));
+        var items = ByCategory(searched, c => c.Category).ToList();
+        if (items.Count == 0)
+        {
+            _list.Children.Add(Empty(q.Length > 0 || _category.Length > 0 ? "没有匹配的插件。\n可以试试拼音（daochu）、首字母（dc），或换个说法（删除重复构件）。" : "商店里暂时没有可安装的插件。"));
+            return;
+        }
+        AddRows(items, c =>
         {
             string label; bool can = true; bool primary = true;
-            if (!installed.TryGetValue(c.Id, out var local)) label = "安装";
+            if (c.HostApi > Store.HostApiVersion) { label = "需先更新宿主"; can = false; primary = false; }
+            else if (!installed.TryGetValue(c.Id, out var local)) label = "安装";
             else if (Store.IsNewer(c.Version, local)) label = "更新到 v" + c.Version;
             else { label = "已是最新"; can = false; primary = false; }
             var btn = MakeButton(label, primary); btn.IsEnabled = can;
             btn.Click += async (_, _) =>
             {
-                if (c.IsCommunity && label == "安装" && System.Windows.MessageBox.Show(
-                        "「" + c.Name + "」是社区投稿的插件（作者：" + (string.IsNullOrWhiteSpace(c.Author) ? "未署名" : c.Author) + "）。\n\n"
-                        + "它经过维护者审核源码，但插件会以你的 Windows 账号权限运行。确认来源可信再安装。\n\n继续安装吗？",
-                        "社区插件", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes) return;
                 btn.IsEnabled = false; Flash("正在下载「" + c.Name + "」…");
-                try { var m = await Store.InstallFromCatalogAsync(c); Flash($"已安装「{m.Name}」v{m.Version}，现在就能用，无需重启。"); }
+                try { var m = await InstallFreshAsync(c); Flash($"已安装「{m.Name}」v{m.Version}，现在就能用，无需重启。"); }
                 catch (Exception ex) { Flash("安装失败：" + Store.Describe(ex)); }
                 Render();
             };
-            _list.Children.Add(Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, btn));
+            return Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, null, btn);
+        });
+    }
+
+    /// <summary>联网读商店清单和下载数。一个窗口只读一次（打开时的自动检查和点「商店」共用同一次下载）；
+    /// force=true（手动「检查更新」）或上次失败时重新读。结果在界面线程上写回。</summary>
+    async Task RefreshCatalogAsync(bool force)
+    {
+        if (force || _catalogTask == null || _catalogTask.IsFaulted || _catalogTask.IsCanceled || DateTime.UtcNow - _catalogAt > ReuseFor)
+        {
+            _catalogAt = DateTime.UtcNow;
+            _catalogTask = Task.Run(async () =>
+            {
+                var cat = await Store.FetchCatalogAsync();
+                _ = Task.Run(RuntimePack.EnsureAsync);   // 清单指定了新的在线兼容层就后台下载，不耽误显示商店
+                var counts = await Store.FetchDownloadCountsAsync();
+                return (cat, counts);
+            });
+        }
+        var r = await _catalogTask;
+        _catalog = r.Catalog; _counts = r.Counts;
+    }
+
+    /// <summary>从商店安装。列表可能是上次的本地缓存或几分钟前读的：插件刚升级时旧包已从网站删掉，下载或校验会失败，
+    /// 这时重新读一次清单，清单里这个插件确实变了就按新的再装一次；没变就把原来的错误报出来。</summary>
+    async Task<Manifest> InstallFreshAsync(CatalogItem c)
+    {
+        try { return await Store.InstallFromCatalogAsync(c); }
+        catch (Exception first)
+        {
+            CatalogItem? now = null;
+            try { await RefreshCatalogAsync(true); now = _catalog?.FirstOrDefault(x => x.Id == c.Id); } catch { }
+            if (now == null || (now.Version == c.Version && now.Sha256 == c.Sha256 && now.Download == c.Download))
+            { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(first).Throw(); throw; }
+            return await Store.InstallFromCatalogAsync(now);
         }
     }
 
     async Task LoadCatalogAsync()
     {
-        Flash("正在读取商店…");
-        try { _catalog = await Store.FetchCatalogAsync(); Flash("商店已更新，共 " + _catalog.Count + " 个可安装插件。"); App.SyncRibbon(); }
-        catch (Exception ex) { _catalog = new(); Flash("连接商店失败：" + Store.Describe(ex)); }
+        bool had = _catalogTask is { IsCompleted: true, IsFaulted: false, IsCanceled: false };
+        if (!had) Flash(_catalog == null ? "正在读取商店…" : "正在刷新商店…");
+        try
+        {
+            await RefreshCatalogAsync(false);
+            if (!had) { Flash("商店已更新，共 " + _catalog!.Count + " 个可安装插件。"); App.SyncRibbon(); }
+        }
+        catch (Exception ex) { _catalog ??= new(); Flash("连接商店失败" + (_catalog.Count > 0 ? "（先显示上次的清单）" : "") + "：" + Store.Describe(ex)); }
         if (_storeTab) Render();
     }
 
@@ -445,7 +604,7 @@ public sealed class LauncherWindow : Window
     }
 
     CatalogItem? UpdateFor(Installed p)
-        => _catalog?.FirstOrDefault(c => c.Id == p.Manifest.Id && Store.IsNewer(c.Version, p.Manifest.Version));
+        => _catalog?.FirstOrDefault(c => c.Id == p.Manifest.Id && c.HostApi <= Store.HostApiVersion && Store.IsNewer(c.Version, p.Manifest.Version));
 
     /// <summary>同时检查宿主和插件的新版本。silent=自动检查（出错不打扰）。</summary>
     async Task CheckAllAsync(bool silent)
@@ -455,16 +614,23 @@ public sealed class LauncherWindow : Window
         try
         {
             if (!silent) Flash("正在检查更新…");
-            var tCat = Task.Run(async () =>
+            async Task<string?> Cat()
             {
-                try { _catalog = await Store.FetchCatalogAsync(); _counts = await Store.FetchDownloadCountsAsync(); return (string?)null; }
+                try { await RefreshCatalogAsync(!silent); return null; }
                 catch (Exception ex) { return Store.Describe(ex); }
-            });
-            var tHost = Task.Run(async () =>
+            }
+            var tCat = Cat();
+            if (!silent || _hostTask == null || _hostTask.IsFaulted || _hostTask.IsCanceled || DateTime.UtcNow - _hostAt > ReuseFor)
             {
-                try { _hostRelease = await HostUpdater.CheckAsync(); return (string?)null; }
+                _hostAt = DateTime.UtcNow;
+                _hostTask = Task.Run(HostUpdater.CheckAsync);
+            }
+            async Task<string?> Host()
+            {
+                try { _hostRelease = await _hostTask!; return null; }
                 catch (Exception ex) { return Store.Describe(ex); }
-            });
+            }
+            var tHost = Host();
             var catErr = await tCat; var hostErr = await tHost;
             if (catErr == null) App.SyncRibbon();   // 商店里改了名字/一句话，功能区按钮跟着变（回到界面线程后才做）
             UpdateBanner(); Render();
@@ -482,7 +648,9 @@ public sealed class LauncherWindow : Window
         var pending = HostUpdater.Pending();
         if (pending != null)
         {
-            _bannerText.Text = $"宿主更新 v{pending.Version} 已下载，关闭 Revit 后会自动安装（当前 v{HostUpdater.Current}）。";
+            _bannerText.Text = HostUpdater.IsStuck(pending)
+                ? $"宿主更新 v{pending.Version} 上次没有装上（可能被安全软件拦截，或还有别的 Revit 开着）。请关闭所有 Revit 窗口再等一分钟；还不行就从 tianheluo.com 下载安装程序覆盖安装，插件和设置会保留。"
+                : $"宿主更新 v{pending.Version} 已下载，关闭 Revit 后会自动安装（当前 v{HostUpdater.Current}）。";
             _bannerBtn.Visibility = Visibility.Collapsed; _banner.Visibility = Visibility.Visible; return;
         }
         if (_hostRelease != null && HostUpdater.IsNewer(_hostRelease.Version))
@@ -490,6 +658,12 @@ public sealed class LauncherWindow : Window
             var notes = string.IsNullOrWhiteSpace(_hostRelease.Notes) ? "" : "　" + _hostRelease.Notes;
             _bannerText.Text = $"宿主有新版本 v{_hostRelease.Version}（当前 v{HostUpdater.Current}）。{notes}";
             _bannerBtn.Visibility = Visibility.Visible; _bannerBtn.IsEnabled = true; _banner.Visibility = Visibility.Visible; return;
+        }
+        var notice = Store.Settings.Notice?.Trim() ?? "";
+        if (notice.Length > 0)
+        {
+            _bannerText.Text = notice.Length > 200 ? notice.Substring(0, 200) + "…" : notice;
+            _bannerBtn.Visibility = Visibility.Collapsed; _banner.Visibility = Visibility.Visible; return;
         }
         _banner.Visibility = Visibility.Collapsed;
     }
@@ -506,7 +680,7 @@ public sealed class LauncherWindow : Window
     async Task UpdateOneAsync(CatalogItem c, Button btn)
     {
         btn.IsEnabled = false; Flash("正在更新「" + c.Name + "」…");
-        try { var m = await Store.InstallFromCatalogAsync(c); Flash($"已更新「{m.Name}」到 v{m.Version}，现在就能用，无需重启。"); }
+        try { var m = await InstallFreshAsync(c); Flash($"已更新「{m.Name}」到 v{m.Version}，现在就能用，无需重启。"); }
         catch (Exception ex) { Flash("更新失败：" + Store.Describe(ex)); }
         Render();
     }
@@ -519,7 +693,7 @@ public sealed class LauncherWindow : Window
         foreach (var c in todo)
         {
             Flash($"正在更新 {ok + failed.Count + 1}/{todo.Count}：{c.Name}…");
-            try { await Store.InstallFromCatalogAsync(c); ok++; }
+            try { await InstallFreshAsync(c); ok++; }
             catch (Exception ex) { failed.Add($"{c.Name}（{Store.Describe(ex)}）"); }
         }
         _updateAll.IsEnabled = true;
@@ -667,7 +841,7 @@ public sealed class LauncherWindow : Window
     }
 
     static UIElement Row(ImageSource icon, string name, string ver, string desc, string cat, bool enabled, Pitch? pitch, params Button[] buttons)
-        => Row(icon, name, ver, desc, cat, enabled, pitch, null, "", buttons);
+        => Row(icon, name, ver, desc, cat, enabled, pitch, null, "", null, buttons);
 
     /// <summary>签名标记：已认证（绿）/ 未审核（灰）/ 被改过（红）</summary>
     static Border TrustChip(SigResult s) => s.Level switch
@@ -679,7 +853,7 @@ public sealed class LauncherWindow : Window
 
     static Border WithTip(Border b, string tip) { b.ToolTip = tip; b.Margin = new Thickness(8, 1, 0, 0); return b; }
 
-    static UIElement Row(ImageSource icon, string name, string ver, string desc, string cat, bool enabled, Pitch? pitch, SigResult? sig, string author, params Button[] buttons)
+    static UIElement Row(ImageSource icon, string name, string ver, string desc, string cat, bool enabled, Pitch? pitch, SigResult? sig, string author, UIElement? extra, params Button[] buttons)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -687,7 +861,7 @@ public sealed class LauncherWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var left = new StackPanel { Opacity = enabled ? 1 : 0.5 };
-        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        var head = new WrapPanel();   // 右边按钮多、宽度不够时，作者和分类换到下一行，不被切掉
         head.Children.Add(new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Fg });
         head.Children.Add(new TextBlock { Text = ver, FontSize = 12, Foreground = Mute, Margin = new Thickness(8, 4, 0, 0) });
         if (!string.IsNullOrWhiteSpace(author))
@@ -702,6 +876,7 @@ public sealed class LauncherWindow : Window
         var d = new TextBlock { Text = desc, Foreground = Mute, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 12, 0) };
         if (pitch != null) { d.MaxHeight = 40; d.TextTrimming = TextTrimming.CharacterEllipsis; d.ToolTip = desc; }
         left.Children.Add(d);
+        if (extra != null) left.Children.Add(extra);
         var img = new System.Windows.Controls.Image { Source = icon, Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = enabled ? 1 : 0.45 };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         Grid.SetColumn(img, 0); grid.Children.Add(img);

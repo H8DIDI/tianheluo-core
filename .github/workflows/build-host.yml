@@ -58,6 +58,9 @@ jobs:
       - name: Unit tests (host self-update)
         run: dotnet run --project tests/UpdateTests -c Release
 
+      - name: Unit tests (plugin center fuzzy search)
+        run: dotnet run --project tests/SearchTest -c Release
+
       # ---- 签名（SignPath Foundation 通过后启用）----
       # - uses: actions/upload-artifact@v4
       #   id: unsigned-binaries
