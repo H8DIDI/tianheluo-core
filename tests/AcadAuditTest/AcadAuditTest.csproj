@@ -4,5 +4,6 @@
   <ItemGroup><Compile Include="..\..\plugins-acad\dwg-audit\Rules.cs" /><Compile Include="..\..\plugins-acad\dwg-audit\Cloud.cs" /><Compile Include="..\..\plugins-acad\well-extract\WellRules.cs" />  <Compile Include="..\..\plugins-acad\frame-plot\FrameRules.cs" />
     <Compile Include="..\..\plugins-acad\_shared\XlsxLite.cs" /><Compile Include="..\..\plugins-acad\table-sync\TableRules.cs" /><Compile Include="..\..\plugins-acad\point-mark\PointRules.cs" />
     <Compile Include="..\..\plugins-acad\text-tools\TextRules.cs" />
-    <Compile Include="..\..\plugins-acad\block-tools\BlockRules.cs" /></ItemGroup>
+    <Compile Include="..\..\plugins-acad\block-tools\BlockRules.cs" />
+    <Compile Include="..\..\plugins-acad\quantity\QtyRules.cs" /></ItemGroup>
 </Project>
