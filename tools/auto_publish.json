@@ -148,7 +148,8 @@
     "halftone-sel",
     "room-callouts",
     "cmd-search",
-    "bank-cable"
+    "bank-cable",
+    "sprinkler-layout"
   ],
   "dotnet": [
     "bank-break",

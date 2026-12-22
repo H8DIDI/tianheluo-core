@@ -145,6 +145,7 @@ PLUGINS = {
     "房间放大平面批量建": ("room-callouts", "视图与显示", "索"),
     "命令搜索": ("cmd-search", "工位小工具", "搜"),
     "电缆占孔与长度统计": ("bank-cable", "井与管线", "缆"),
+    "喷淋布点与连管": ("sprinkler-layout", "管线调整", "喷"),
 }
 
 INCLUDE_RE = re.compile(r"^# @include (\S+)\s*$", re.M)
