@@ -84,7 +84,7 @@ internal static class HotLoader
         {
             var inner = ex is TargetInvocationException { InnerException: not null } t ? t.InnerException! : ex;
             TaskDialog.Show("天河落 · 插件出错：" + p.Manifest.Name, inner.ToString());
-            message = inner.Message;
+            // 上面已经弹过说明：不再写 message，否则 Revit 会接着弹一个「错误 - 不能忽略」框
             return Result.Failed;
         }
 #if NETFRAMEWORK

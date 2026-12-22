@@ -168,7 +168,7 @@ internal static class PyRunner
             SaveLog(p, stream, detail);
             Drop(p.Manifest.Id);   // 出错后不复用这套引擎，下次全新开始
             TaskDialog.Show("天河落 · 脚本出错：" + p.Manifest.Name, detail);
-            message = ex.Message;
+            // 上面已经弹过说明：不再写 message，否则 Revit 会接着弹一个「错误 - 不能忽略」框
             return Result.Failed;
         }
         finally { UIApp = null; }
