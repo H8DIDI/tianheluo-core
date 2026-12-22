@@ -183,23 +183,83 @@ public static class HostUpdater
         {
             var p = Pending();
             if (p == null || !Version.TryParse(p.Version, out var v) || Norm(v) <= Current) return false;
-
-            Directory.CreateDirectory(UpdatesDir);
-            var script = Path.Combine(UpdatesDir, "apply-update.ps1");
-            using (var s = typeof(HostUpdater).Assembly.GetManifestResourceStream("THL.Host.apply-update.ps1")
-                   ?? throw new InvalidOperationException("缺少内置的 apply-update.ps1"))
-            using (var f = File.Create(script)) s.CopyTo(f);
-            // 带 BOM，Windows PowerShell 5.1 才会按 UTF-8 读中文
-            var txt = File.ReadAllText(script);
-            File.WriteAllText(script, txt, new System.Text.UTF8Encoding(true));
-
-            var args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" " +
-                       $"-RevitPid {System.Diagnostics.Process.GetCurrentProcess().Id} -Staging \"{p.Staging}\" -Target \"{TargetDir}\" " +
-                       $"-Version \"{p.Version}\" -Log \"{Path.Combine(Store.Root, "logs", "update.log")}\" " +
-                       $"-Backup \"{Path.Combine(UpdatesDir, "backup")}\" -Pending \"{PendingPath}\"";
-            Process.Start(new ProcessStartInfo("powershell.exe", args) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
+            StartApplier(p.Staging, p.Version, PendingPath, 300);
             return true;
         }
         catch { return false; }
     }
+
+    /// <summary>启动一个独立的 PowerShell：等 Revit 退出后把 staging 里的宿主换上去，失败自动回滚。</summary>
+    static void StartApplier(string staging, string version, string pendingPath, int waitSeconds)
+    {
+        Directory.CreateDirectory(UpdatesDir);
+        var script = Path.Combine(UpdatesDir, "apply-update.ps1");
+        using (var s = typeof(HostUpdater).Assembly.GetManifestResourceStream("THL.Host.apply-update.ps1")
+               ?? throw new InvalidOperationException("缺少内置的 apply-update.ps1"))
+        using (var f = File.Create(script)) s.CopyTo(f);
+        // 带 BOM，Windows PowerShell 5.1 才会按 UTF-8 读中文
+        var txt = File.ReadAllText(script);
+        File.WriteAllText(script, txt, new System.Text.UTF8Encoding(true));
+
+        var args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" " +
+                   $"-RevitPid {System.Diagnostics.Process.GetCurrentProcess().Id} -Staging \"{staging}\" -Target \"{TargetDir}\" " +
+                   $"-Version \"{version}\" -Log \"{Path.Combine(Store.Root, "logs", "update.log")}\" " +
+                   $"-Backup \"{Path.Combine(UpdatesDir, "backup")}\" -Pending \"{pendingPath}\" -WaitSeconds {waitSeconds}";
+        Process.Start(new ProcessStartInfo("powershell.exe", args) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
+    }
+
+    /// <summary>待安装的更新是上次打开 Revit 时下载的，却还没装上（PowerShell 被公司策略或安全软件拦了、文件被占用）。</summary>
+    public static bool IsStuck(PendingUpdate p)
+    {
+        try { return DateTime.Parse(p.Created, null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime() < Process.GetCurrentProcess().StartTime.ToUniversalTime(); }
+        catch { return false; }
+    }
+
+#if !THL_ACAD
+    // ---------------------------------------------------------------- 4) 退回上一版
+    /// <summary>更新时留下的备份里，比当前旧的最近一份；没有返回 null。</summary>
+    public static (string Dir, string Version)? LatestBackup() => LatestBackup(TargetDir);
+    internal static (string Dir, string Version)? LatestBackup(string targetDir)
+    {
+        try
+        {
+            foreach (var d in Directory.GetDirectories(targetDir, "THL.old-*").OrderByDescending(x => x, StringComparer.Ordinal))
+            {
+                var dll = Path.Combine(d, "THL.Host.dll");
+                if (!File.Exists(dll) || !File.Exists(Path.Combine(d, "THL.addin"))) continue;
+                Version v;
+                try { v = Norm(AssemblyName.GetAssemblyName(dll).Version ?? new Version(0, 0, 0)); } catch { continue; }
+                if (v < Current) return (d, v.ToString(3));
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    /// <summary>按「更新」的同一套流程换回备份的那一版：Revit 关闭后执行，最多等 12 小时。</summary>
+    public static bool LaunchRollback(string backupDir, string version)
+    {
+        try
+        {
+            StartApplier(StageRollback(backupDir, version), version, Path.Combine(UpdatesDir, "rollback.json"), 12 * 3600);
+            ClearPending();
+            return true;
+        }
+        catch { return false; }
+    }
+
+    internal static string StageRollback(string backupDir, string version)
+    {
+        var staging = Path.Combine(UpdatesDir, "rollback-" + version);
+        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        foreach (var f in Directory.GetFiles(backupDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = f.Substring(backupDir.TrimEnd(Path.DirectorySeparatorChar).Length + 1);
+            var dest = rel == "THL.addin" ? Path.Combine(staging, rel) : Path.Combine(staging, "THL", rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(f, dest, true);
+        }
+        return staging;
+    }
+#endif
 }

@@ -513,7 +513,8 @@ public sealed class LauncherWindow : Window
         AddRows(items, c =>
         {
             string label; bool can = true; bool primary = true;
-            if (!installed.TryGetValue(c.Id, out var local)) label = "安装";
+            if (c.HostApi > Store.HostApiVersion) { label = "需先更新宿主"; can = false; primary = false; }
+            else if (!installed.TryGetValue(c.Id, out var local)) label = "安装";
             else if (Store.IsNewer(c.Version, local)) label = "更新到 v" + c.Version;
             else { label = "已是最新"; can = false; primary = false; }
             var btn = MakeButton(label, primary); btn.IsEnabled = can;
@@ -538,6 +539,7 @@ public sealed class LauncherWindow : Window
             _catalogTask = Task.Run(async () =>
             {
                 var cat = await Store.FetchCatalogAsync();
+                _ = Task.Run(RuntimePack.EnsureAsync);   // 清单指定了新的在线兼容层就后台下载，不耽误显示商店
                 var counts = await Store.FetchDownloadCountsAsync();
                 return (cat, counts);
             });
@@ -589,7 +591,7 @@ public sealed class LauncherWindow : Window
     }
 
     CatalogItem? UpdateFor(Installed p)
-        => _catalog?.FirstOrDefault(c => c.Id == p.Manifest.Id && Store.IsNewer(c.Version, p.Manifest.Version));
+        => _catalog?.FirstOrDefault(c => c.Id == p.Manifest.Id && c.HostApi <= Store.HostApiVersion && Store.IsNewer(c.Version, p.Manifest.Version));
 
     /// <summary>同时检查宿主和插件的新版本。silent=自动检查（出错不打扰）。</summary>
     async Task CheckAllAsync(bool silent)
@@ -636,7 +638,9 @@ public sealed class LauncherWindow : Window
 #if THL_ACAD
             _bannerText.Text = $"宿主更新 v{pending.Version} 已下载，关闭 AutoCAD 后会自动安装（当前 v{HostUpdater.Current}）。";
 #else
-            _bannerText.Text = $"宿主更新 v{pending.Version} 已下载，关闭 Revit 后会自动安装（当前 v{HostUpdater.Current}）。";
+            _bannerText.Text = HostUpdater.IsStuck(pending)
+                ? $"宿主更新 v{pending.Version} 上次没有装上（可能被安全软件拦截，或还有别的 Revit 开着）。请关闭所有 Revit 窗口再等一分钟；还不行就从 tianheluo.com 下载安装程序覆盖安装，插件和设置会保留。"
+                : $"宿主更新 v{pending.Version} 已下载，关闭 Revit 后会自动安装（当前 v{HostUpdater.Current}）。";
 #endif
             _bannerBtn.Visibility = Visibility.Collapsed; _banner.Visibility = Visibility.Visible; return;
         }
@@ -645,6 +649,12 @@ public sealed class LauncherWindow : Window
             var notes = string.IsNullOrWhiteSpace(_hostRelease.Notes) ? "" : "　" + _hostRelease.Notes;
             _bannerText.Text = $"宿主有新版本 v{_hostRelease.Version}（当前 v{HostUpdater.Current}）。{notes}";
             _bannerBtn.Visibility = Visibility.Visible; _bannerBtn.IsEnabled = true; _banner.Visibility = Visibility.Visible; return;
+        }
+        var notice = Store.Settings.Notice?.Trim() ?? "";
+        if (notice.Length > 0)
+        {
+            _bannerText.Text = notice.Length > 200 ? notice.Substring(0, 200) + "…" : notice;
+            _bannerBtn.Visibility = Visibility.Collapsed; _banner.Visibility = Visibility.Visible; return;
         }
         _banner.Visibility = Visibility.Collapsed;
     }

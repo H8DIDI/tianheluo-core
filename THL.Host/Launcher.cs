@@ -79,6 +79,7 @@ internal static class HotLoader
             return cmd.Execute(data, ref message, elements);
         }
 #endif
+        catch (Exception ex) when (PyRunner.IsUserCancel(ex)) { return Result.Cancelled; }   // 选构件时按了 Esc
         catch (Exception ex)
         {
             var inner = ex is TargetInvocationException { InnerException: not null } t ? t.InnerException! : ex;
