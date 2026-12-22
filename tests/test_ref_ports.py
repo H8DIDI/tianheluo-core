@@ -1055,5 +1055,21 @@ check("callout 外扩", ns["callout_box"](0, 0, 10, 5, 1) == (-1, -1, 11, 6))
 t = set(["A-放大平面"])
 check("callout 重名", ns["unique_name"]("A-放大平面", t) == "A-放大平面(2)")
 
+# 命令搜索
+ns = load("cmd-search")
+exec(compile((SRC / "_shared" / "pinyin_lite.py").read_text(encoding="utf-8"), "pinyin_lite", "exec"), ns)
+its = [{"key": "revit:" + k, "kind": "revit", "name": v[0], "alias": v[1], "en": ns["split_camel"](k), "keys": "AL" if k == "Align" else ""}
+       for k, v in ns["parse_names"](ns["NAMES"]).items()]
+its.append({"key": "thl:road", "kind": "thl", "name": "道路生成", "alias": "", "en": "road-builder", "keys": ""})
+for it in its:
+    it["idx"] = ns["build_index"](it)
+top = lambda q, h={}: ([x["name"] for x in ns["search"](its, q, h)] + [""])[0]
+check("cmd 中文/拼音/首字母/快捷键/英文", [top(q) for q in ("对齐", "duiqi", "dq", "al", "align")] == ["对齐"] * 5, [top(q) for q in ("对齐", "duiqi", "dq", "al", "align")])
+check("cmd 别名和词序", top("撤销") == "放弃" and top("导出cad") == "导出 DWG" and top("生成道路") == "道路生成" and top("kejianxing") == "可见性/图形")
+h = ns["record_use"](ns["record_use"]({}, "revit:Align"), "thl:road")
+check("cmd 最近使用", h == {"count": {"revit:Align": 1, "thl:road": 1}, "recent": ["thl:road", "revit:Align"]} and top("", h) == "道路生成", h)
+check("cmd 槽位", ns["slot_of_ribbon_id"]("CustomCtrl_%CustomCtrl_%天河落%已装插件%THL_Slot05") == 5 and ns["slot_of_ribbon_id"]("ID_ALIGN") is None)
+check("cmd 文字整理", ns["clean_text"]("对齐\r\n标注") == "对齐标注" and ns["clean_text"]("Trim\nEnd") == "Trim End")
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
