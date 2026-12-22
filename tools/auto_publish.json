@@ -174,7 +174,21 @@
     "match-props",
     "schedule-kit",
     "layer-text",
-    "param-audit"
+    "param-audit",
+    "keynote-edit",
+    "dim-line",
+    "dim-tidy",
+    "spot-batch",
+    "anno-copy",
+    "style-merge",
+    "note-kit",
+    "text-io",
+    "quick-section",
+    "vis-across",
+    "why-hidden",
+    "view-marks",
+    "view-batch",
+    "view-sync"
   ],
   "dotnet": [
     "bank-break",

@@ -100,31 +100,35 @@ def entry(mf, pkg, store, r2020):
 
 # 商店里手工调过的展示字段：线上已有就保留，不被打包脚本的默认值（空串 / 空列表 / 首行描述）盖掉
 KEEP_IF_SET = ("name", "summary", "features", "color", "author", "license", "homepage", "pitch", "en", "source", "status", "maturity")
+FRESH_KEYS = ("name", "summary", "features", "pitch")
 
 
-def merge_entry(old, new):
-    """新条目以 new 为准（版本、包、哈希、适用 Revit 等），展示字段线上有就沿用 old 的。"""
+def merge_entry(old, new, fresh=False):
+    """新条目以 new 为准（版本、包、哈希、适用 Revit 等），展示字段线上有就沿用 old 的。
+    fresh：store.json 写了 "textVersion" 且等于本次版本（功能变了、文案跟着重写），名字和文案用新的。"""
     if not old:
         return new
     out = dict(old)
     out.update({k: v for k, v in new.items() if v not in ("", [], None)})
     for k in KEEP_IF_SET:
+        if fresh and k in FRESH_KEYS and new.get(k):
+            continue
         if old.get(k) not in (None, "", []):
             out[k] = old[k]
     return out
 
 
-def upsert(catalog_path, new_entry, fallback=None):
+def upsert(catalog_path, new_entry, fallback=None, fresh=False):
     """写进商店清单。这份清单里还没有这个插件时，展示字段从 fallback（另一份清单里的同 id 条目）沿用。"""
     raw = catalog_path.read_text(encoding="utf-8")
     data = json.loads(raw)
     ps = data["plugins"]
     for i, p in enumerate(ps):
         if p["id"] == new_entry["id"]:
-            ps[i] = merge_entry(p, new_entry)
+            ps[i] = merge_entry(p, new_entry, fresh)
             break
     else:
-        ps.append(merge_entry(fallback, new_entry) if fallback else new_entry)
+        ps.append(merge_entry(fallback, new_entry, fresh) if fallback else new_entry)
     catalog_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + ("\n" if raw.endswith("\n") else ""), encoding="utf-8")
 
 
@@ -171,6 +175,7 @@ def main():
             continue
         sf = ROOT / "python-src" / pid / "store.json"
         store = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else {}
+        fresh = store.get("textVersion") == mf["version"]
         for sub, r2020 in (("dl", False), ("dl/r2020", True)):
             d = SITE / sub
             d.mkdir(parents=True, exist_ok=True)
@@ -178,10 +183,10 @@ def main():
                 old.unlink()
             (d / pkg.name).write_bytes(pkg.read_bytes())
             other = find(SITE / ("plugins.json" if r2020 else "plugins2020.json"), pid)
-            upsert(SITE / ("plugins2020.json" if r2020 else "plugins.json"), entry(mf, d / pkg.name, store, r2020), other)
+            upsert(SITE / ("plugins2020.json" if r2020 else "plugins.json"), entry(mf, d / pkg.name, store, r2020), other, fresh)
         cf = SITE / "content" / "plugins" / f"{pid}.json"
         content = {k: store[k] for k in CONTENT_KEYS if k in store}
-        if content and not cf.exists():
+        if content and (fresh or not cf.exists()):
             cf.parent.mkdir(parents=True, exist_ok=True)
             cf.write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if published and not dry:
