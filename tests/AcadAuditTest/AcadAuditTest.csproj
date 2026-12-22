@@ -11,5 +11,6 @@
     <Compile Include="..\..\plugins-acad\dwg-compare\CompareRules.cs" />
     <Compile Include="..\..\plugins-acad\line-tools\LineRules.cs" />
     <Compile Include="..\..\plugins-acad\long-section\ProfRules.cs" />
-    <Compile Include="..\..\plugins-acad\frame-plot\StampRules.cs" /></ItemGroup>
+    <Compile Include="..\..\plugins-acad\frame-plot\StampRules.cs" />
+    <Compile Include="..\..\plugins-acad\dwg-audit\NoteRules.cs" /></ItemGroup>
 </Project>

@@ -82,6 +82,11 @@ def ver_tuple(v):
     return tuple(int(x) for x in v.split("."))
 
 
+# 插件中心和功能区里分类的顺序和颜色；没列的分类排在后面
+GROUPS = [("出图", "#F97316"), ("审图", "#EF4444"), ("批量处理", "#6366F1"), ("图块与图层", "#8B5CF6"),
+          ("标注与坐标", "#0EA5E9"), ("数据提取", "#14B8A6"), ("表格与数据", "#22C55E")]
+
+
 def size_text(n):
     return f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{max(1, round(n / 1024))} KB"
 
@@ -107,6 +112,7 @@ def upsert_catalog(m, pkg):
         "sha256": h, "size": size_text(pkg.stat().st_size), "date": TODAY,
         "glyph": m.get("glyph", ""), "color": m.get("color", ""), "tier": "official", "author": "didi",
     }
+    data["groups"] = [{"name": n, "color": c} for n, c in GROUPS]
     ps = data.setdefault("plugins", [])
     for i, p in enumerate(ps):
         if p["id"] == m["id"]:
