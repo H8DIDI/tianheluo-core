@@ -207,6 +207,7 @@
   "acad": [
     "dwg-audit",
     "well-extract",
-    "frame-plot"
+    "frame-plot",
+    "table-sync"
   ]
 }
