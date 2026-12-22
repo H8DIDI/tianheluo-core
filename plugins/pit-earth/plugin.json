@@ -1,0 +1,15 @@
+{
+  "id": "pit-earth",
+  "name": "基坑土方量",
+  "version": "0.1.0",
+  "description": "选中基础、底板、集水井或坑底轮廓线，按工作面和放坡系数算挖方、回填和外运量，自然地面可以用模型里的地形。\n几个坑挨得近、放坡互相重叠时，重叠的土只算一次。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PitEarth.dll",
+  "entry": "KaifaTools.Commands.PitEarthCommand",
+  "glyph": "坑",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

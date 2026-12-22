@@ -1,8 +1,9 @@
-using System.IO.Compression;
 using KaifaTools.BankBuild;
+using KaifaTools.BoqCode;
 using KaifaTools.Cable3d;
 using KaifaTools.CircuitKit;
 using KaifaTools.Coverage;
+using KaifaTools.CutList;
 using KaifaTools.ElemSplit;
 using KaifaTools.GridTools;
 using KaifaTools.InsulBatch;
@@ -11,11 +12,17 @@ using KaifaTools.LineBuild;
 using KaifaTools.MepIso;
 using KaifaTools.PanelSld;
 using KaifaTools.PatternMaker;
+using KaifaTools.PitEarth;
+using KaifaTools.RebarList;
 using KaifaTools.SizeTypes;
 using KaifaTools.SlabSlope;
 using KaifaTools.StairQuick;
+using KaifaTools.StairRebar;
+using KaifaTools.SteelDetail;
 using KaifaTools.StudFrame;
 using KaifaTools.SweepBuild;
+using KaifaTools.TrussBuild;
+using System.IO.Compression;
 
 int fail = 0;
 void Check(string name, bool ok, object? got = null) { Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (ok ? "" : "  得到：" + got)); if (!ok) fail++; }
@@ -99,6 +106,22 @@ Check("踢面数", StairMath.Risers(3000, 165, true) == 20 && StairMath.Risers(3
     var none = new List<(P2, P2)>(); var e = new Eye { At = new P2(0, 0), Far = 10 }; Check("无遮挡是整圆", Near(Geo.Area(CoverMath.See(e, none)) / (Math.PI * 100), 1, 0.01)); var f = new Eye { At = new P2(0, 0), Far = 10, Fov = Math.PI / 2, Dir = Math.PI }; Check("扇形四分之一", Near(Geo.Area(CoverMath.See(f, none)) / (Math.PI * 25), 1, 0.01)); Check("扇形朝向跨 ±180°", CoverMath.Sees(f, new P2(-5, -1), none) && CoverMath.Sees(f, new P2(-5, 1), none) && !CoverMath.Sees(f, new P2(5, 0), none));
     var box = Sq(-3, -3, 6, 6); var room = Enumerable.Range(0, 4).Select(i => (box[i], box[(i + 1) % 4])).ToList(); Check("四面墙里正好是房间", Near(Geo.Area(CoverMath.See(e, room)), 36, 0.05), Geo.Area(CoverMath.See(e, room)));
     var w = new List<(P2, P2)> { (new P2(4, -2), new P2(4, 2)) }; var see = CoverMath.See(e, w); Check("墙后看不到、墙边看得到", !CoverMath.Sees(e, new P2(6, 0), w) && CoverMath.Sees(e, new P2(6, 4), w) && !Geo.Inside(new P2(6, 0), see) && Geo.Inside(new P2(3.9, 0), see)); var rnd = new Random(3); int bad = 0; for (int i = 0; i < 2000; i++) { var p = new P2(rnd.NextDouble() * 20 - 10, rnd.NextDouble() * 20 - 10); if (Geo.Dist(p, see) < 0.06) continue; if (CoverMath.Sees(e, p, w) != Geo.Inside(p, see)) bad++; } Check("范围多边形和逐点判断一致", bad == 0, bad); Check("近处盲区", !CoverMath.Sees(new Eye { Far = 10, Near = 2 }, new P2(1, 0), none));
+}
+// ───────────── 结构与算量 ─────────────
+{
+    var bars = new List<Bar>(); void B(double l, int n) { for (int i = 0; i < n; i++) bars.Add(new Bar { Len = l }); } B(5000, 2); B(4000, 2); B(3000, 6); B(2000, 1); var r = CutMath.Nest(bars, new[] { 12000.0 }, 0, out var big); Check("套裁：38 m 用 4 根以内", r.Count == 4 && r.Sum(x => x.Cuts.Count) == 11 && big.Count == 0, r.Count); Check("每根不超长", r.All(x => x.Cuts.Sum(q => q.Len) <= 12000));
+    bars.Clear(); B(6000, 2); B(13000, 1); r = CutMath.Nest(bars, new[] { 12000.0, 9000 }, 3, out big); Check("锯缝挤掉一根、换短定尺、超长单列", r.Count == 2 && r.All(x => x.Len == 9000) && big.Count == 1, string.Join(",", r.Select(x => x.Len))); var rnd = new Random(1); bars.Clear(); for (int i = 0; i < 300; i++) B(rnd.Next(300, 6000), 1); r = CutMath.Nest(bars, new[] { 12000.0 }, 3, out _); double lo = bars.Sum(b => b.Len) / 12000; Check("300 根随机长度接近下限", r.Count <= Math.Ceiling(lo) + 2 && r.Sum(x => x.Cuts.Count) == 300 && r.All(x => x.Used <= 12000 + 1e-6 && Near(x.Used, x.Cuts.Sum(q => q.Len) + 3 * (x.Cuts.Count - 1))), $"{r.Count} / {lo:0.0}");
+    (double, double, double)[] a = { (0, 0, 0), (100, 0, 0), (100, 2000, 0), (400, 2000, 0) }, a2 = { (400, 2000, 50), (100, 2000, 50), (100, 0, 50), (0, 0, 50) }, a3 = { (0, 0, 0), (100, 0, 0), (100, 2100, 0), (400, 2100, 0) }; Check("钢筋反着读是同一种", RebarMath.Key(12, a, 5) == RebarMath.Key(12, a2, 5)); Check("长度不同、直径不同分开", RebarMath.Key(12, a, 5) != RebarMath.Key(12, a3, 5) && RebarMath.Key(12, a, 5) != RebarMath.Key(14, a, 5)); var fl = RebarMath.Flat(a2); Check("摊平后各段长不变、长段放平", Near((fl[1] - fl[0]).Len, 300) && Near((fl[2] - fl[1]).Len, 2000) && Near(fl[1].Y, fl[2].Y)); var ft = RebarMath.Fit(fl, 46, 7); Check("简图不出框", ft.All(p => Math.Abs(p.X) <= 23.01 && Math.Abs(p.Y) <= 3.51), string.Join(",", ft)); Check("直筋简图", RebarMath.Fit(RebarMath.Flat(new[] { (0.0, 0.0, 0.0), (0, 0, 3000) }), 46, 7).All(p => Near(p.Y, 0)));
+    var ly = StairRebarMath.Lay(3000, 120, 15, 12, 8, 250, 150, 0.25); Check("梯板钢筋上下层不打架", ly.Count == 6 && ly.All(l => l.H > 15 && l.H < 105) && Near(ly[1].H - ly[0].H, 10) && ly[2].H - ly[1].H > 0); Check("通长筋", StairRebarMath.Lay(3000, 120, 15, 12, 8, 250, 150, 0.5).Count == 4); Check("太薄报错", Throws(() => StairRebarMath.Lay(3000, 60, 15, 12, 8, 0, 0, 0))); Check("根数", StairRebarMath.Count(1200, 150) == 9 && StairRebarMath.Count(1210, 150) == 10);
+    for (int sh = 0; sh < 5; sh++) for (int w = 0; w < 6; w++) { var t = TrussMath.Make(sh, w, 12000, 8, 1500, sh == 2 ? 0 : 500, 20); bool dup = t.Where((x, i) => t.Take(i).Any(y => (x.A - y.A).Len + (x.B - y.B).Len < 1 || (x.A - y.B).Len + (x.B - y.A).Len < 1)).Any(), zero = t.Any(x => (x.A - x.B).Len < 1); if (dup || zero || t.Count(x => x.Kind == 1) != 8) Check($"桁架 {TrussMath.Shapes[sh]} {TrussMath.Webs[w]}", false, (dup, zero, t.Count)); } Check("平行弦普拉特杆件数", TrussMath.Make(0, 0, 12000, 8, 1500, 0).Count == 8 + 8 + 9 + 8); Check("普拉特斜杆朝跨中向下", TrussMath.Make(0, 0, 12000, 8, 1500, 0).Where(x => x.Kind == 3 && x.B.X <= 6000).All(x => x.A.Y > x.B.Y)); Check("起拱", Near(TrussMath.Make(0, 0, 12000, 8, 1500, 0, 30).Where(x => x.Kind == 1).Max(x => x.B.Y), 30)); Check("奇数节间的三角屋架报错", Throws(() => TrussMath.Make(2, 0, 12000, 7, 1500, 0)));
+    P2 Q(double x, double y) => new P2(x, y); var ib = new List<P2> { Q(-100, -200), Q(100, -200), Q(100, -187), Q(4, -187), Q(4, 187), Q(100, 187), Q(100, 200), Q(-100, 200), Q(-100, 187), Q(-4, 187), Q(-4, -187), Q(-100, -187) }; var sc = SteelMath.Read(ib); Check("读工字钢 400×200×8×13", sc != null && Near(sc.H, 400) && Near(sc.B, 200) && Near(sc.Tw, 8) && Near(sc.Tf, 13), sc is null ? "空" : (sc.H, sc.B, sc.Tw, sc.Tf)); Check("矩形、槽钢不认", SteelMath.Read(Sq(0, 0, 100, 200)) is null && SteelMath.Read(new List<P2> { Q(0, 0), Q(80, 0), Q(80, 10), Q(8, 10), Q(8, 190), Q(80, 190), Q(80, 200), Q(0, 200) }) is null); var rb = SteelMath.Rib(sc!, true, 5, 25, false); Check("加劲肋面积和范围", Near(Math.Abs(Geo.Area(rb)), 91 * 374 - 625) && rb.All(p => p.X >= 4 - 1e-9 && p.X <= 95 && Math.Abs(p.Y) <= 187), Geo.Area(rb)); Check("两侧对称", Near(Math.Abs(Geo.Area(SteelMath.Rib(sc!, false, 5, 25, false))), Math.Abs(Geo.Area(rb)))); Check("螺栓孔", SteelMath.Holes(0, 0, 400, 100, 3, 50).Count == 6 && Near(SteelMath.Holes(0, 0, 400, 100, 3, 50).Max(p => p.Y), 150));
+    Pit P0(double x, double s) => new Pit { Base = Sq(x, 0, 10, 8), Bottom = -3, Slope = s }; var one = new List<Pit> { P0(0, 0) }; PitMath.Dig(one, _ => 0, 0.25, 3); Check("直壁坑", Near(one[0].Vol, 240, 0.5), one[0].Vol); var sl = new List<Pit> { P0(0, 0.5) }; PitMath.Dig(sl, _ => 0, 0.2, 3); double rnk = 10 * 8 * 3 + 36 * 0.5 * 9 / 2 + Math.PI * 0.25 * 27 / 3; Check("放坡坑（圆角）", Near(sl[0].Vol / rnk, 1, 0.003), (sl[0].Vol, rnk)); Check("和棱台公式接近", Near(sl[0].Vol / PitMath.Frustum(10, 8, 3, 0.5), 1, 0.02), PitMath.Frustum(10, 8, 3, 0.5)); var two = new List<Pit> { P0(0, 0.5), P0(0, 0.5) }; PitMath.Dig(two, _ => 0, 0.2, 3); Check("完全重叠只算一次", Near(two.Sum(p => p.Vol), sl[0].Vol)); var tp = new List<Pit> { P0(0, 0) }; PitMath.Dig(tp, p => p.X * 0.1, 0.25, 5); Check("斜地面", Near(tp[0].Vol, 80 * 3.5, 0.6), tp[0].Vol); Check("没有地形数据", PitMath.Dig(new List<Pit> { P0(0, 0) }, _ => null, 0.5, 3) > 0);
+    var it = BoqMath.Parse(Csv.Parse("清单编码,名称,单位,类别,类型包含,系数\r\n010502001,矩形柱,m³,结构柱,C30|C35,1\r\n010502002,其他柱,立方米,结构柱,,1.02\r\n,空行,m,,,\r\n")); Check("清单表", it.Count == 2 && it[0].Unit == "m3" && it[1].Factor == 1.02); Check("清单规则", BoqMath.Find(it, "结构柱", "矩形：C35 500", "", "")!.Code == "010502001" && BoqMath.Find(it, "结构柱", "圆形", "", "")!.Code == "010502002" && BoqMath.Find(it, "墙", "C30", "", "") is null); Check("清单表报错", Throws(() => BoqMath.Parse(Csv.Parse("名称,单位\r\na,m"))) && Throws(() => BoqMath.Parse(Csv.Parse("编码,单位\r\na,光年"))));
+}
+// ───────────── 三角网 ─────────────
+{
+    var rnd = new Random(5); var ps = Enumerable.Range(0, 800).Select(_ => new P2(rnd.NextDouble() * 100, rnd.NextDouble() * 60)).ToList(); var tr = Tin.Delaunay(ps); double ar = tr.Sum(t => (ps[t.B] - ps[t.A]).Cross(ps[t.C] - ps[t.A]) / 2); Check("三角网铺满凸包", Near(ar / Math.Abs(Geo.Area(Geo.Hull(ps))), 1, 0.003), ar / Math.Abs(Geo.Area(Geo.Hull(ps)))); double Zf(P2 p) => 0.1 * p.X + 0.2 * p.Y + 5; var tin = new Tin(tr.Select(t => new Tri(ps[t.A], Zf(ps[t.A]), ps[t.B], Zf(ps[t.B]), ps[t.C], Zf(ps[t.C])))); int bad = 0; for (int i = 0; i < 500; i++) { var p = new P2(10 + rnd.NextDouble() * 80, 10 + rnd.NextDouble() * 40); if (tin.Z(p) is not { } z || !Near(z, Zf(p), 1e-6)) bad++; } Check("平面上插值准确", bad == 0, bad); Check("范围外没有高度", tin.Z(new P2(-50, 0)) is null);
+    var gd = new List<P2>(); for (int i = 0; i < 21; i++) for (int j = 0; j < 21; j++) gd.Add(new P2(i * 5, j * 5)); var tg = Tin.Delaunay(gd); Check("规则网格也能铺满", Near(tg.Sum(t => (gd[t.B] - gd[t.A]).Cross(gd[t.C] - gd[t.A]) / 2), 10000, 1) && tg.Count == 800, tg.Count);
 }
 Console.WriteLine(fail == 0 ? "全部通过" : $"{fail} 项失败"); return fail;
 

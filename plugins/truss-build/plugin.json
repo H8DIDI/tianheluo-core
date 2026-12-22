@@ -1,0 +1,15 @@
+{
+  "id": "truss-build",
+  "name": "桁架生成",
+  "version": "0.1.0",
+  "description": "选中一条线，填高度和节间数，就生成一榀桁架；上下弦、竖杆、斜杆可以各选截面，还能一次并列多榀。\n杆件都是普通的结构框架构件，能单独改截面、能算量，不依赖桁架族。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "TrussBuild.dll",
+  "entry": "KaifaTools.Commands.TrussBuildCommand",
+  "glyph": "桁",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}

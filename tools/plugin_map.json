@@ -554,6 +554,13 @@
     "cable-3d": {"group": "机电管线", "status": "beta"},
     "circuit-kit": {"group": "机电管线", "status": "beta"},
     "panel-sld": {"group": "机电管线", "status": "beta"},
-    "coverage": {"group": "机电管线", "status": "beta"}
+    "coverage": {"group": "机电管线", "status": "beta"},
+    "rebar-list": {"group": "结构与钢筋", "status": "beta"},
+    "stair-rebar": {"group": "结构与钢筋", "status": "beta"},
+    "truss-build": {"group": "结构与钢筋", "status": "beta"},
+    "steel-detail": {"group": "结构与钢筋", "status": "beta"},
+    "cut-list": {"group": "工程量统计", "status": "beta"},
+    "pit-earth": {"group": "工程量统计", "status": "beta"},
+    "boq-code": {"group": "工程量统计", "status": "beta"}
   }
 }

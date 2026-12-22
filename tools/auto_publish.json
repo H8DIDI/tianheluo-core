@@ -274,7 +274,14 @@
     "cable-3d",
     "circuit-kit",
     "panel-sld",
-    "coverage"
+    "coverage",
+    "rebar-list",
+    "stair-rebar",
+    "truss-build",
+    "steel-detail",
+    "cut-list",
+    "pit-earth",
+    "boq-code"
   ],
   "acad": [
     "dwg-audit",

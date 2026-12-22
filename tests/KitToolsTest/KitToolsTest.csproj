@@ -19,5 +19,13 @@
     <Compile Include="..\..\plugins\circuit-kit\CircuitMath.cs" Link="CircuitMath.cs" />
     <Compile Include="..\..\plugins\panel-sld\SldMath.cs" Link="SldMath.cs" />
     <Compile Include="..\..\plugins\coverage\CoverMath.cs" Link="CoverMath.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitTin.cs" Link="KitTin.cs" />
+    <Compile Include="..\..\plugins\rebar-list\RebarMath.cs" Link="RebarMath.cs" />
+    <Compile Include="..\..\plugins\stair-rebar\StairRebarMath.cs" Link="StairRebarMath.cs" />
+    <Compile Include="..\..\plugins\truss-build\TrussMath.cs" Link="TrussMath.cs" />
+    <Compile Include="..\..\plugins\steel-detail\SteelMath.cs" Link="SteelMath.cs" />
+    <Compile Include="..\..\plugins\cut-list\CutMath.cs" Link="CutMath.cs" />
+    <Compile Include="..\..\plugins\pit-earth\PitMath.cs" Link="PitMath.cs" />
+    <Compile Include="..\..\plugins\boq-code\BoqMath.cs" Link="BoqMath.cs" />
   </ItemGroup>
 </Project>
