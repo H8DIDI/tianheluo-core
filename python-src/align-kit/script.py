@@ -65,7 +65,7 @@ import System.Drawing as SD
 # @include _shared/rv_kit.py
 import random
 from Autodesk.Revit.UI.Selection import ObjectType
-from Autodesk.Revit.Exceptions import OperationCanceledException
+from Autodesk.Revit.Exceptions import InvalidOperationException, OperationCanceledException
 
 TITLE = "构件对齐与排布"
 HOW = ["左对齐", "右对齐", "上对齐", "下对齐", "左右居中", "上下居中", "水平等距", "垂直等距"]
@@ -262,6 +262,8 @@ def main():
         rk_menu(TITLE, [("对齐 / 等距分布", do_align), ("高度对到同一标高", do_level), ("沿线等距复制", do_along), ("角度和某个构件一致", do_match), ("批量旋转 / 随机旋转", do_spin), ("按基点移动", lambda: do_base(False)), ("带基点连续复制", lambda: do_base(True))])
     except OperationCanceledException:
         pass
+    except InvalidOperationException:
+        forms.alert("当前视图没有工作平面，不能点点。请换到平面视图，或先用「建筑 → 工作平面 → 设置」指定一个。", title=TITLE)
 
 
 if __name__ == "__main__":
