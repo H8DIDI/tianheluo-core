@@ -1074,6 +1074,142 @@ h = ns["record_use"](ns["record_use"]({}, "revit:Align"), "thl:road")
 check("cmd 最近使用", h == {"count": {"revit:Align": 1, "thl:road": 1}, "recent": ["thl:road", "revit:Align"]} and top("", h) == "道路生成", h)
 check("cmd 槽位", ns["slot_of_ribbon_id"]("CustomCtrl_%CustomCtrl_%天河落%已装插件%THL_Slot05") == 5 and ns["slot_of_ribbon_id"]("ID_ALIGN") is None)
 check("cmd 文字整理", ns["clean_text"]("对齐\r\n标注") == "对齐标注" and ns["clean_text"]("Trim\nEnd") == "Trim End")
+# ---------------------------------------------------------------- 补齐「部分有」的方向（2026-12-22）
+def raises(fn, *a):
+    try:
+        fn(*a)
+    except ValueError as ex:
+        return "%s" % ex
+    return ""
+
+
+# 链接批量载入管理
+ns = load("link-batch")
+pl = ns["plan_new"](["D:\\p\\结构.rvt", "D:\\p\\机电.rvt", "D:/q/机电.rvt", "D:\\p\\主.rvt", "D:\\p\\结构.0003.rvt", "D:\\p\\暖通.rvt"],
+                    ["E:\\旧\\暖通.RVT"], "D:/p/主.rvt")
+check("link 新链接计划", [a for _, a, _ in pl] == ["link", "link", "skip", "skip", "skip", "skip"], pl)
+rp = ns["plan_repath"]([(0, "D:\\a\\x.rvt"), (1, "D:\\a\\y.rvt"), (2, "D:\\a\\z.rvt"), (3, "E:\\n\\w.rvt")],
+                       ["E:\\n\\X.rvt", "E:\\n\\1\\y.rvt", "E:\\n\\2\\y.rvt", "E:/n/w.rvt"])
+check("link 换路径", [r[2] for r in rp] == ["E:\\n\\X.rvt", "", "", ""] and "2 个" in rp[1][3] and "没变" in rp[3][3], rp)
+
+# IFC 与三维格式批量导出：一个单位立方体的两个面 + 另一个构件
+import json as _j, struct as _st
+ns = load("model-export")
+check("export 文件名", ns["out_names"]("A/1", ["三维:1", "三维?1", ""]) == ["A_1_三维_1", "A_1_三维_1(2)", "A_1"], ns["out_names"]("A/1", ["三维:1", "三维?1", ""]))
+G = {(0, 0.5, 0.5, 0.5, 1.0): ([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 5, 0, 0, 6, 0, 0, 6, 1, 0], [0, 0, 1]),
+     (1, 0.2, 0.4, 0.8, 0.35): ([0, 0, 1, 1, 0, 1, 1, 1, 1], [2])}
+E = [[101, 0, "墙 : 200", "1F", "W1"], [102, 0, "墙 : 300", "1F", ""], [103, 1, "", "", ""]]
+b = ns["glb_bytes"](G, ["墙", "窗"], E, True)
+jl = _st.unpack("<I", b[12:16])[0]
+g = _j.loads(b[20:20 + jl].decode("utf-8"))
+check("export glb 头", b[:4] == b"glTF" and _st.unpack("<I", b[8:12])[0] == len(b) and jl % 4 == 0)
+check("export glb 构件节点", len(g["nodes"]) == 4 and g["nodes"][1]["extras"]["id"] == 101 and g["nodes"][3]["name"] == "窗 103", g["nodes"])
+check("export glb 透明", [m.get("alphaMode") for m in g["materials"]] == [None, "BLEND"] and g["accessors"][0]["count"] == 6 and g["accessors"][0]["max"] == [1, 1, 0])
+g2b = ns["glb_bytes"](G, ["墙", "窗"], E, False)
+check("export glb 按类别", len(_j.loads(g2b[20:20 + _st.unpack("<I", g2b[12:16])[0]].decode("utf-8"))["meshes"]) == 2)
+s = ns["stl_bytes"](G, 1000.0)
+check("export stl", len(s) == 84 + 50 * 4 and _st.unpack("<I", s[80:84])[0] == 4 and _st.unpack("<3f", s[84:96]) == (0, 0, 1))
+o, m = ns["obj_text"](G, ["墙", "窗"], E, "a.mtl", 1.0, False)
+check("export obj 顶点合并", o.count("\nv ") == 10 and o.count("\nf ") == 4 and "g 墙_102" in o and m.count("newmtl") == 2, o)
+
+# 共享参数改名替换
+ns = load("param-swap")
+pp = ns["parse_pairs"]
+check("swap 配对", pp(["井号 = 井编号", "井深->深度", "# 注", "不变 = 不变", "空 = "]) == [("井号", "井编号"), ("井深", "深度")])
+check("swap 报错", "两次" in raises(pp, ["a = b", "a = c"]) and "同一个" in raises(pp, ["a = c", "b = c"]) and "不允许" in raises(pp, ["a = b:c"])
+      and "既是" in raises(pp, ["a = b", "b = c"]) and "第 1 行" in raises(pp, ["只有一个"]))
+check("swap 明细表", ns["field_plan"](["", "井号", "井深"], set([2]), [("井号", "X"), ("井深", "Y")]) == [(1, "井号", "X", True), (2, "井深", "Y", False)])
+
+# 嵌套族参数批量关联
+ns = load("nested-params")
+r = ns["plan_links"]([(1, "宽", "len", True), (2, "宽", "len", False), (3, "高", "len", False), (4, "名", "txt", True), (5, "厚", "len", False), (6, "新", "len", True), (7, "新", "txt", True)],
+                     {"宽": ("len", True, True), "高": ("len", False, True), "名": ("len", True, True), "厚": ("len", False, False)}, "", True)
+check("nested 计划", [x[2] for x in r] == ["use", "skip", "use", "skip", "skip", "new", "skip"], r)
+r = ns["plan_links"]([(1, "宽", "len", True), (2, "宽", "len", True)], {}, "门_", False)
+check("nested 共用新参数", [(x[1], x[2]) for x in r] == [("门_宽", "new"), ("门_宽", "share")] and "类型参数" in r[0][3], r)
+
+# 族库目录网页
+ns = load("family-lib")
+h = ns["catalog_html"]("族库目录", [dict(name="门<1>", folder="建筑", category="门", version="2020", size="300 KB", png64="QUJD"), dict(name="窗", folder="", category="", version="", size="1 KB")])
+check("familylib 目录", "门&lt;1&gt;" in h and "base64,QUJD" in h and "没有预览图" in h and "/\\s+/" in h and h.count('class="c"') == 2 and "@T@" not in h)
+
+# 读 .rfa 预览图的共用片段和云族库服务端是同一份解析代码，改了一边要同步另一边
+_a = (SRC / "_shared" / "rfa_preview.py").read_text(encoding="utf-8")
+_b = (ROOT / "services" / "zu" / "rfa_info.py").read_text(encoding="utf-8")
+_cls = lambda t: t[t.index("class Cfb(object):"):t.index("    def names(self):")]
+check("rfa_preview 和服务端解析一致", _cls(_a) == _cls(_b))
+
+# 梁板墙批量配筋
+ns = load("rebar-bsw")
+pb, pd = ns["parse_bars"], ns["parse_dist"]
+check("rebar 纵筋写法", pb("6C25 4/2")["rows"] == [4, 2] and pb("g4c12")["n"] == 4 and pb("2Φ20")["grade"] == "C" and pb("") is None)
+check("rebar 写错报错", raises(pb, "6C25 4/1") and raises(pb, "C25") and raises(pd, "C8") and raises(pd, "C8@10"))
+d = pd("C8@100/200（4）")
+check("rebar 箍筋写法", (d["s"], d["s2"], d["legs"], d["d"]) == (100, 200, 4, 8) and pd("a6@600")["s2"] == 600)
+z = ns["stirrup_zones"](6000, 50, 900, 100, 200)
+pos = [a + i * s for a, n, s in z for i in range(n)]
+gaps = [round(pos[i + 1] - pos[i], 6) for i in range(len(pos) - 1)]
+check("rebar 箍筋分区", abs(pos[0] - 50) < 1e-6 and abs(pos[-1] - 5950) < 1e-6 and max(gaps) <= 200 and min(gaps) > 0 and gaps[0] == 100 and gaps[-1] == 100, z)
+P = dict(top=pb("6C25 4/2"), bot=pb("4C25"), waist=pb("G4C12"), tie=pd("C6@400"), stirrup=pd("C8@100/200(4)"), dense=900, cover=25, anchor=0, bend=0)
+gs = ns["beam_layout"](6000, 300, 700, P)
+kinds = [g["kind"] for g in gs]
+check("rebar 梁组成", kinds.count("上部筋") == 2 and kinds.count("腰筋") == 2 and kinds.count("箍筋") == 6 and kinds.count("拉筋") == 2, kinds)
+
+
+def inside(gs, X, Y, Z, tol=0.01):
+    for g in gs:
+        k = "xyz".index(g["dir"])
+        r = g["spec"]["d"] / 2.0
+        for q in g["pts"]:
+            for i in (0, g["n"] - 1):
+                v = list(q)
+                v[k] += i * g["step"]
+                for a, (lo, hi) in enumerate((X, Y, Z)):
+                    if not (lo - tol <= v[a] <= hi + tol):
+                        return (g["kind"], v)
+    return None
+
+
+check("rebar 梁钢筋都在保护层内", inside(gs, (25, 5975), (25, 275), (25, 675)) is None, inside(gs, (25, 5975), (25, 275), (25, 675)))
+top1 = [g for g in gs if g["kind"] == "上部筋"][0]
+check("rebar 梁上部外排", abs(top1["pts"][0][2] - (700 - 25 - 8 - 12.5)) < 1e-6 and top1["n"] == 4 and abs(top1["pts"][0][1] - 45.5) < 1e-6, top1)
+check("rebar 梁放不下报错", "净距" in raises(ns["beam_layout"], 6000, 200, 500, dict(P, top=pb("8C25"))))
+b2 = ns["beam_layout"](6000, 300, 700, dict(P, anchor=600, bend=300, waist=None))
+q = [g for g in b2 if g["kind"] == "上部筋"][0]["pts"]
+check("rebar 梁伸入支座弯折", len(q) == 4 and q[1][0] == -600 and q[0][2] == q[1][2] - 300 and q[2][0] == 6600, q)
+sq = [[(0, 0), (4000, 0), (4000, 3000), (0, 3000)], [(1000, 1000), (2000, 1000), (2000, 2000), (1000, 2000)]]
+ls = ns["line_sets"](sq, 200, 15)
+tot = sum(g["n"] for g in ls)
+check("rebar 板筋避开洞口", len(ls) == 4 and all(g["x1"] <= 985.01 or g["x0"] >= 2014.99 or not (1000 < g["y"] + k * g["step"] < 2000) for g in ls for k in range(g["n"])), ls)
+S = dict(bx=pd("C10@200"), by=pd("C10@200"), tx=pd("C10@200"), ty=None, bend=80, cover=15)
+sg = ns["slab_layout"](sq, 120, S)
+check("rebar 板钢筋在板内", inside(sg, (15, 3985), (15, 2985), (15, 105)) is None, inside(sg, (15, 3985), (15, 2985), (15, 105)))
+zs = sorted(set((g["kind"], round(g["pts"][-1][2] if len(g["pts"]) == 2 else g["pts"][1][2], 1)) for g in sg))
+check("rebar 板上下层次", zs == sorted([("底筋主向", 20.0), ("底筋次向", 30.0), ("面筋主向", 100.0)]), zs)
+W = dict(h=pd("C10@200"), v=pd("C12@200"), tie=pd("C6@600"), ext=500, cover=15)
+wl = [[(0, 0), (5000, 0), (5000, 3000), (0, 3000)], [(1000, 0.0), (2000, 0.0), (2000, 2100), (1000, 2100)]]
+wg = ns["wall_layout"](wl, 200, W)
+check("rebar 墙顶伸出", max(q[1] for g in wg if "竖向" in g["kind"] for q in g["pts"]) == 3500 and max(q[1] for g in wg if "水平" in g["kind"] for q in g["pts"]) < 3000)
+bad = [g for g in wg if g["kind"] == "拉筋" for i in range(g["n"]) if 1000 < g["pts"][0][0] + i * g["step"] < 2000 and g["pts"][0][1] < 2100]
+check("rebar 墙拉筋避洞", not bad and any(g["kind"] == "拉筋" for g in wg), bad)
+check("rebar 墙太薄报错", "放不下" in raises(ns["wall_layout"], wl, 80, W))
+import math as _m
+check("rebar 主方向", abs(ns["longest_angle"]([(0, 0), (5000 * _m.cos(0.3), 5000 * _m.sin(0.3)), (0, 100)]) - 0.3) < 1e-9)
+n, k, kg = ns["totals"]([dict(n=10, pts=[(0, 0, 0), (1000, 0, 0)], closed=False, spec=dict(d=10.0))])
+check("rebar 重量", (n, k) == (10, 1) and abs(kg - 6.17) < 1e-6)
+
+# 管段预制切分下料
+ns = load("pipe-spool")
+cp = ns["cut_plan"]
+check("spool 切分", cp(5000, 6000, 300) == [5000] and cp(12000, 6000, 300) == [6000, 6000] and cp(13000, 6000, 300) == [6000, 6000, 1000])
+check("spool 短尾匀料", cp(12100, 6000, 300) == [6000, 5800, 300] and abs(sum(cp(6050, 6000, 300)) - 6050) < 1e-9, cp(12100, 6000, 300))
+check("spool 走向排序", ns["walk_order"](5, [(3, 1), (1, 4), (4, 0)], [("a", i) for i in range(5)]) == [0, 4, 1, 3, 2], ns["walk_order"](5, [(3, 1), (1, 4), (4, 0)], [("a", i) for i in range(5)]))
+sp = [("A", 6000.2), ("A", 5999.9), ("B", 6000), ("A", 100)]
+check("spool 编号", ns["assign_numbers"](sp, "G", 2, True) == ["G01", "G01", "G02", "G03"] and ns["assign_numbers"](sp, "G", 2, False) == ["G01", "G02", "G03", "G04"])
+bars, over = ns["nest"]([("a", 3000), ("b", 3000), ("c", 2900), ("d", 6100), ("e", 2900)], 6000, 3)
+check("spool 套裁", len(bars) == 2 and over == [("d", 6100)] and all(sum(x[1] for x in b) + 3 * (len(b) - 1) <= 6000.5 for b in bars), bars)
+sr = ns["summary_rows"]([dict(no="1", typ="t", size="100", cut=6000.0), dict(no="1", typ="t", size="100", cut=6000.3), dict(no="2", typ="t", size="100", cut=50.0)])
+check("spool 汇总", sr == [["t", "100", 6000, 2, 12.0, "1"], ["t", "100", 50, 1, 0.05, "2"]], sr)
 
 # 电缆占孔与长度
 ns = load("bank-cable")

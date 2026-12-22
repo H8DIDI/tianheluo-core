@@ -148,13 +148,13 @@
     "halftone-sel",
     "room-callouts",
     "cmd-search",
-    "bank-cable",
-    "room-finish",
-    "infill-frame",
-    "brick-layout",
-    "tile-layout",
-    "opening-detail",
-    "car-ramp"
+    "link-batch",
+    "model-export",
+    "param-swap",
+    "nested-params",
+    "rebar-bsw",
+    "pipe-spool",
+    "bank-cable"
   ],
   "dotnet": [
     "bank-break",
