@@ -299,6 +299,7 @@
     "layer-std",
     "batch-files",
     "dwg-compare",
-    "line-tools"
+    "line-tools",
+    "long-section"
   ]
 }
