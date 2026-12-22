@@ -8,5 +8,6 @@
     <Compile Include="..\..\plugins-acad\quantity\QtyRules.cs" />
     <Compile Include="..\..\plugins-acad\layer-std\LayerRules.cs" />
     <Compile Include="..\..\plugins-acad\batch-files\PathRules.cs" />
-    <Compile Include="..\..\plugins-acad\dwg-compare\CompareRules.cs" /></ItemGroup>
+    <Compile Include="..\..\plugins-acad\dwg-compare\CompareRules.cs" />
+    <Compile Include="..\..\plugins-acad\line-tools\LineRules.cs" /></ItemGroup>
 </Project>

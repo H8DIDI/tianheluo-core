@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 线条批量处理：连成多段线、删多余顶点、交叉处断开或跳弧、取中线、双线、转多段线、压平。 -->
+  <PropertyGroup><AssemblyName>ThlLineTools</AssemblyName><RootNamespace>Thl.Acad.Lines</RootNamespace></PropertyGroup>
+</Project>
