@@ -224,7 +224,9 @@ static class Program
         Pump(2500);
         List<string> Texts() => Find<TextBlock>(w).Where(t => t.IsVisible).Select(t => t.Text ?? "").ToList();
         Button? Btn(string text) => Find<Button>(w).FirstOrDefault(b => b.IsVisible && b.Content is string s && s.StartsWith(text));
-        void Press(string text) { Btn(text)!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(1500); }
+        // 经过 Dispatcher 点：和真实点击一样，async 处理里 await 之后回到界面线程
+        void Click(Button b) { w.Dispatcher.Invoke(() => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent))); Pump(2000); }
+        void Press(string text) => Click(Btn(text)!);
         Shot(w, Path.Combine(shots, AcadInfo.Fx + "-installed.png"));
         Check(Texts().Any(t => t.Contains("宿主有新版本 v")), "横幅提示宿主有新版本");
         Check(!Texts().Any(t => t.Contains("Revit 启动") || t.Contains("关闭 Revit")), "界面上没有 Revit 字样的提示");
@@ -232,8 +234,7 @@ static class Program
         Shot(w, Path.Combine(shots, AcadInfo.Fx + "-store.png"));
         var slim = catalog.Single(c => c.Id == "dwg-slim").Name;
         Check(Texts().Any(t => t.Contains(slim)) && Btn("出图") != null, "商店页列出插件和分类按钮");
-        Find<Button>(w).Single(b => b.IsVisible && b.Content as string == "安装").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));   // 只有刚卸载的 DWG 瘦身是「安装」
-        Pump(2500);
+        Click(Find<Button>(w).Single(b => b.IsVisible && b.Content as string == "安装"));   // 只有刚卸载的 DWG 瘦身是「安装」
         Check(Store.List().Any(x => x.Manifest.Id == "dwg-slim"), "点「安装」装上了，不用重启");
         Find<TextBox>(w).First().Text = "jxx";
         Pump(1200);
