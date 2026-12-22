@@ -418,6 +418,13 @@ def use_bonus(n):
     return min(n, 6) * 0.25
 
 
+def plugin_note(on, has_button, can_direct):
+    """天河落插件不能直接运行的原因（列表里的灰字）；能直接运行返回空。can_direct：宿主有「按编号运行插件」的入口。"""
+    if not on:
+        return "已停用，到插件中心启用"
+    return "" if has_button or can_direct else "没排进功能区，到插件中心运行"
+
+
 def record_use(hist, key, limit=200):
     """hist: {"count": {key: 次数}, "recent": [key, ...]}，返回更新后的。"""
     c = dict(hist.get("count") or {})
@@ -610,6 +617,16 @@ def host_plugins():
     return out
 
 
+def plugin_launcher():
+    """宿主「按编号运行插件」的入口；旧宿主没有，返回 None（没排进功能区的插件就引导到插件中心）。"""
+    try:
+        clr.AddReference("THL.Host")
+        from THL.Host import PluginLauncher
+        return PluginLauncher
+    except Exception:
+        return None
+
+
 def collect(uiapp):
     """收集能启动的命令。返回 (items, 插件中心的命令)。"""
     zh = parse_names(NAMES)
@@ -679,11 +696,12 @@ def collect(uiapp):
     except Exception:
         print("读天河落插件列表失败：" + traceback.format_exc())
         plugs = []
+    direct = plugin_launcher() is not None
     for slot, m, on, first in plugs:
         cmd = slot_cmd.get(slot) if on else None
-        note = "" if cmd is not None else ("已停用，到插件中心启用" if not on else "没排进功能区，到插件中心运行")
+        note = plugin_note(on, cmd is not None, direct)
         items.append({"key": "thl:" + m.Id, "kind": "thl", "name": m.Name, "alias": "", "en": m.Id, "desc": first,
-                      "path": m.Category or "", "keys": "", "cmd": cmd, "note": note})
+                      "path": m.Category or "", "keys": "", "cmd": cmd, "note": note, "id": m.Id})
     order = {"thl": 0, "revit": 1, "addin": 2}
     items.sort(key=lambda it: (order[it["kind"]], it["name"]))
     for it in items:
@@ -792,11 +810,20 @@ def main():
     if it is None:
         return
     cmd = it["cmd"]
+    why = "「{}」{}。".format(it["name"], it.get("note"))
+    if it["kind"] == "thl" and not it["note"]:
+        # 有宿主入口就优先用：本次会话里新装的插件，按钮有了但 PostCommand 启动不了它（Revit 限制，重启后才行）
+        pl = plugin_launcher()
+        if pl is not None:
+            why = pl.Request(it["id"])     # 空字符串 = 已排好，本插件结束后宿主马上运行它
+            if not why:
+                save_hist(record_use(hist, it["key"]))
+                return
     if cmd is None:
         if center is None:
-            forms.alert("「{}」{}。".format(it["name"], it["note"]), title=TITLE)
+            forms.alert(why, title=TITLE)
             return
-        if not forms.alert("「{}」{}。\n\n现在打开插件中心吗？".format(it["name"], it["note"]), title=TITLE, yes=True, no=True):
+        if not forms.alert(why + "\n\n现在打开插件中心吗？", title=TITLE, yes=True, no=True):
             return
         cmd = center
     try:

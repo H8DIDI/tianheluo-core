@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace KaifaTools.AutoSave;
 
-/// <summary>常驻小窗。没选方式、没点开始之前什么都不存。</summary>
+/// <summary>常驻小窗。没选方式、没点开始之前什么都不存。随 Revit 启动时窗口不显示，任务栏右下角有个图标，点它打开窗口。</summary>
 internal sealed class SavePanel : Form
 {
     private readonly SaveBridge _bridge;
@@ -18,7 +18,9 @@ internal sealed class SavePanel : Form
     private readonly Dictionary<string, bool> _checked = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _last = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private List<DocRow> _docs = new List<DocRow>();
-    private bool _running, _filling, _alert;
+    private bool _running, _filling, _alert, _background;
+    private NotifyIcon? _tray;
+    internal const string Slot = "thl.auto-save.panel";
     private DateTime _due = DateTime.MaxValue;
     private int _n;
 
@@ -72,7 +74,14 @@ internal sealed class SavePanel : Form
         _bridge.Keep = (int)_keep.Value;
         _tick.Tick += (_, _) => Safe(Tick);
         _tick.Start();
-        FormClosed += (_, _) => { _tick.Stop(); _tick.Dispose(); };
+        // 随启动在后台开着时，关窗口只是收起来，免得顺手关掉提醒就等于停了；要停点「停止」
+        FormClosing += (_, e) => { if (_background && _running && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
+        Disposed += (_, _) =>
+        {
+            _tick.Stop(); _tick.Dispose();
+            if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); }
+            if (ReferenceEquals(AppDomain.CurrentDomain.GetData(Slot), this)) AppDomain.CurrentDomain.SetData(Slot, null);
+        };
         Status("勾选要管的文件，选一种方式，再点「开始」。没点之前什么都不会存。");
         DpiFit.Apply(this);
     }
@@ -101,6 +110,23 @@ internal sealed class SavePanel : Form
         Schedule(); SaveSettings();
     }
 
+    /// <summary>随 Revit 启动：不显示窗口，按上次的方式和间隔直接开启，之后打开的文件自动管上。</summary>
+    public void StartBackground()
+    {
+        _background = _running = true;
+        _start.Text = "停止"; Text = "自动保存 · 已开启";
+        Schedule();
+        _tray = new NotifyIcon { Icon = SystemIcons.Information, Text = "天河落自动保存：" + (_auto.Checked ? "自动保存" : "只提醒") + "，点开设置", Visible = true };
+        _tray.MouseClick += (_, _) => Safe(() => { ShowPanel(); Activate(); });
+        _tray.BalloonTipClicked += (_, _) => Safe(() => { ShowPanel(); Activate(); });
+    }
+
+    private void ShowPanel()
+    {
+        if (!Visible) Show(new KaifaTools.Commands.AutoSaveCommand.Owner());
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+    }
+
     private void Schedule() { _due = DateTime.Now.AddMinutes((double)_min.Value); }
 
     private List<string> Targets() => _docs.Where(d => d.WhyNot.Length == 0 && _checked.TryGetValue(d.Path, out bool on) && on).Select(d => d.Path).ToList();
@@ -112,7 +138,7 @@ internal sealed class SavePanel : Form
         var now = DateTime.Now;
         if (!SavePlan.ShouldFire(now, _due, IdleSeconds()))
         {
-            if (!_alert) Status(now < _due ? $"{(_auto.Checked ? "自动保存" : "提醒")}还有 {Math.Ceiling((_due - now).TotalMinutes):0} 分钟。关掉这个窗口就停止。" : "到点了，等你停手几秒就存…");
+            if (!_alert) Status(now < _due ? $"{(_auto.Checked ? "自动保存" : "提醒")}还有 {Math.Ceiling((_due - now).TotalMinutes):0} 分钟。{(_background ? "关掉窗口会在后台继续，要停点「停止」。" : "关掉这个窗口就停止。")}" : "到点了，等你停手几秒就存…");
             return;
         }
         Schedule();
@@ -125,7 +151,7 @@ internal sealed class SavePanel : Form
     {
         _alert = on;
         _status.BackColor = on ? Color.FromArgb(255, 224, 130) : SystemColors.Control;
-        if (on) { Status($"该存盘了：{DateTime.Now:HH:mm}，有文件改了还没存。按 Ctrl+S，或点「现在就存勾选的」。"); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; }
+        if (on) { Status($"该存盘了：{DateTime.Now:HH:mm}，有文件改了还没存。按 Ctrl+S，或点「现在就存勾选的」。"); ShowPanel(); }
     }
 
     private void SaveNow()
@@ -149,7 +175,7 @@ internal sealed class SavePanel : Form
         foreach (var d in done) _last[d.Path] = d.Text;
         int bad = done.Count(d => !d.Ok);
         Alert(false);
-        if (bad > 0) { _status.BackColor = Color.FromArgb(255, 205, 210); _alert = true; Status($"{bad} 个文件没存成，原因看「状态」一列。"); }
+        if (bad > 0) { _status.BackColor = Color.FromArgb(255, 205, 210); _alert = true; Status($"{bad} 个文件没存成，原因看「状态」一列。"); ShowPanel(); }
         else Status(DateTime.Now.ToString("HH:mm") + " 已存好。");
     }
 
@@ -157,9 +183,10 @@ internal sealed class SavePanel : Form
     {
         // 提醒之后用户自己存了，就把提醒收掉
         if (_alert && _remind.Checked && !docs.Any(d => d.Modified && _checked.TryGetValue(d.Path, out bool on) && on)) Alert(false);
-        bool same = docs.Count == _docs.Count && _grid.Rows.Count == docs.Count && docs.Zip(_docs, (a, b) => a.Path == b.Path && a.Title == b.Title).All(x => x);
+        bool same = docs.Count == _docs.Count && _grid.Rows.Count == docs.Count && docs.Zip(_docs, (a, b) => a.Path == b.Path && a.Title == b.Title && a.WhyNot == b.WhyNot).All(x => x);
         _docs = docs;
         _filling = true;
+        var added = new List<string>();
         try
         {
             if (!same)
@@ -167,8 +194,11 @@ internal sealed class SavePanel : Form
                 _grid.Rows.Clear();
                 foreach (var d in docs)
                 {
-                    // 开启之后新打开的文件列出来但不自动勾，由用户决定
-                    if (d.Path.Length > 0 && !_checked.ContainsKey(d.Path)) _checked[d.Path] = !_running && d.WhyNot.Length == 0;
+                    if (d.WhyNot.Length == 0 && !_checked.ContainsKey(d.Path))
+                    {
+                        _checked[d.Path] = SavePlan.CheckNew(_running, _background);
+                        if (_background && _running) added.Add(d.Title);
+                    }
                     int i = _grid.Rows.Add(d.WhyNot.Length == 0 && _checked[d.Path], d.Title, "", "");
                     _grid.Rows[i].Cells[1].ToolTipText = d.Path;
                 }
@@ -184,6 +214,8 @@ internal sealed class SavePanel : Form
             }
         }
         finally { _filling = false; }
+        // 后台运行时没有窗口可看，新管上哪个文件用气泡说一声
+        if (added.Count > 0 && !Visible) _tray?.ShowBalloonTip(4000, "自动保存已开启", $"每 {_min.Value} 分钟{(_auto.Checked ? "自动保存（先备份上一版）" : "提醒一次")}：{string.Join("、", added)}。点图标可以改。", ToolTipIcon.Info);
         // 另存为换了路径、或开启后又打开了别的文件时，标题上提醒一下，免得以为都管着
         int miss = docs.Count(d => d.WhyNot.Length == 0 && !(_checked.TryGetValue(d.Path, out bool on) && on));
         if (_running) Text = "自动保存 · 已开启" + (miss > 0 ? $"（有 {miss} 个文件没勾选）" : "");
@@ -203,6 +235,15 @@ internal sealed class SavePanel : Form
         return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.Time) / 1000.0 : 999;
     }
 
+    /// <summary>上次点「开始」时选的方式：0 没选过，1 只提醒，2 自动保存。</summary>
+    public static int SavedMode() => ReadSettings() is { } d && d.TryGetValue("mode", out int m) ? m : 0;
+
+    private static Dictionary<string, int>? ReadSettings()
+    {
+        try { return File.Exists(SettingsPath) ? JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(SettingsPath)) : null; }
+        catch (Exception) { return null; }
+    }
+
     private void SaveSettings()
     {
         try
@@ -215,15 +256,10 @@ internal sealed class SavePanel : Form
 
     private void LoadSettings()
     {
-        try
-        {
-            if (!File.Exists(SettingsPath)) return;
-            var d = JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(SettingsPath));
-            if (d is null) return;
-            if (d.TryGetValue("mode", out int m)) { _auto.Checked = m == 2; _remind.Checked = m == 1; }
-            if (d.TryGetValue("minutes", out int n)) _min.Value = Math.Min(_min.Maximum, Math.Max(_min.Minimum, n));
-            if (d.TryGetValue("keep", out int k)) _keep.Value = Math.Min(_keep.Maximum, Math.Max(_keep.Minimum, k));
-        }
-        catch (Exception) { }
+        var d = ReadSettings();
+        if (d is null) return;
+        if (d.TryGetValue("mode", out int m)) { _auto.Checked = m == 2; _remind.Checked = m == 1; }
+        if (d.TryGetValue("minutes", out int n)) _min.Value = Math.Min(_min.Maximum, Math.Max(_min.Minimum, n));
+        if (d.TryGetValue("keep", out int k)) _keep.Value = Math.Min(_keep.Maximum, Math.Max(_keep.Minimum, k));
     }
 }
