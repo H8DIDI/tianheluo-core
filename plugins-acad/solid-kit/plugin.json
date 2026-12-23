@@ -1,0 +1,13 @@
+{
+  "id": "solid-kit",
+  "name": "三维实体工具",
+  "version": "0.1.0",
+  "description": "选实体出体积、表面积、重量、质心表；沿一个方向批量切断面，放平排开标好面积；算水池、基坑每个标高以下的体积；封闭线按层数文字拉成体块；给线配圆管方管；导入导出 STL。试用版，还没在真实 AutoCAD 里跑过，请先在图纸副本上试。",
+  "category": "专业计算与出图",
+  "acad": "2018+",
+  "hostApi": 1,
+  "dll": "ThlSolidKit.dll",
+  "entry": "Thl.Acad.SolidKit.Plugin",
+  "glyph": "体",
+  "color": "#0284C7"
+}

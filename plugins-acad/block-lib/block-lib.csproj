@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlBlockLib</AssemblyName><RootNamespace>Thl.Acad.BlockLib</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+  </ItemGroup>
+</Project>

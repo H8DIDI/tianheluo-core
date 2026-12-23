@@ -25,14 +25,21 @@ namespace Thl.Acad
             try
             {
                 if (File.Exists(_set))
-                    foreach (var ln in File.ReadAllLines(_set, Encoding.UTF8))
+                {
+                    var all = File.ReadAllLines(_set, Encoding.UTF8); var v2 = all.Length > 0 && all[0] == V2;
+                    foreach (var ln in all)
                     {
                         var i = ln.IndexOf('=');
-                        if (i > 0) _v[ln.Substring(0, i)] = ln.Substring(i + 1).Replace("\\n", "\n");
+                        if (i > 0) _v[ln.Substring(0, i)] = v2 ? Dec(ln.Substring(i + 1)) : ln.Substring(i + 1).Replace("\\n", "\n");
                     }
+                }
             }
             catch { }
         }
+
+        // 第一行有这个记号的，反斜杠是转义过的；以前的文件没有，C:\new 这种路径会被读错
+        const string V2 = "#2";
+        static string Dec(string s) { var b = new StringBuilder(); for (int i = 0; i < s.Length; i++) if (s[i] == '\\' && i + 1 < s.Length) { i++; b.Append(s[i] == 'n' ? '\n' : s[i]); } else b.Append(s[i]); return b.ToString(); }
 
         public void Log(string s)
         {
@@ -47,7 +54,7 @@ namespace Thl.Acad
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_set));
-                File.WriteAllLines(_set, _v.Select(kv => kv.Key + "=" + kv.Value.Replace("\r", "").Replace("\n", "\\n")), new UTF8Encoding(false));
+                File.WriteAllLines(_set, new[] { V2 }.Concat(_v.Select(kv => kv.Key + "=" + kv.Value.Replace("\r", "").Replace("\\", "\\\\").Replace("\n", "\\n"))), new UTF8Encoding(false));
             }
             catch { }
         }

@@ -1,0 +1,13 @@
+{
+  "id": "proxy-explode",
+  "name": "天正图转普通图",
+  "version": "0.1.0",
+  "description": "没装天正的人打开天正图，常常看不全或改不了。这个插件把天正对象和其他软件的代理对象炸成普通的线、文字、图块，图块里面的也管，能一次转很多张，原图不动。转之前可以先看看图里有哪些、多少个。试用版，还没在真实 AutoCAD 里跑过，请先在图纸副本上试。",
+  "category": "批量处理",
+  "acad": "2018+",
+  "hostApi": 1,
+  "dll": "ThlProxyExplode.dll",
+  "entry": "Thl.Acad.ProxyExplode.Plugin",
+  "glyph": "天",
+  "color": "#0F766E"
+}

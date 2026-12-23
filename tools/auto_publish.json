@@ -383,6 +383,17 @@
     "rebar-cad",
     "arch-cad",
     "hatch-art",
-    "draw-kit"
+    "draw-kit",
+    "table-kit",
+    "qr-cad",
+    "image-trace",
+    "pdf-kit",
+    "file-kit",
+    "block-lib",
+    "proxy-explode",
+    "solid-kit",
+    "cad-cost",
+    "ai-cad",
+    "sheet-set"
   ]
 }
