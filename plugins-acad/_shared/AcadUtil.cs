@@ -96,6 +96,7 @@ namespace Thl.Acad
         {
             // 无界面批处理里弹窗会让 accoreconsole 访问冲突崩溃：直接当「取消」
             if (IsConsole) return DialogResult.Cancel;
+            try { SchemeBar.Attach(f, snapName); } catch { }          // 方案条加不上也不能挡住窗口
             var dir = Environment.GetEnvironmentVariable("THL_SNAP_DIR");
             if (!string.IsNullOrEmpty(dir))
             {
