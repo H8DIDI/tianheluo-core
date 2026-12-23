@@ -164,7 +164,6 @@ Check("踢面数", StairMath.Risers(3000, 165, true) == 20 && StairMath.Risers(3
     Check("地层体积", tr.Count == 1 && Near(StrataMath.Volume(sp, tr, i => lv[i][0] - lv[i][1]), 100) && Near(StrataMath.Volume(sp, tr, i => lv[i][1] - lv[i][2]), 100) && StrataMath.Border(tr).Count == 3); var gp = StrataMath.Points(hs, 5); Check("往外扩一圈", gp.Count == 6 && gp.Skip(3).All(x => x.P.X < 0 || x.P.Y < 0 || x.P.X + x.P.Y > 10));
     threw = false; try { StrataMath.Order(StrataMath.Read(Csv.Parse("A,0,0,10,a,2\r\nA,,,,b,5\r\nB,1,0,10,b,2\r\nB,,,,a,5\r\n"), true, bad)); } catch (KitException) { threw = true; } Check("层序矛盾给出提示", threw);
 }
-<<<<<<< HEAD
 // ───────────── 管综自动优化 ─────────────
 {
     int id = 0; Run R(int cat, double x, double y, double dx, double dy, double l, double z, double w, double h, string sys = "", double z1 = double.NaN) => new Run { Id = ++id, Name = "管" + id, Cat = cat, Sys = sys, A = new P2(x, y), U = new P2(dx, dy), L = l, Z0 = z, Z1 = double.IsNaN(z1) ? z : z1, W = w, H = h, Round = cat == 0 };
@@ -213,9 +212,7 @@ Check("踢面数", StairMath.Risers(3000, 165, true) == 20 && StairMath.Risers(3
     Check("管综：随机 30 组不会更糟", better); Check("管综：翻弯不重叠不出界", inside); Check("管综：300 根 5 秒内", ms < 5000, ms); Check("管综：大多数能避开", left * 3 < all, $"{left}/{all}"); Console.WriteLine($"     随机 30 组：{all} 处剩 {left} 处，最慢 {ms} ms");
 }
 
-=======
-fail += CalcTests.Run();
->>>>>>> origin/main
+fail += CalcTests.Run(); fail += BuildTests.Run();
 Console.WriteLine(fail == 0 ? "全部通过" : $"{fail} 项失败"); return fail;
 
 namespace KaifaTools.Kit { internal sealed class KitException : Exception { public KitException(string m) : base(m) { } } }

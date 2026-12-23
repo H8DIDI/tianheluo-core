@@ -1,0 +1,15 @@
+{
+  "id": "form-panel",
+  "name": "模板配板",
+  "version": "0.1.0",
+  "description": "选中墙、柱、梁、板，每个面自动用标准板拼好，列出规格、块数和标准板占比。\n铝模、木胶合板两套尺寸，也能自己填。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "FormPanel.dll",
+  "entry": "KaifaTools.Commands.FormPanelCommand",
+  "glyph": "模",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}

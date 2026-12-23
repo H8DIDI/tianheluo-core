@@ -1,0 +1,15 @@
+{
+  "id": "scaffold",
+  "name": "双排脚手架",
+  "version": "0.1.0",
+  "description": "选中外墙或一圈线，自动搭落地双排脚手架，同时验算立杆、扣件、连墙件，给出钢管和扣件数量。\n右边有三维预览，间距一改马上能看到。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "Scaffold.dll",
+  "entry": "KaifaTools.Commands.ScaffoldCommand",
+  "glyph": "架",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}

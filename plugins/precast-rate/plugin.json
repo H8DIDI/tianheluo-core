@@ -1,0 +1,15 @@
+{
+  "id": "precast-rate",
+  "name": "装配率计算",
+  "version": "0.1.0",
+  "description": "从模型里统计预制构件的体积和面积，加上你填的装修、管线比例，算出装配率和评价等级。\n每一项的比例、要求、分值、得分都列出来。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PrecastRate.dll",
+  "entry": "KaifaTools.Commands.PrecastRateCommand",
+  "glyph": "率",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

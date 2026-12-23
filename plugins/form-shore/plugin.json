@@ -1,0 +1,15 @@
+{
+  "id": "form-shore",
+  "name": "模板支架",
+  "version": "0.1.0",
+  "description": "选中楼板或梁，自动排满堂支架，验算面板、木方、立杆，超过规模的会提示属于危大工程。\n支架底自动落到下面一层楼板顶面。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "FormShore.dll",
+  "entry": "KaifaTools.Commands.FormShoreCommand",
+  "glyph": "撑",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}
