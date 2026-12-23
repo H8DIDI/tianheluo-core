@@ -285,7 +285,20 @@
     "topo-fit",
     "cloud-tools",
     "geo-import",
-    "strata-model"
+    "strata-model",
+    "pipe-hydraulic",
+    "duct-size",
+    "hvac-load",
+    "lux-calc",
+    "elec-calc",
+    "sprinkler-calc",
+    "struct-check",
+    "joint-calc",
+    "wall-thermal",
+    "sun-study",
+    "egress-check",
+    "room-acoustic",
+    "fire-kit"
   ],
   "acad": [
     "dwg-audit",

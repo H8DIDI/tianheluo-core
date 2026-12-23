@@ -1,0 +1,15 @@
+{
+  "id": "sprinkler-calc",
+  "name": "喷淋管网水力计算",
+  "version": "0.1.0",
+  "description": "点配水干管起点，自动找最不利喷头和作用面积，算出设计流量、起点所需压力和每段流速。\n开启的喷头会在模型里选中，一眼看到作用面积在哪里。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SprinklerCalc.dll",
+  "entry": "KaifaTools.Commands.SprinklerCalcCommand",
+  "glyph": "喷",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}

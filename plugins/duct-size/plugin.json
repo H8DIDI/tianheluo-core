@@ -1,0 +1,15 @@
+{
+  "id": "duct-size",
+  "name": "风管尺寸与阻力计算",
+  "version": "0.1.0",
+  "description": "点离风机最近的那根风管，自动累加风口风量，算每段流速和摩阻，给出建议尺寸和最不利环路阻力。\n干管和支管的流速上限分开填，风管最大高度和宽高比也能限定。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "DuctSize.dll",
+  "entry": "KaifaTools.Commands.DuctSizeCommand",
+  "glyph": "风",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "room-acoustic",
+  "name": "房间混响时间估算",
+  "version": "0.1.0",
+  "description": "选中房间，按墙、地、顶的面层材料估算六个频率的混响时间，偏长时告诉你要补多少平方米吸声材料。\n材料的吸声系数表能自己改，涂刷过的面取涂刷材质。",
+  "category": "模型检查与清理",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "RoomAcoustic.dll",
+  "entry": "KaifaTools.Commands.RoomAcousticCommand",
+  "glyph": "声",
+  "color": "#A78BFA",
+  "author": "didi",
+  "license": "MIT"
+}

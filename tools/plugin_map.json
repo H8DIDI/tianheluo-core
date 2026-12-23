@@ -565,6 +565,19 @@
     "topo-fit": {"group": "场地与道路", "status": "beta"},
     "cloud-tools": {"group": "场地与道路", "status": "beta"},
     "geo-import": {"group": "场地与道路", "status": "beta"},
-    "strata-model": {"group": "场地与道路", "status": "beta"}
+    "strata-model": {"group": "场地与道路", "status": "beta"},
+    "pipe-hydraulic": {"group": "机电管线", "status": "beta"},
+    "duct-size": {"group": "机电管线", "status": "beta"},
+    "hvac-load": {"group": "机电管线", "status": "beta"},
+    "lux-calc": {"group": "机电管线", "status": "beta"},
+    "elec-calc": {"group": "机电管线", "status": "beta"},
+    "sprinkler-calc": {"group": "机电管线", "status": "beta"},
+    "struct-check": {"group": "结构与钢筋", "status": "beta"},
+    "joint-calc": {"group": "结构与钢筋", "status": "beta"},
+    "wall-thermal": {"group": "模型检查与清理", "status": "beta"},
+    "sun-study": {"group": "场地与道路", "status": "beta"},
+    "egress-check": {"group": "模型检查与清理", "status": "beta"},
+    "room-acoustic": {"group": "模型检查与清理", "status": "beta"},
+    "fire-kit": {"group": "工程量统计", "status": "beta"}
   }
 }
