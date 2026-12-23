@@ -299,7 +299,8 @@
     "sun-study",
     "egress-check",
     "room-acoustic",
-    "fire-kit"
+    "fire-kit",
+    "mep-optimize"
   ],
   "acad": [
     "dwg-audit",

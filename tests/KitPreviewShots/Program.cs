@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using KaifaTools.BankBuild;
 using KaifaTools.Cable3d;
 using KaifaTools.Kit;
+using KaifaTools.MepOptimize;
 using KaifaTools.PitEarth;
 using KaifaTools.StairQuick;
 using KaifaTools.StairRebar;
@@ -45,7 +46,9 @@ internal static class Program
         Shot("rebar", () => StairRebarPreview.Make(3600, 1200, 120, Math.Atan(165 / 280.0), 15, 12, 8, 150, 200, 250, 150, 0.25)); Shot("pit", () => PitPreview.Make(3000, 300, 0.33, 1.2, false));
         var cs = CableMath.Parse(new[] { "WDZ-YJY 4x185+1x95, 58, 2", "WDZ-YJY 5x16, 24, 4" }); Shot("cable-tray", () => CablePreview.Make(cs, true, 200, 100, 2, 5)); Shot("cable-pipe", () => CablePreview.Make(CableMath.Parse(new[] { "BV 4, 5, 5" }), false, 25, 25, 1.5, 0));
         Fails("stair", () => StairPreview.Make(true, -1, 1200, 100, 1200, 1200, 280, 165, true, true)); Fails("bank", () => BankPreview.Make(true, 300, 2, 3, 200, 200, true, 80, 0)); Fails("plate", () => SteelPreview.EndPlate(sec, 1500, 16, 0, 0, 30, 100, 60, 22, 0)); Fails("cable", () => CablePreview.Make(new List<Cable>(), true, 200, 100, 2, 5));
-        Window(); Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
+        Shot("mep-before", () => Mep(new Opt(), true)); Shot("mep-after", () => Mep(new Opt(), false)); Shot("mep-90", () => Mep(new Opt { Angle = 90, Prefer = 2 }, false)); Fails("mep-order", () => Mep(new Opt { Order = "消防" }, false));
+        Window("window0", TrussAsk()); var (rs, ss) = MepData(); Window("window-mep", OptAsk.Make("管综自动优化", "选了 7 根横管，附近还有 0 根没选中的管线、2 个梁柱板和管件设备当障碍（含链接）。只上下翻弯，不改平面位置。").Preview(a => { var sv = new Solver(rs, ss, OptAsk.Get(a)); return OptPreview.Make(sv, sv.Go(), a.I("view") == 1); }));
+        Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
     }
 
     private static void Shot(string name, Func<Scene> f)
@@ -60,13 +63,22 @@ internal static class Program
     }
     private static void Fails(string name, Action f) { try { f(); _bad++; Console.WriteLine($"失败 {name}：不合理的参数没有报出来"); } catch (KitException ex) { Console.WriteLine($"通过 {name} 会说明原因：{ex.Message}"); } }
 
-    /// <summary>真的打开一次参数窗口，截图后关掉。</summary>
-    private static void Window()
+    // 一段走廊：两根风管、桥架、三根水管，横穿一根支风管，头上两道梁
+    private static (List<Run>, List<Stat>) MepData()
     {
-        var a = new Ask("桁架快速建模", "1 条位置线，长 24000 mm。每条线做一榀，杆件是普通结构构件，中心线交于节点。", "test-shots").Choice("s", "外形", TrussMath.Shapes).Choice("w", "腹杆", TrussMath.Webs).Num("n", "节间数", 8, 2, 100).Num("h", "跨中高 mm（单坡是高端）", 1500, 10).Num("he", "端部高 mm（单坡是低端；平行弦、三角形不用）", 800, 0).Num("c", "起拱 mm", 0, 0).Num("k", "并列榀数", 1, 1, 100).Num("gap", "榀距 mm（往线的左侧排）", 6000, 10).Bool("grp", "每榀成一个组", false)
+        int id = 0; Run R(int cat, double x, double y, bool alongX, double l, double z, double w, double h, string sys) => new Run { Id = ++id, Name = sys + id, Sys = sys, Size = $"{w:0}x{h:0}", Cat = cat, A = new P2(x, y), U = alongX ? new P2(1, 0) : new P2(0, 1), L = l, Z0 = z, Z1 = z, W = w, H = h, Round = cat == 0 };
+        Stat B(double x) => new Stat { Id = ++id, Name = "梁", Hull = new[] { new P2(x, -3000), new P2(x + 300, -3000), new P2(x + 300, 3000), new P2(x, 3000) }, Z0 = 3300, Z1 = 3900, Structure = true };
+        return (new List<Run> { R(1, 0, 0, true, 12000, 3000, 1000, 320, "送风"), R(2, 0, 900, true, 12000, 3100, 300, 100, "强电"), R(0, 0, -900, true, 12000, 2950, 160, 160, "消防"), R(0, 0, -1200, true, 12000, 2950, 110, 110, "给水"), R(0, 0, -1500, true, 12000, 2900, 160, 160, "废水"), R(1, 6000, -3000, false, 6000, 3000, 500, 250, "新风"), R(0, 9000, -3000, false, 6000, 3050, 100, 100, "喷淋") }, new List<Stat> { B(3000), B(10500) });
+    }
+    private static Scene Mep(Opt o, bool before) { var (r, s) = MepData(); var sv = new Solver(r, s, o); return OptPreview.Make(sv, sv.Go(), before); }
+
+    /// <summary>真的打开一次参数窗口，截图后关掉。</summary>
+    private static Ask TrussAsk() => new Ask("桁架快速建模", "1 条位置线，长 24000 mm。每条线做一榀，杆件是普通结构构件，中心线交于节点。", "test-shots").Choice("s", "外形", TrussMath.Shapes).Choice("w", "腹杆", TrussMath.Webs).Num("n", "节间数", 8, 2, 100).Num("h", "跨中高 mm（单坡是高端）", 1500, 10).Num("he", "端部高 mm（单坡是低端；平行弦、三角形不用）", 800, 0).Num("c", "起拱 mm", 0, 0).Num("k", "并列榀数", 1, 1, 100).Num("gap", "榀距 mm（往线的左侧排）", 6000, 10).Bool("grp", "每榀成一个组", false)
             .Preview(x => TrussPreview.Make(x.I("s"), x.I("w"), 24000, (int)x.N("n"), x.N("h"), x.N("he"), x.N("c"), (int)x.N("k"), x.N("gap")));
+    private static void Window(string name, Ask a)
+    {
         int n = 0; using var t = new System.Windows.Forms.Timer { Interval = 1500 };
-        t.Tick += (_, _) => { t.Stop(); foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { using var b = new Bitmap(f.Width, f.Height); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(f.Left, f.Top, 0, 0, b.Size); b.Save(Path.Combine(_out, $"window{n++}.png")); f.DialogResult = DialogResult.Cancel; f.Close(); } };
+        t.Tick += (_, _) => { t.Stop(); foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { using var b = new Bitmap(f.Width, f.Height); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(f.Left, f.Top, 0, 0, b.Size); b.Save(Path.Combine(_out, name + ".png")); f.DialogResult = DialogResult.Cancel; f.Close(); n++; } };
         t.Start(); a.Show(); if (n == 0) { _bad++; Console.WriteLine("失败 参数窗口没有打开"); }
     }
 }
