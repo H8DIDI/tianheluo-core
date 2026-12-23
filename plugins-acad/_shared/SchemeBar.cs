@@ -13,7 +13,7 @@ namespace Thl.Acad
 {
     static class SchemeBar
     {
-        const string T = "参数方案", Opened = "（打开时的参数）", Head = "天河落参数方案";
+        const string T = "参数方案", Opened = "（打开时的参数）", Head = "天河落参数方案", BarName = "thlSchemeBar";
         const int H = 38;
 
         /// <summary>带参数方案的窗口（Ui.Show 的窗口名）。结果清单、图集管理这类窗口不加。</summary>
@@ -27,7 +27,7 @@ namespace Thl.Acad
 
         public static void Attach(Form f, string id)
         {
-            if (!On.Contains(id)) return;
+            if (!On.Contains(id) || f.Controls.ContainsKey(BarName)) return;      // 有的插件关了会再弹同一个窗口，只加一次
             var fields = Fields(f);
             if (fields.Count < 3) return;
             var k = f.AutoScaleDimensions.Width > 0 ? f.AutoScaleDimensions.Width / 96f : 1f;      // 窗口可能已经按屏幕缩放过
@@ -45,7 +45,7 @@ namespace Thl.Acad
             if (!min.IsEmpty) f.MinimumSize = new Size(min.Width, min.Height + S(H));
             body.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom;
             f.Controls.Add(body);
-            var bar = new Panel { Left = 0, Top = old.Height, Width = old.Width, Height = S(H), Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
+            var bar = new Panel { Name = BarName, Left = 0, Top = old.Height, Width = old.Width, Height = S(H), Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
             f.Controls.Add(bar);
             bar.Controls.Add(new Label { Left = 0, Top = 0, Width = old.Width, Height = 1, BackColor = SystemColors.ControlDark, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top });
             bar.Controls.Add(new Label { Text = T, Left = S(14), Top = S(11), AutoSize = true });
