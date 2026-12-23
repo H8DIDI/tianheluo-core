@@ -23,6 +23,13 @@ def load(pid):
     return ns
 
 
+def scene():
+    """三维预览的场景类（scene3d.py 是纯 Python）。"""
+    ns = {"__name__": "pure"}
+    exec(compile((SRC / "_shared" / "scene3d.py").read_text(encoding="utf-8"), "scene3d", "exec"), ns)
+    return ns["S3Scene"]()
+
+
 # 土建与装修类插件的测试单独放在 test_arch_plugins.py，这里一起跑（CI 只调用本文件）
 import test_arch_plugins, test_manage_plugins
 fail += test_arch_plugins.fail
@@ -95,6 +102,12 @@ try:
     check("chairs 板太薄报错", False)
 except ValueError:
     check("chairs 板太薄报错", True)
+
+cfg = dict(sx=1000.0, sy=1000.0, edge=250.0, hole=250.0, stagger=False, ct=15.0, cb=15.0, top=(12.0, 12.0), bot=(12.0, 12.0), bar=12.0)
+sc = scene()
+size, n = ns["chairs_scene"](sc, [(x + 5000, y - 700) for x, y in sq], [], 150.0, cfg)
+check("chairs 预览", n == 9 and len(sc.items if hasattr(sc, "items") else [1]) > 0 and "9 个" in sc.note, sc.note)
+check("chairs 自定横筋和底脚", ns["chair_size"](150, 15, 15, 12, 12, 12, 12, 12, True, 300, 200)["shelf"] == 300 and ns["chair_size"](150, 15, 15, 12, 12, 12, 12, 12)["shelf"] == 240)
 
 # 连接
 ns = load("join-batch")
@@ -1179,6 +1192,10 @@ def inside(gs, X, Y, Z, tol=0.01):
 check("rebar 梁钢筋都在保护层内", inside(gs, (25, 5975), (25, 275), (25, 675)) is None, inside(gs, (25, 5975), (25, 275), (25, 675)))
 top1 = [g for g in gs if g["kind"] == "上部筋"][0]
 check("rebar 梁上部外排", abs(top1["pts"][0][2] - (700 - 25 - 8 - 12.5)) < 1e-6 and top1["n"] == 4 and abs(top1["pts"][0][1] - 45.5) < 1e-6, top1)
+sc = scene()
+all_n = sum(g["n"] for g in gs)
+check("rebar 梁预览全画", ns["bars_scene"](sc, "beam", (6000, 300, 700), gs) == all_n and "%d 根" % all_n in sc.note, sc.note)
+check("rebar 预览太多时抽着画", ns["bars_scene"](scene(), "beam", (6000, 300, 700), gs, 30) < all_n)
 check("rebar 梁放不下报错", "净距" in raises(ns["beam_layout"], 6000, 200, 500, dict(P, top=pb("8C25"))))
 b2 = ns["beam_layout"](6000, 300, 700, dict(P, anchor=600, bend=300, waist=None))
 q = [g for g in b2 if g["kind"] == "上部筋"][0]["pts"]

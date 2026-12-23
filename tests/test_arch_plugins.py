@@ -21,6 +21,13 @@ def load(pid):
     return ns
 
 
+def scene():
+    """三维预览的场景类（scene3d.py 是纯 Python）。"""
+    ns = {"__name__": "pure"}
+    exec(compile((SRC / "_shared" / "scene3d.py").read_text(encoding="utf-8"), "scene3d", "exec"), ns)
+    return ns["S3Scene"]()
+
+
 def near(a, b, tol=0.01):
     if isinstance(a, (int, float)):
         return abs(a - b) <= tol
@@ -116,6 +123,12 @@ n = ns["need_full"](r["bricks"], 600, 240)
 check("brick 折合整块不超过总块数", len([b for b in r["bricks"] if b[4]]) < n <= len(r["bricks"]), n)
 check("brick 余料再用", ns["ag_pack"]([300, 290, 200, 200, 190], 600, 5) == 2 and ns["ag_pack"]([300, 300], 600, 5) == 2)
 
+sc = scene()
+ns["bricks_scene"](sc, [{"t": 200.0, "lay": r, "L": 6000.0}] * 2)
+check("brick 预览", "橙" in sc.note and "只画" not in sc.note, sc.note)
+ns["bricks_scene"](sc, [{"t": 200.0, "lay": r, "L": 6000.0}] * 2, 20)
+check("brick 预览太多会说明", "只画前 20" in sc.note, sc.note)
+
 # 墙地砖铺贴
 ns = load("tile-layout")
 o = dict(ns["DEFAULTS"], 缝宽=0.0, 横向="起边整砖", 竖向="起边整砖")
@@ -140,6 +153,10 @@ check("tile 错缝也避免窄条", min(t[4] for t in T) >= 200, min(t[4] for t 
 T, V, HH = ns["layout"]([rect(0, 0, 3000, 2400)], dict(o, 缝宽=2.0), 2)
 cov = sum(t[6] for t in T) / 1e6
 check("tile 错缝铺满", 7.1 < cov < 7.2, cov)
+
+sc = scene()
+ns["tiles_scene"](sc, [{"loops": [rect(0, 0, 3000, 2400)], "tiles": T, "flat": f} for f in (True, False)], 600, 600)
+check("tile 预览", sc.view == "iso" and "红" in sc.note, (sc.view, sc.note))
 
 # 汽车坡道
 import math
@@ -176,6 +193,9 @@ rows, warn = ns["report"](path, pf, o)
 check("ramp 不超限没提醒", not warn, warn)
 rows, warn = ns["report"](path, ns["profile"](L, 0.0, -5000.0, 3600.0, 3600.0), o)
 check("ramp 超限要提醒", any("超过" in w for w in warn), warn)
+sc = scene()
+ns["ramp_scene"](sc, S, rows, 1000.0)
+check("ramp 预览标出超限", "红" in sc.note, sc.note)
 helix = [("A", (0.0, 0.0), 8000.0, 0.0, 3 * math.pi)]
 ss = [s["s"] for s in ns["sections"](helix, [(0, 0), (8000 * 3 * math.pi, -6000)], o)]
 ch = ns["chunks"](helix, ss)
