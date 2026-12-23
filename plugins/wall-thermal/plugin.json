@@ -1,0 +1,15 @@
+{
+  "id": "wall-thermal",
+  "name": "围护构造热工计算",
+  "version": "0.1.0",
+  "description": "按墙、屋面、楼板类型的构造层算传热系数 K、热惰性 D 和内表面温度，看会不会结露、超没超限值。\n材料导热系数按材质名自动对上，对不上时用材质自带的热物性。",
+  "category": "模型检查与清理",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "WallThermal.dll",
+  "entry": "KaifaTools.Commands.WallThermalCommand",
+  "glyph": "热",
+  "color": "#A78BFA",
+  "author": "didi",
+  "license": "MIT"
+}

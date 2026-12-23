@@ -1,0 +1,15 @@
+{
+  "id": "struct-check",
+  "name": "梁板柱截面初估",
+  "version": "0.1.0",
+  "description": "选中梁、柱或板，按填的荷载估算配筋、轴压比和跨高比，截面偏小的直接指出来。\n柱的受荷面积按离哪根柱近来划分，不用自己量。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "StructCheck.dll",
+  "entry": "KaifaTools.Commands.StructCheckCommand",
+  "glyph": "估",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}
