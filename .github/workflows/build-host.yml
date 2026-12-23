@@ -1,6 +1,6 @@
 name: build-host
 
-# 从公开源码自动构建宿主（Revit 2018~2026 三套）和 THL-Setup.exe。
+# 从公开源码自动构建宿主（Revit 2018~2027 三套）和 THL-Setup.exe。
 # - 推送到 main / 提交 PR：只构建，产物上传为 artifact（便于核对）。
 # - 推送形如 host-v0.2.8 的标签：构建后创建 GitHub Release，附上 THL-Host.zip 与 THL-Setup.exe。
 # - 代码签名（SignPath Foundation）：申请通过后，把下面「签名」两步的注释打开，并在仓库
@@ -121,9 +121,9 @@ jobs:
             if (Test-Path "$old\Autodesk\Revit\Addins\$y\THL.addin") { throw "legacy uninstall left $y\THL.addin" }
           }
           if (-not (Test-Path "$old\Autodesk\Revit\Addins\2022\Other.addin")) { throw "legacy uninstall removed another add-in" }
-          $p = Start-Process dist\THL-Setup.exe -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NOCLOSEAPPLICATIONS","/YEARS=2020,2025,2026","/MINOR=5","/APPDATA=$fake","/LOG=$env:RUNNER_TEMP\inst.log"
+          $p = Start-Process dist\THL-Setup.exe -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NOCLOSEAPPLICATIONS","/YEARS=2020,2025,2026,2027","/MINOR=5","/APPDATA=$fake","/LOG=$env:RUNNER_TEMP\inst.log"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\inst.log" -Tail 40; throw "install exit $($p.ExitCode)" }
-          foreach ($y in "2020","2025","2026") {
+          foreach ($y in "2020","2025","2026","2027") {
             foreach ($f in "THL.addin","THL\THL.Host.dll","THL\IronPython.dll","THL\lib\os.py","THL\Newtonsoft.Json.dll","THL\mcp-server\thl_mcp_server.py","THL\mcp-server\revit_client.py") {
               if (-not (Test-Path "$fake\Autodesk\Revit\Addins\$y\$f")) { throw "missing $y\$f" }
             }
@@ -133,6 +133,8 @@ jobs:
           if ($len20 -ne (Get-Item THL.Host2020\bin\Release\net472\THL.Host.dll).Length) { throw "2020 got wrong build" }
           $len25 = (Get-Item "$fake\Autodesk\Revit\Addins\2025\THL\THL.Host.dll").Length
           if ($len25 -ne (Get-Item THL.Host\bin\Release\net10.0-windows\THL.Host.dll).Length) { throw "2025 got wrong build" }
+          $len27 = (Get-Item "$fake\Autodesk\Revit\Addins\2027\THL\THL.Host.dll").Length
+          if ($len27 -ne (Get-Item THL.Host\bin\Release\net10.0-windows\THL.Host.dll).Length) { throw "2027 got wrong build" }
           $un = Get-ChildItem "$fake\Tianheluo\Setup" -Filter "unins*.exe" | Select-Object -First 1
           if (-not $un) { throw "uninstaller missing" }
           $regKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{74985765-E768-41CC-8E56-7306C4F47B0B}_is1"
@@ -148,7 +150,7 @@ jobs:
           if (Test-Path $regKey) { throw "uninstall left registry entry" }
           if (-not (Test-Path "$fake\Autodesk\Revit\Addins\2025\THLViewer.addin")) { throw "uninstall removed THLViewer.addin" }
           if (-not (Test-Path "$fake\Tianheluo\plugins\keep.txt")) { throw "uninstall removed user data" }
-          foreach ($y in "2020","2025","2026") {
+          foreach ($y in "2020","2025","2026","2027") {
             if (Test-Path "$fake\Autodesk\Revit\Addins\$y\THL") { throw "uninstall left $y\THL" }
             if (Test-Path "$fake\Autodesk\Revit\Addins\$y\THL.addin") { throw "uninstall left $y\THL.addin" }
           }
@@ -191,3 +193,15 @@ jobs:
             dist/THL-Setup.exe
             dist/SHA256SUMS.txt
           generate_release_notes: true
+
+  # Revit 2027 用 .NET 10，删掉了一些旧接口。安装包里的 net10 宿主是对着 2025.0 的接口编译的，
+  # 这里再对着 2027 的接口包编一遍：用了被删接口的话会编不过。
+  check-revit-2027:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Compile host against Revit 2027 API
+        run: dotnet build THL.Host/THL.Host.csproj -c Release -nologo -f net10.0-windows -p:RevitApiPackageVersion=2027.0.0 -p:RevitAddinsDir=${{ runner.temp }}\addins

@@ -102,6 +102,8 @@ public sealed class CatalogSettings
     [JsonPropertyName("engineCache")] public bool EngineCache { get; set; } = true;
     /// <summary>只对这些插件 id 关掉引擎复用。</summary>
     [JsonPropertyName("cleanEngine")] public List<string> CleanEngine { get; set; } = new();
+    /// <summary>比清单里写到的最新年份还新的 Revit（如 2027）上，是否把支持最新年份的插件也列出来。发现不兼容时在清单里关掉。</summary>
+    [JsonPropertyName("forwardCompat")] public bool ForwardCompat { get; set; } = true;
     /// <summary>插件中心顶部显示的一句通知。</summary>
     [JsonPropertyName("notice")] public string Notice { get; set; } = "";
     /// <summary>在线运行时包（见 RuntimePack）。</summary>
@@ -199,12 +201,25 @@ public static class Store
     public static string DefaultCatalogUrl => IsFrameworkYear ? "https://tianheluo.com/plugins2020.json" : "https://tianheluo.com/plugins.json";
     public static string DefaultHostUpdateUrl => IsFrameworkYear ? "https://tianheluo.com/host2020.json" : "https://tianheluo.com/host.json";
 
-    /// <summary>版本说明（"2020"、"2020,2026"、"2020-2026"、"2024+"）是否包含当前宿主的 Revit 版本。空 = 只算 2026。</summary>
+    /// <summary>插件清单里写到的最新 Revit 年份。比它新的 Revit（2027 起，.NET 10，接口向前兼容）上，
+    /// 支持这一年的插件也照样列出、照样能装；清单顶层 settings.forwardCompat=false 可以关掉。</summary>
+    public const int NewestListedYear = 2026;
+
+    /// <summary>版本说明（"2020"、"2020,2026"、"2020-2026"、"2024+"）是否包含当前宿主的 Revit 版本。空 = 只算 2026。
+    /// Revit 比 <see cref="NewestListedYear"/> 新时，写了 2026 的插件也算支持（见上）。</summary>
     public static bool SupportsRevit(string? spec, int year = 0)
     {
         if (year == 0) year = HostRevitYear;
         if (string.IsNullOrWhiteSpace(spec)) spec = "2026";
-        foreach (var raw in spec!.Split(new[] { ',', ';', ' ', '、', '，' }, StringSplitOptions.RemoveEmptyEntries))
+        if (year > NewestListedYear && SpecHas(spec!, year)) return true;
+        // 只看已经读到的开关，不在这里去读清单（读清单本身会调用这里）
+        if (year > NewestListedYear && (_settings?.ForwardCompat ?? true)) year = NewestListedYear;
+        return SpecHas(spec!, year);
+    }
+
+    static bool SpecHas(string spec, int year)
+    {
+        foreach (var raw in spec.Split(new[] { ',', ';', ' ', '、', '，' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var t = raw.Trim();
             if (t.EndsWith("+")) { if (int.TryParse(t.TrimEnd('+'), out var lo) && year >= lo) return true; }
