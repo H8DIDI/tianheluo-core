@@ -30,6 +30,7 @@ import thl_sign     # noqa: E402
 
 SITE = pathlib.Path(os.environ.get("THL_SITE_DIR", ""))
 PLUGINS = ROOT / "plugins-acad"
+PMAP = json.loads((TOOLS / "plugin_map.json").read_text(encoding="utf-8"))["plugins"]
 FX = {"net48": "net48", "net8": "net8.0-windows"}
 TODAY = datetime.date.today().isoformat()
 
@@ -39,9 +40,16 @@ def host_kid():
     return m.group(1) if m else None
 
 
-def run(cmd, **kw):
+def is_closed(pid):
+    """plugin_map.json 里标了 "closed": true：不公开源码的插件。编译出错时不打印细节，因为上架的日志是公开的。"""
+    return bool(PMAP.get(pid, {}).get("closed"))
+
+
+def run(cmd, quiet=False, **kw):
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **kw)
     if r.returncode != 0:
+        if quiet:
+            raise SystemExit("编译失败")
         print(r.stdout[-6000:], r.stderr[-3000:])
         raise SystemExit("失败：" + " ".join(str(c) for c in cmd))
     return r.stdout
@@ -58,12 +66,15 @@ def build_pkg(pid, out_dir):
     if m["id"] != pid:
         raise SystemExit(f"{pid}：plugin.json 里的 id 是 {m['id']}")
     proj = next(d.glob("*.csproj"))
-    run(["dotnet", "build", str(proj), "-c", "Release", "-nologo", "-v", "q", "-p:EnableWindowsTargeting=true"])
+    run(["dotnet", "build", str(proj), "-c", "Release", "-nologo", "-v", "q", "-p:EnableWindowsTargeting=true"], quiet=is_closed(pid))
     pkg = out_dir / f'{pid}_{m["version"]}.thlp'
     with detzip.create(pkg) as zf:
         detzip.write(zf, d / "plugin.json", "plugin.json")
         if (d / "icon.png").exists():
             detzip.write(zf, d / "icon.png", "icon.png")
+        for f in sorted(d.iterdir()):      # 第三方许可和署名文件
+            if f.is_file() and f.name.upper().startswith(("LICENSE", "NOTICE")):
+                detzip.write(zf, f, f.name)
         for short, tfm in FX.items():
             out = d / "bin" / "Release" / tfm
             dlls = files_of(out)
@@ -112,6 +123,7 @@ def upsert_catalog(m, pkg):
         "status": "beta", "download": f"/dl/acad/{pkg.name}", "file": f"/dl/acad/{pkg.name}",
         "sha256": h, "size": size_text(pkg.stat().st_size), "date": TODAY,
         "glyph": m.get("glyph", ""), "color": m.get("color", ""), "tier": "official", "author": "didi",
+        **({"closed": True} if is_closed(m["id"]) else {}),
     }
     data["groups"] = [{"name": n, "color": c} for n, c in GROUPS]
     ps = data.setdefault("plugins", [])
