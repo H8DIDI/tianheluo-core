@@ -44,9 +44,18 @@ def render(template, values, skip_empty=True):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "参数组合填写"
 
@@ -96,22 +105,37 @@ def main():
     for p in elems[0].Parameters:
         if not p.IsReadOnly and p.StorageType == DB.StorageType.String:
             writable.add(p.Definition.Name)
-    target = forms.SelectFromList.show(sorted(writable), title="写入哪个参数（文字型实例参数）", button_name="下一步")
-    if not target:
+    if not writable:
+        forms.alert("第一个构件上没有可写的文字型实例参数。", title=TITLE)
         return
-    tpl = forms.ask_for_string(default="{标高}-{标记:03}", title=TITLE,
-                               prompt="模板：花括号里写参数名，可用 {类型名称} {族名称} {ID}，{名:03} 表示补零到 3 位")
-    if not tpl or not fields_of(tpl):
+    writable = sorted(writable)
+    olds = ["直接覆盖", "已有内容的跳过", "接在原内容后面", "放在原内容前面"]
+    c = rk_ask("param-combine", TITLE, "{} 个构件。花括号里写参数名，可用 {{类型名称}} {{族名称}} {{ID}} {{序号}}；{{标记:03}} 表示补零到 3 位。".format(len(elems)), [
+        ("target", "写入哪个参数", "combo", "注释" if "注释" in writable else writable[0], writable),
+        ("tpl", "模板", "edit", "{标高}-{标记:03}", ["{标高}-{标记:03}", "{类型名称}-{标记}", "{族名称}_{类型名称}", "{标高}-{序号:03}"]),
+        ("start", "{序号} 从几开始", "text", "1"),
+        ("old", "目标参数已有内容时", "combo", olds[0], olds),
+        ("case", "英文字母", "combo", "不变", ["不变", "全部大写", "全部小写"]),
+        ("skip", "有字段是空的构件跳过", "check", True)], {"start": (0, 1000000)}, "预览")
+    if c is None:
         return
-    keep_empty = forms.alert("有字段为空的构件怎么处理？", title=TITLE, yes=True, no=True,
-                             sub_msg="是 = 跳过这些构件；否 = 照样写（空字段留空）")
-    skip = bool(keep_empty)
-    plan = []
+    target, tpl, skip = c["target"], c["tpl"], c["skip"]
+    if not fields_of(tpl):
+        forms.alert("模板里没有 {参数名}。", title=TITLE)
+        return
+    plan, no = [], int(c["start"])
     for e in elems:
-        vals = {n: pstr(e, n) for n in fields_of(tpl)}
+        p = e.LookupParameter(target)
+        cur = (p.AsString() or "") if p is not None and p.StorageType == DB.StorageType.String else ""
+        if cur.strip() and c["old"] == olds[1]:
+            continue
+        vals = {n: str(no) if n == "序号" else pstr(e, n) for n in fields_of(tpl)}
         s = render(tpl, vals, skip)
         if s is not None:
+            s = s.upper() if c["case"] == "全部大写" else s.lower() if c["case"] == "全部小写" else s
+            s = cur + s if c["old"] == olds[2] else s + cur if c["old"] == olds[3] else s
             plan.append((e, s))
+            no += 1
     if not plan:
         forms.alert("没有可写入的构件（字段都为空？）。", title=TITLE)
         return

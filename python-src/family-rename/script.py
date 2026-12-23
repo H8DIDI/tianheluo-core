@@ -11,7 +11,7 @@ __doc__ = ("批量整理可载入族的族名和类型名：先改好、检查�
 # 纯计算（不碰 Revit，可离线测试）
 # ============================================================
 BAD_CHARS = set('\\:{}[]|;<>?`~')
-RULES = ["加前缀", "加后缀", "查找替换", "全部大写", "全部小写"]
+RULES = ["加前缀", "加后缀", "查找替换", "全部大写", "全部小写", "去掉首尾空格", "去掉前几个字", "去掉后几个字"]
 
 
 def name_problem(name):
@@ -37,6 +37,11 @@ def apply_rule(name, rule, a="", b=""):
         return name.upper()
     if rule == "全部小写":
         return name.lower()
+    if rule == "去掉首尾空格":
+        return name.strip()
+    if rule in ("去掉前几个字", "去掉后几个字"):
+        n = int(a) if a.isdigit() else 0
+        return name if not 0 < n < len(name) else name[n:] if rule == "去掉前几个字" else name[:-n]
     return name
 
 
@@ -145,9 +150,18 @@ import io
 import csv
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "族与类型批量改名"
 EXPORT, IMPORT, RULE = "导出 CSV（到 Excel 里填新名字）", "导入 CSV 并改名", "按规则直接改"
@@ -270,26 +284,36 @@ def do_rule(doc):
     if not pick:
         return
     rows = [r for r in rows if r['cat'] in pick]
-    target = forms.CommandSwitchWindow.show(["只改族名", "只改类型名", "族名和类型名都改"], message="改哪个名字？")
-    if not target:
+    targets, none = ["只改族名", "只改类型名", "族名和类型名都改"], "（不用）"
+    c = rk_ask("family-rename", TITLE, "{} 个类型。文字：加前缀、后缀时填要加的，查找替换时填要找的，去掉几个字时填个数。改之前会检查重名并列出示例。".format(len(rows)), [
+        ("target", "改哪个名字", "combo", targets[0], targets),
+        ("rule", "规则", "combo", RULES[0], RULES), ("a", "文字", "text", ""), ("b", "替换为（可留空）", "text", ""),
+        ("rule2", "接着再做", "combo", none, [none] + RULES), ("a2", "文字", "text", ""), ("b2", "替换为（可留空）", "text", ""),
+        ("has", "只改名字里含这些字的", "text", "")], None, "预览")
+    if c is None:
         return
-    rule = forms.SelectFromList.show(RULES, title="选择规则", button_name="下一步")
-    if not rule:
-        return
-    a = b = ""
-    if rule in ("加前缀", "加后缀", "查找替换"):
-        a = forms.ask_for_string(prompt="查找的文字：" if rule == "查找替换" else "要加的文字：", title=TITLE)
-        if not a:
+    target = c["target"]
+    steps = [(c["rule"], c["a"], c["b"])] + ([(c["rule2"], c["a2"], c["b2"])] if c["rule2"] != none else [])
+    for rule, a, _b in steps:
+        if rule in ("加前缀", "加后缀", "查找替换") and not a:
+            forms.alert("「{}」还没填文字。".format(rule), title=TITLE)
             return
-        if rule == "查找替换":
-            b = forms.ask_for_string(prompt="替换为（可留空）：", title=TITLE)
-            if b is None:
-                return
+        if rule.startswith("去掉") and rule.endswith("个字") and not a.strip().isdigit():
+            forms.alert("「{}」要填个数。".format(rule), title=TITLE)
+            return
+    has = c["has"].strip().lower()
+
+    def change(name):
+        if has and has not in name.lower():
+            return name
+        for rule, a, b in steps:
+            name = apply_rule(name, rule, a.strip() if rule.endswith("个字") else a, b)
+        return name
     for r in rows:
         if target != "只改类型名":
-            r['new_fam'] = apply_rule(r['fam'], rule, a, b)
+            r['new_fam'] = change(r['fam'])
         if target != "只改族名":
-            r['new_typ'] = apply_rule(r['typ'], rule, a, b)
+            r['new_typ'] = change(r['typ'])
     fc, tc, errs = check_plan(rows)
     confirm_and_apply(doc, rows, fc, tc, errs)
 

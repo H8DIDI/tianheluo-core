@@ -34,9 +34,18 @@ def short(s, n=40):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "文字批量查找替换"
 
@@ -45,34 +54,40 @@ def main():
     doc, uidoc = revit.doc, revit.uidoc
     sel = [doc.GetElement(i) for i in uidoc.Selection.GetElementIds()]
     notes = [e for e in sel if isinstance(e, DB.TextNote)]
-    if not notes:
-        scope = forms.CommandSwitchWindow.show(["当前视图", "整个项目"], message="在哪里找文字注释")
-        if not scope:
-            return
-        col = DB.FilteredElementCollector(doc, doc.ActiveView.Id) if scope == "当前视图" else DB.FilteredElementCollector(doc)
+    scopes = (["选中的 %d 条文字" % len(notes)] if notes else []) + ["当前视图", "整个项目"]
+    v = rk_ask("text-replace", TITLE, "多组替换写在下面的大框里，一行一组，写成「旧=新」，从上到下依次替换。替换前会先列出命中的文字。", [
+        ("scope", "范围", "combo", scopes[0], scopes),
+        ("find", "查找", "text", ""),
+        ("repl", "替换为（留空 = 删掉）", "text", ""),
+        ("more", "更多组（可不填）", "memo", ""),
+        ("case", "区分大小写", "check", False),
+        ("whole", "整段文字完全相同才替换", "check", False)], None, "预览", fresh=("scope",))
+    if v is None:
+        return
+    pairs = [(v["find"], v["repl"])] if v["find"] else []
+    for ln in v["more"].replace("\r", "").split("\n"):
+        if "=" in ln and ln.split("=", 1)[0]:
+            pairs.append(tuple(ln.split("=", 1)))
+    if not pairs:
+        forms.alert("请填要查找的文字。", title=TITLE)
+        return
+    if v["scope"] in ("当前视图", "整个项目"):
+        col = DB.FilteredElementCollector(doc, doc.ActiveView.Id) if v["scope"] == "当前视图" else DB.FilteredElementCollector(doc)
         notes = list(col.OfClass(DB.TextNote))
     if not notes:
         forms.alert("没有找到文字注释。", title=TITLE)
         return
-    find = forms.ask_for_string(default="", prompt="查找（{} 条文字里）".format(len(notes)), title=TITLE)
-    if not find:
-        return
-    repl = forms.ask_for_string(default="", prompt="替换为（留空 = 删除这段文字）", title=TITLE)
-    if repl is None:
-        return
-    opt = forms.CommandSwitchWindow.show(["不区分大小写", "区分大小写", "整段文字完全相同才替换"], message="匹配方式")
-    if not opt:
-        return
-    case = opt != "不区分大小写"
-    whole = opt.startswith("整段")
     plan = []
     for t in notes:
-        old = t.Text or ""
-        new, n = replace_text(old.rstrip("\r"), find, repl, case, whole)
-        if n:
+        old = (t.Text or "").rstrip("\r")
+        new, n = old, 0
+        for a, b in pairs:
+            new, k = replace_text(new, a, b, v["case"], v["whole"])
+            n += k
+        if n and new != old:
             plan.append((t, new, n))
     if not plan:
-        forms.alert("没有文字包含「{}」。".format(find), title=TITLE)
+        forms.alert("没有文字包含「{}」。".format("」「".join(a for a, _ in pairs[:5])), title=TITLE)
         return
     prev = "\n".join("{} → {}".format(short(t.Text), short(new)) for t, new, _ in plan[:12])
     if not forms.alert("{} 条文字、共 {} 处会被替换：\n{}".format(len(plan), sum(p[2] for p in plan), prev),

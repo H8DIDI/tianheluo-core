@@ -62,6 +62,8 @@ check("snap 汇总", ns["summary"]([1.0 / 304.8, -3.0 / 304.8])[1:] == (2.0, 3.0
 ns = load("family-rename")
 check("rename 非法字符", ns["name_problem"]("A:B") is not None and ns["name_problem"]("门-M1021") is None)
 check("rename 前缀不重复加", ns["apply_rule"]("THL_门", "加前缀", "THL_") == "THL_门")
+ar = ns["apply_rule"]
+check("rename 去字", ar("THL_门", "去掉前几个字", "4") == "门" and ar("门_旧", "去掉后几个字", "2") == "门" and ar("门", "去掉前几个字", "3") == "门" and ar(" 门 ", "去掉首尾空格") == "门")
 rows = [dict(cat="门", fam_id=1, fam="门A", type_id=11, typ="M1", new_fam="门B", new_typ=""),
         dict(cat="门", fam_id=1, fam="门A", type_id=12, typ="M2", new_fam="门B", new_typ="M1"),
         dict(cat="门", fam_id=2, fam="门C", type_id=21, typ="M1", new_fam="", new_typ="")]
@@ -938,7 +940,8 @@ mp = ns["parse_map"]("\ufeffLength=长度\n# 注释\nArea,面积\nCount\t数量\
 check("headers 对照表", mp == {"Length": "长度", "Area": "面积", "Count": "数量", "类型": "型号"}, mp)
 nh = ns["new_heading"]
 check("headers 规则", nh("Length", "长度", "map", mp) == "长度" and nh("长度", "长度", "reset", None) is None
-      and nh("管道 Length", "x", "replace", ("Length", "长度")) == "管道 长度" and nh("宽", "x", "map", mp) is None)
+      and nh("管道 Length", "x", "replace", [("Length", "长度"), ("管道 ", "管")]) == "管长度" and nh("宽", "x", "affix", ("", "(mm)")) == "宽(mm)"
+      and nh("宽(mm)", "x", "affix", ("", "(mm)")) is None and nh("宽", "x", "map", mp) is None)
 
 # CAD 导入链接清点
 ns = load("cad-audit")
@@ -1055,6 +1058,7 @@ ns = load("text-increment")
 b = ns["bump"]
 check("textinc 递增", b("A-09", 1) == "A-10" and b("3F", 1) == "4F" and b("1#", 2) == "3#" and b("第3层-005", 1) == "第3层-006")
 check("textinc 边界", b("无数字", 1) is None and b("A1", -2) is None and b("10", -1) == "9" and b("010", -1) == "009")
+check("textinc 改第一个", b("A-09-第3层", 1, True) == "A-10-第3层" and b("无", 1, True) is None)
 check("textinc 顺序", ns["reading_order"]([(5, 0), (0, 10), (3, 10.1), (0, 0)], 0.5) == [1, 2, 3, 0])
 
 # DWG 图层批量开关

@@ -22,12 +22,21 @@ def parse_percent(text):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "所选构件半色调透明"
-MODES = ["半色调", "取消半色调", "设透明度", "半色调 + 透明度", "恢复（取消半色调、透明度归零）"]
+HALF = ["不变", "设成半色调", "取消半色调"]
 
 
 def main():
@@ -37,22 +46,33 @@ def main():
     if not ids:
         forms.alert("请先选中构件。", title=TITLE)
         return
-    m = forms.CommandSwitchWindow.show(MODES, message="选中 {} 个构件".format(len(ids)))
-    if not m:
+    v = rk_ask("halftone-sel", TITLE, "选中 {} 个构件，只影响当前视图。透明度、线宽留空表示不改。".format(len(ids)), [
+        ("half", "半色调", "combo", HALF[1], HALF),
+        ("tr", "表面透明度 0–100", "edit", "", ["", "0", "25", "50", "75", "90"]),
+        ("lw", "投影线宽 1–16", "edit", "", ["", "1", "2", "3", "5", "8"]),
+        ("same", "同类型的其他构件也一起改（当前视图里）", "check", False),
+        ("reset", "恢复：取消半色调、透明度归零（上面几项不管）", "check", False)], None, "应用", fresh=("same", "reset"))
+    if v is None:
         return
-    half, tr = None, None
-    if m == "半色调":
-        half = True
-    elif m == "取消半色调":
-        half = False
-    elif m.startswith("恢复"):
-        half, tr = False, 0
-    if "透明度" in m and not m.startswith("恢复"):
-        tr = parse_percent(forms.ask_for_string(default="50", prompt="表面透明度 0–100", title=TITLE))
+    half = {HALF[1]: True, HALF[2]: False}.get(v["half"])
+    tr, lw = None, None
+    if v["tr"].strip():
+        tr = parse_percent(v["tr"])
         if tr is None:
+            forms.alert("透明度要填 0 到 100 的数字。", title=TITLE)
             return
-        if m.startswith("半色调"):
-            half = True
+    if v["lw"].strip():
+        if not v["lw"].strip().isdigit() or not 1 <= int(v["lw"]) <= 16:
+            forms.alert("线宽要填 1 到 16 的整数。", title=TITLE)
+            return
+        lw = int(v["lw"])
+    if v["reset"]:
+        half, tr, lw = False, 0, None
+    if v["same"]:
+        ts = set(thl_eid(doc.GetElement(i).GetTypeId()) for i in ids)
+        have = set(thl_eid(i) for i in ids)
+        ids += [e.Id for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType()
+                if thl_eid(e.GetTypeId()) > 0 and thl_eid(e.GetTypeId()) in ts and thl_eid(e.Id) not in have]
     ok = 0
     with revit.Transaction(TITLE):
         for i in ids:
@@ -62,6 +82,8 @@ def main():
                     ov.SetHalftone(half)
                 if tr is not None:
                     ov.SetSurfaceTransparency(tr)
+                if lw is not None:
+                    ov.SetProjectionLineWeight(lw)
                 view.SetElementOverrides(i, ov)
                 ok += 1
             except Exception:

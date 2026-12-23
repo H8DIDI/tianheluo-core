@@ -175,6 +175,7 @@ import System.Drawing as SD
 # @include _shared/scene3d.py
 # @include _shared/view3d.py
 # @include _shared/ui_kit.py
+# @include _shared/load_fam.py
 # @include _shared/arch_rvt.py
 
 doc = revit.doc
@@ -375,11 +376,14 @@ class MainForm(WF.Form):
             ui_item(self.lv, [n, "%.0f" % (by[n][0].Width * AR_FT), len(by[n])], by[n],
                     picked or any(k in n for k in ("砌", "填充", "砖", "加气")))
         ui_lbl(self, "柱用的族", 12, 256, 70)
-        self.c_col = ui_combo(self, sorted(cf), 86, 256, 280)
+        self.c_col = ui_combo(self, sorted(cf), 86, 256, 200)
+        ui_btn(self, "载入族…", 290, 254, 78, 26, cb=lambda: self.more(self.c_col, cf, DB.BuiltInCategory.OST_StructuralColumns, "结构柱"))
         ui_lbl(self, "梁用的族", 384, 256, 70)
-        self.c_beam = ui_combo(self, sorted(bf), 458, 256, 290)
+        self.c_beam = ui_combo(self, sorted(bf), 458, 256, 208)
+        ui_btn(self, "载入族…", 670, 254, 78, 26, cb=lambda: self.more(self.c_beam, bf, DB.BuiltInCategory.OST_StructuralFraming, "结构框架（梁）"))
         for c, k in ((self.c_col, "柱族"), (self.c_beam, "梁族")):
-            c.SelectedIndex = max(0, c.Items.IndexOf(cfg.get(k) or ""))
+            if c.Items.Count:
+                c.SelectedIndex = max(0, c.Items.IndexOf(cfg.get(k) or ""))
         self.t = {}
         items = [("柱宽", "构造柱宽（沿墙）"), ("最大间距", "构造柱最大间距"), ("大洞口宽", "洞宽≥此值两侧加柱"), ("圈梁起设墙高", "墙高超过此值设圈梁"),
                  ("圈梁高", "圈梁高"), ("过梁最小洞宽", "洞宽≥此值设过梁"), ("搁置长度", "过梁每侧搁置")]
@@ -400,8 +404,19 @@ class MainForm(WF.Form):
         ui_btn(self, "计算并预览…", 500, 572, 130, 32, cb=self.run)
         ui_btn(self, "关闭", 640, 572, 108, 32, cb=self.Close)
 
+    def more(self, combo, fams, bic, what):
+        """载入一个 .rfa，加进族清单并选中。"""
+        why = "请选%s族，截面要能用类型参数 b、h（或宽度、高度）修改，例如「混凝土-矩形-柱」「混凝土-矩形梁」。" % what
+        syms = lf_ask(doc, bic, lambda s: size_params(s) is not None, why, TITLE)
+        if syms:
+            fams[syms[0].FamilyName] = syms[0]
+            lf_put(combo, [syms[0].FamilyName])
+
     def run(self):
         c = self.cfg
+        if self.c_col.SelectedIndex < 0 or self.c_beam.SelectedIndex < 0:
+            forms.alert("还没有能改截面尺寸的%s族，请点旁边的「载入族…」。" % ("结构柱" if self.c_col.SelectedIndex < 0 else "结构梁"), title=TITLE)
+            return
         try:
             for k in self.t:
                 c[k] = float(self.t[k].Text)
@@ -508,10 +523,6 @@ def main():
         forms.alert("没有找到直的填充墙。打开楼层平面，或先选中墙再运行。承重墙、弧形墙不处理。", title=TITLE)
         return
     cf, bf = families(DB.BuiltInCategory.OST_StructuralColumns), families(DB.BuiltInCategory.OST_StructuralFraming)
-    if not cf or not bf:
-        forms.alert("项目里缺少能改截面尺寸的%s族。\n先载入「混凝土-矩形-柱」和「混凝土-矩形梁」（类型参数为 b、h 或宽度、高度），再运行。" % (
-            "结构柱和结构梁" if not cf and not bf else ("结构柱" if not cf else "结构梁")), title=TITLE)
-        return
     cfg = ar_load(CFG, DEFAULTS)
     f = MainForm(walls, bool(picked), cfg, cf, bf)
     ff_fit(f)

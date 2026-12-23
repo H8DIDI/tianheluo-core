@@ -12,6 +12,38 @@ internal static class FamilyKit
         public bool OnSharedFamilyFound(Family f, bool inUse, out FamilySource s, out bool overwrite) { s = FamilySource.Family; overwrite = true; return true; }
     }
 
+    private sealed class Keep : IFamilyLoadOptions      // 项目里已有同名族时，不改它的类型参数
+    {
+        public bool OnFamilyFound(bool inUse, out bool overwrite) { overwrite = false; return true; }
+        public bool OnSharedFamilyFound(Family f, bool inUse, out FamilySource s, out bool overwrite) { s = FamilySource.Project; overwrite = false; return true; }
+    }
+
+    /// <summary>选族类型，旁边有「载入族…」。新载入的类型接在 list 后面，所以确定后照样用 list[a.I(k) - before 的个数] 取。
+    /// 同一个 list 用在几行时，一处载入处处能选。ok 过滤放得了的族，why 说明要哪种族。</summary>
+    public static Ask Family(this Ask a, Ctx c, string k, string label, List<FamilySymbol> list, BuiltInCategory[] cats, string[]? before = null, int def = 0, Func<FamilySymbol, bool>? ok = null, string why = "")
+    {
+        before ??= Array.Empty<string>();
+        return a.ChoiceMore(k, label, before.Concat(list.Select(K.TypeName)).ToList(), def, "载入族…", list, () =>
+        {
+            var fam = Pick(c, cats, ok, why); var have = new HashSet<string>(list.Select(K.TypeName)); var all = Types(fam).OrderBy(s => K.TypeName(s), StringComparer.CurrentCulture).ToList();
+            list.AddRange(all.Where(s => !have.Contains(K.TypeName(s)))); return all.Select(K.TypeName).ToList();
+        });
+    }
+
+    /// <summary>让用户选一个 .rfa 载入项目；类别或放置方式不对时撤掉并说明。</summary>
+    private static Family Pick(Ctx c, BuiltInCategory[] cats, Func<FamilySymbol, bool>? ok, string why)
+    {
+        string path = c.OpenFile("Revit 族|*.rfa", "选要载入的族"), name = Path.GetFileNameWithoutExtension(path); Family? fam = null;
+        c.Tx("载入族", () =>
+        {
+            if (!c.Doc.LoadFamily(path, new Keep(), out fam) || fam is null) fam = c.All<Family>().FirstOrDefault(f => f.Name == name) ?? throw new KitException("Revit 没有载入这个族，可能是用更新版本的 Revit 存的。");
+            var ss = Types(fam); string cat = fam.FamilyCategory?.Name ?? "";
+            if (!cats.Any(b => fam.FamilyCategory != null && fam.FamilyCategory.Id == new ElementId(b))) throw new KitException($"「{fam.Name}」的类别是「{cat}」，这里用不上。" + why);
+            if (ss.Count == 0 || ok != null && !ss.All(ok)) throw new KitException($"「{fam.Name}」的放置方式不合适。" + why);
+        });
+        return fam!;
+    }
+
     /// <summary>在 Revit 的族样板文件夹里按文件名找样板，names 按先后顺序；找不到就让用户自己选。</summary>
     public static string Template(Ctx c, params string[] names)
     {

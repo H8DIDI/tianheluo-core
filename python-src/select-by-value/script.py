@@ -50,10 +50,19 @@ def match(value, op, target):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
 from System.Collections.Generic import List
-from pyrevit import revit, DB, forms
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "按参数值筛选选择"
 
@@ -79,12 +88,14 @@ def pstr(e, name):
 
 def main():
     doc, uidoc = revit.doc, revit.uidoc
-    scope = forms.CommandSwitchWindow.show(["当前视图", "整个模型"], message="在哪里找")
+    scopes = ["当前视图", "整个模型"] + (["现在选中的构件"] if uidoc.Selection.GetElementIds().Count else [])
+    scope = forms.CommandSwitchWindow.show(scopes, message="在哪里找")
     if not scope:
         return
     col = DB.FilteredElementCollector(doc, doc.ActiveView.Id) if scope == "当前视图" else DB.FilteredElementCollector(doc)
+    old = list(uidoc.Selection.GetElementIds())
     cats = {}
-    for e in col.WhereElementIsNotElementType():
+    for e in ([doc.GetElement(i) for i in old] if scope.startswith("现在") else col.WhereElementIsNotElementType()):
         if e.Category is not None:
             cats.setdefault(e.Category.Name, []).append(e)
     picked = forms.SelectFromList.show(sorted(cats), title="选类别（可多选）", button_name="下一步", multiselect=True)
@@ -95,20 +106,32 @@ def main():
     for e in elems[:30]:
         for p in e.Parameters:
             names.add(p.Definition.Name)
-    pname = forms.SelectFromList.show(sorted(names), title="按哪个参数", button_name="下一步")
-    if not pname:
+    names, none = sorted(names), "（不用）"
+    joins = ["都满足", "满足任意一条"]
+    keeps = ["只选中找到的", "加到现在的选择里", "从现在的选择里去掉"]
+    acts = ["不动视图", "在当前视图里临时隔离"]
+    c = rk_ask("select-by-value", TITLE, "在 {} 个构件里找。可以写一到三条条件；「为空」「不为空」不用填值。".format(len(elems)), [
+        ("p1", "条件 1：参数", "combo", "类型名称", names), ("o1", "　　　条件", "combo", OPS[0], OPS), ("t1", "　　　值", "text", ""),
+        ("p2", "条件 2：参数", "combo", none, [none] + names), ("o2", "　　　条件", "combo", OPS[0], OPS), ("t2", "　　　值", "text", ""),
+        ("p3", "条件 3：参数", "combo", none, [none] + names), ("o3", "　　　条件", "combo", OPS[0], OPS), ("t3", "　　　值", "text", ""),
+        ("join", "几条之间", "combo", joins[0], joins), ("keep", "选择集", "combo", keeps[0], keeps), ("act", "找到以后", "combo", acts[0], acts)], None, "查找")
+    if c is None:
         return
-    op = forms.CommandSwitchWindow.show(OPS, message="条件：「{}」…".format(pname))
-    if not op:
-        return
-    target = ""
-    if op not in ("为空", "不为空"):
-        target = forms.ask_for_string(default="", prompt="「{}」{} …".format(pname, op), title=TITLE)
-        if target is None:
-            return
-    hits = [e.Id for e in elems if match(pstr(e, pname), op, target)]
-    uidoc.Selection.SetElementIds(List[DB.ElementId](hits))
-    forms.alert("在 {} 个构件里选中了 {} 个。".format(len(elems), len(hits)), title=TITLE)
+    conds = [(c["p" + k], c["o" + k], c["t" + k]) for k in "123" if c["p" + k] != none]
+    test = all if c["join"] == joins[0] else any
+    hits = [e.Id for e in elems if test(match(pstr(e, p), o, t) for p, o, t in conds)]
+    ids = hits
+    if c["keep"] != keeps[0]:
+        hs, cur = set(thl_eid(i) for i in hits), set(thl_eid(i) for i in old)
+        ids = old + [i for i in hits if thl_eid(i) not in cur] if c["keep"] == keeps[1] else [i for i in old if thl_eid(i) not in hs]
+    uidoc.Selection.SetElementIds(List[DB.ElementId](ids))
+    if c["act"] == acts[1] and ids:
+        try:
+            with revit.Transaction(TITLE):
+                doc.ActiveView.IsolateElementsTemporary(List[DB.ElementId](ids))
+        except Exception as ex:
+            forms.alert("这个视图不能临时隔离：{}".format(ex), title=TITLE)
+    forms.alert("在 {} 个构件里找到 {} 个，现在选中 {} 个。".format(len(elems), len(hits), len(ids)), title=TITLE)
 
 
 if __name__ == "__main__":

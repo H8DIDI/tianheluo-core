@@ -70,7 +70,7 @@ internal static class Ui
 /// </summary>
 internal sealed class Ask
 {
-    private sealed class Row { public string Key = "", Label = "", Kind = ""; public string Def = ""; public double Min = double.MinValue, Max = double.MaxValue; public IList<string> Items = Array.Empty<string>(); public bool Required; public int Lines; public Control? C; public string Hint = ""; }
+    private sealed class Row { public string Key = "", Label = "", Kind = ""; public string Def = ""; public double Min = double.MinValue, Max = double.MaxValue; public IList<string> Items = Array.Empty<string>(); public bool Required; public int Lines; public Control? C; public string Hint = ""; public string More = ""; public object? Group; public Func<List<string>?>? Load; }
     private readonly List<Row> _rows = new List<Row>();
     private readonly Dictionary<string, object> _v = new Dictionary<string, object>();
     private readonly string _title, _intro, _id; private readonly Memo _memo; private Func<Ask, Scene>? _scene;
@@ -87,6 +87,22 @@ internal sealed class Ask
     {
         if (items.Count == 0) throw new KitException($"项目里没有可用的「{label}」，请先载入或新建。");
         _rows.Add(new Row { Key = k, Label = label, Kind = "choice", Items = items, Def = items[Math.Min(Math.Max(def, 0), items.Count - 1)], Hint = hint }); return this;
+    }
+    /// <summary>选一项，旁边带按钮可以当场添加（载入族）。group 相同的几行共用一份清单，一处添加处处能选；load 返回新加的名字，null 是没加。清单可以是空的。</summary>
+    public Ask ChoiceMore(string k, string label, IList<string> items, int def, string button, object group, Func<List<string>?> load, string hint = "")
+    {
+        _rows.Add(new Row { Key = k, Label = label, Kind = "choice", Items = items.ToList(), Def = items.Count > 0 ? items[Math.Min(Math.Max(def, 0), items.Count - 1)] : "", Hint = hint, More = button, Group = group, Load = load }); return this;
+    }
+    private void AddMore(Form f, Panel p, Row r, int left, int top)
+    {
+        var b = new Button { Text = r.More, Left = left, Top = top - 1, Width = 76, Height = 26, Anchor = AnchorStyles.Top | AnchorStyles.Right }; p.Controls.Add(b);
+        b.Click += (_, _) =>
+        {
+            List<string>? add; try { add = r.Load!(); } catch (OperationCanceledException) { return; } catch (Exception ex) { MessageBox.Show(f, ex.Message, _title); return; }
+            if (add is null || add.Count == 0) return;
+            foreach (var q in _rows.Where(q => ReferenceEquals(q.Group, r.Group))) foreach (var n in add) if (!q.Items.Contains(n)) { q.Items.Add(n); ((ComboBox)q.C!).Items.Add(n); }
+            foreach (var q in _rows.Where(q => q == r || ReferenceEquals(q.Group, r.Group) && ((ComboBox)q.C!).SelectedIndex < 0)) ((ComboBox)q.C!).SelectedIndex = q.Items.IndexOf(add[0]);      // 原来空着的行一起选上
+        };
     }
     /// <summary>可以从列表里选，也可以手填。</summary>
     public Ask Combo(string k, string label, IList<string> items, string def = "", bool required = true, string hint = "") { _rows.Add(new Row { Key = k, Label = label, Kind = "combo", Items = items, Def = def, Required = required, Hint = hint }); return this; }
@@ -115,7 +131,7 @@ internal sealed class Ask
             switch (r.Kind)
             {
                 case "choice":
-                    { var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }; foreach (var i in r.Items) c.Items.Add(i); int ix = r.Items.IndexOf(val); c.SelectedIndex = ix >= 0 ? ix : Math.Max(0, r.Items.IndexOf(r.Def)); r.C = c; break; }
+                    { var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }; foreach (var i in r.Items) c.Items.Add(i); int ix = r.Items.IndexOf(val); c.SelectedIndex = ix >= 0 ? ix : r.Items.Count == 0 ? -1 : Math.Max(0, r.Items.IndexOf(r.Def)); r.C = c; break; }
                 case "combo":
                     { var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown }; foreach (var i in r.Items) c.Items.Add(i); c.Text = val; r.C = c; break; }
                 case "bool": r.C = new CheckBox { Text = r.Label, Checked = val == "1" }; lh = 0; break;
@@ -132,6 +148,7 @@ internal sealed class Ask
             }
             r.C.Left = r.Kind == "bool" ? 12 : X; r.C.Top = y; r.C.Width = r.Kind == "bool" ? L - 40 : CW; r.C.Height = h;
             r.C.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            if (r.Load != null) { r.C.Width = CW - 82; AddMore(f, panel, r, X + CW - 76, y); }
             panel.Controls.Add(r.C); y += Math.Max(h, lh) + 4;
             if (r.Hint.Length > 0) { int hh = Ui.TextHeight(r.Hint, CW); panel.Controls.Add(new Label { Text = r.Hint, ForeColor = Color.Gray, Left = r.Kind == "bool" ? 30 : X, Top = y - 2, Width = CW, Height = hh }); y += hh; }
             y += 4;
@@ -219,7 +236,7 @@ internal sealed class Ask
                     if (d > r.Max) return $"「{r.Label}」不能大于 {r.Max:0.####}。";
                     _v[r.Key] = d; _memo[r.Key] = t; break;
                 case "bool": _v[r.Key] = ((CheckBox)r.C).Checked; _memo[r.Key] = ((CheckBox)r.C).Checked ? "1" : "0"; break;
-                case "choice": _v[r.Key] = ((ComboBox)r.C).SelectedIndex; _memo[r.Key] = r.Items[((ComboBox)r.C).SelectedIndex]; break;
+                case "choice": if (((ComboBox)r.C).SelectedIndex < 0) return $"「{r.Label}」还没有可选的" + (r.Load != null ? $"，请点旁边的「{r.More}」。" : "。"); _v[r.Key] = ((ComboBox)r.C).SelectedIndex; _memo[r.Key] = r.Items[((ComboBox)r.C).SelectedIndex]; break;
                 case "checks":
                     var l = ((CheckedListBox)r.C).CheckedIndices.Cast<int>().ToList();
                     if (l.Count == 0) return $"「{r.Label}」至少勾选一项。";

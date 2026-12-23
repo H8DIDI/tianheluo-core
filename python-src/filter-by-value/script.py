@@ -33,10 +33,19 @@ def color_i(i):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
 from System.Collections.Generic import List
-from pyrevit import revit, DB, forms
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "按参数值批量建过滤器"
 
@@ -78,9 +87,20 @@ def main():
         d = p.Definition
         if p.StorageType in (DB.StorageType.String, DB.StorageType.Integer, DB.StorageType.ElementId, DB.StorageType.Double):
             params[d.Name] = p.Id
-    pname = forms.SelectFromList.show(sorted(params), title="按哪个实例参数分（类型参数请用「类型名称」类参数）", button_name="下一步")
-    if not pname:
+    pnames = sorted(params)
+    first = next((n for n in ("系统类型", "系统分类", "类型", "标记") if n in params), pnames[0])
+    styles = ["线和填充都上色", "只改填充", "只改线"]
+    c = rk_ask("filter-by-value", TITLE, "「%s」在当前视图里有 %d 个。每个参数值建一个过滤器并配色。" % (cname, len(elems)), [
+        ("p", "按哪个实例参数分", "combo", first, pnames),
+        ("prefix", "过滤器名称前缀", "text", cname + "_"),
+        ("style", "怎么上色", "combo", styles[0], styles),
+        ("tr", "表面透明度 %", "text", "0"),
+        ("lw", "投影线宽（0 = 不改）", "text", "0"),
+        ("cut", "剖切面也上色", "check", False),
+        ("keep", "视图里已有的过滤器不改颜色", "check", False)], {"tr": (0, 100), "lw": (0, 16)}, "建过滤器", fresh=("prefix",))
+    if c is None:
         return
+    pname, prefix = c["p"], c["prefix"]
     pid = params[pname]
     groups = {}
     storage = None
@@ -109,9 +129,6 @@ def main():
     if len(groups) > 40 and not forms.alert("有 {} 个不同的值，会建 {} 个过滤器，继续吗？".format(len(groups), len(groups)),
                                             title=TITLE, yes=True, no=True):
         return
-    prefix = forms.ask_for_string(default=cname + "_", prompt="过滤器名称前缀", title=TITLE)
-    if prefix is None:
-        return
     existing = dict((f.Name, f) for f in DB.FilteredElementCollector(doc).OfClass(DB.ParameterFilterElement))
     solid = None
     for f in DB.FilteredElementCollector(doc).OfClass(DB.FillPatternElement):
@@ -135,19 +152,36 @@ def main():
                     else:
                         pf = DB.ParameterFilterElement.Create(doc, name, cat_ids, List[DB.FilterRule]([rule]))
                     made += 1
-                if not view.IsFilterApplied(pf.Id):
+                if view.IsFilterApplied(pf.Id):
+                    if c["keep"]:
+                        continue
+                else:
                     view.AddFilter(pf.Id)
                 r, g, b = color_i(k)
-                c = DB.Color(r, g, b)
+                col = DB.Color(r, g, b)
                 ogs = DB.OverrideGraphicSettings()
-                ogs.SetProjectionLineColor(c)
-                if solid is not None:
-                    if hasattr(ogs, "SetSurfaceForegroundPatternId"):
+                if c["style"] != styles[1]:
+                    ogs.SetProjectionLineColor(col)
+                    if c["cut"]:
+                        ogs.SetCutLineColor(col)
+                if c["lw"] >= 1:
+                    ogs.SetProjectionLineWeight(int(c["lw"]))
+                if c["tr"] > 0:
+                    ogs.SetSurfaceTransparency(int(c["tr"]))
+                if solid is not None and c["style"] != styles[2]:
+                    new_api = hasattr(ogs, "SetSurfaceForegroundPatternId")      # 2019+
+                    if new_api:
                         ogs.SetSurfaceForegroundPatternId(solid)
-                        ogs.SetSurfaceForegroundPatternColor(c)
+                        ogs.SetSurfaceForegroundPatternColor(col)
                     else:
                         ogs.SetProjectionFillPatternId(solid)
-                        ogs.SetProjectionFillColor(c)
+                        ogs.SetProjectionFillColor(col)
+                    if c["cut"] and new_api:
+                        ogs.SetCutForegroundPatternId(solid)
+                        ogs.SetCutForegroundPatternColor(col)
+                    elif c["cut"]:
+                        ogs.SetCutFillPatternId(solid)
+                        ogs.SetCutFillColor(col)
                 view.SetFilterOverrides(pf.Id, ogs)
             except Exception as ex:
                 bad.append("{}：{}".format(name, ex))
