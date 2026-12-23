@@ -12,6 +12,14 @@ using Thl.Acad.RebarCad;
 using Thl.Acad.RoadAlign;
 using Thl.Acad.SteelShapes;
 using Thl.Acad.Unfold;
+using Thl.Acad.CadCost;
+using Thl.Acad.FileKit;
+using Thl.Acad.ImageTrace;
+using Thl.Acad.PdfKit;
+using Thl.Acad.QrCad;
+using Thl.Acad.SheetSet;
+using Thl.Acad.SolidKit;
+using Thl.Acad.TableKit;
 
 internal static class P
 {
@@ -52,6 +60,28 @@ internal static class P
         var bx = new[] { new Bx(0, 0, 10, 10), new Bx(15, 0, 25, 10), new Bx(90, 0, 100, 10) }; var mv = KitRules.Align(bx, 6, -1, 1); Eq("横向均分", bx[1].X0 + mv[1].X, 45, 1e-9); Ok("闭合线按间距不重复首点", KitRules.Along(100, true, 0, 25, 0, 0, true).Count == 4); var sp = KitRules.Scatter(new[] { new Pt(0, 0), new Pt(100, 0), new Pt(100, 100), new Pt(0, 100) }, 60, 8, 1); Ok("撒点间距够", sp.Count == 60 && sp.SelectMany((u, i) => sp.Skip(i + 1).Select(v => u.To(v))).Min() >= 8, sp.Count);
         // 型钢：H200×200×8×12、r=13 的标准值 63.53 cm²、49.9 kg/m、Ix 4720 cm⁴；圆管 D100 壁厚 5
         var hs = ShapeRules.Calc(ShapeRules.Section(0, 200, 200, 8, 12, 13)); Eq("H200 面积", hs.A, 6353, 10); Eq("H200 每米重", hs.Kg, 49.9, .1); Eq("H200 惯性矩", hs.Ix / 1e4, 4720, 15); var pp = ShapeRules.Calc(ShapeRules.Section(5, 100, 100, 5, 5, 0)); Eq("圆管面积", pp.A, Math.PI * 95 * 5, 5); Ok("齿轮齿顶圆 = m(z+2)", Math.Abs(ShapeRules.Gear(2, 20, 20).Max(q => q.To(new Pt(0, 0))) - 22) < 1e-6);
+        Batch2();
         Console.WriteLine(fail == 0 ? "全部通过" : $"{fail} 个没过"); return fail == 0 ? 0 : 1;
+    }
+
+    static void Batch2()
+    {
+        // 表格整理
+        var t = R("a,DN100,3\na,DN80,2\nb,,1.50\nb,DN80,2\na,DN80,4"); Ok("DN80 排在 DN100 前，空的在最后", string.Join(",", TableRules.Order(t, new[] { 1 }, false)) == "1,3,4,0,2"); Ok("从大到小时空的还在最后", TableRules.Order(t, new[] { 1 }, true).Last() == 2); Ok("相同的并一行", TableRules.Fold(t, new[] { 2 }, new int[0]).Any(r => r[1] == "DN80" && r[0] == "a" && r[2] == "6"));
+        var tt = TableRules.Totals(t, new[] { 2 }, 0, "小计", "合计"); Ok("小计按内容分段", tt.Count(x => x.Total) == 4 && tt.Last().Row[2] == "12.50" && tt.Last().Row[0] == "合计", tt.Last().Row[2]); Ok("序号保留位数和后缀", TableRules.Seq("GD-009A", 1, 1) == "GD-010A" && TableRules.Seq("1", 2, 1) == "3"); Ok("列号、字母、表头都能指列", TableRules.Col("3", new[] { "a", "b", "数量" }) == 2 && TableRules.Col("数量", new[] { "a", "b", "数量" }) == 2 && TableRules.Col("B", new[] { "x", "y" }) == 1); Bad("没有的列会提示", () => TableRules.Col("9", new[] { "x" }));
+        // 二维码：版本 1 的功能图形和格式信息；整张能不能扫在提交前用 zxing 核对过 52 种
+        var q = QrRules.Encode("A", 1); Ok("二维码版本 1 是 21 格，三个角有定位块", q.GetLength(0) == 21 && q[0, 0] && !q[1, 1] && q[3, 3] && q[0, 20] && q[20, 0] && q[13, 8]); Ok("长内容自动加大", QrRules.Encode(new string('x', 1000), 0).GetLength(0) > 100); Bad("太长会提示", () => QrRules.Encode(new string('x', 5000), 3)); Ok("Code 128 每个字符 11 格", QrRules.Bar128("AB12").Sum() == 11 * 6 + 13); Bad("条形码不收中文", () => QrRules.Bar128("阀"));
+        // 图片转线：20×20 的黑方块、一条粗线
+        var g = new Gray(60, 40); for (int i = 0; i < g.V.Length; i++) g.V[i] = 1; for (int y = 10; y < 30; y++) for (int x = 10; x < 30; x++) g[x, y] = 0; var ol = TraceRules.Outline(g, .5, 4, .2); Ok("方块描出一个外圈，面积对", ol.Count == 1 && Math.Abs(TraceRules.Area(ol[0]) - 400) < 4, ol.Count + " " + TraceRules.Area(ol[0])); for (int y = 17; y < 23; y++) for (int x = 17; x < 23; x++) g[x, y] = 1; ol = TraceRules.Outline(g, .5, 4, .2); Ok("洞的方向相反", ol.Count == 2 && ol.Sum(TraceRules.Area) < 370 && ol.Any(p => TraceRules.Area(p) < 0)); var ln = new Gray(60, 20); for (int y = 0; y < 20; y++) for (int x = 0; x < 60; x++) ln[x, y] = x > 5 && x < 55 && y > 7 && y < 13 ? 0 : 1; var ce = TraceRules.Center(ln, .5, 4, .8); Ok("粗线取到一条中心线", ce.Count == 1 && !ce[0].Closed && ce[0].P.All(p => Math.Abs(p.Y - 10) < 1.1), ce.Count); Eq("图表取数对数坐标", TraceRules.Axis(new Pt(5, 5), new Pt(0, 0), new Pt(1, 0), new Pt(10, 10), new Pt(100, 50), true, false).X, 10, 1e-9);
+        // PDF
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance); var dir = Path.Combine(Path.GetTempPath(), "thl-pdf-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); string F(string n) => Path.Combine(dir, n); using (var d = new PdfSharp.Pdf.PdfDocument()) { for (int i = 0; i < 3; i++) { var p = d.AddPage(); p.Width = PdfSharp.Drawing.XUnit.FromMillimeter(i == 0 ? 841 : 420); p.Height = PdfSharp.Drawing.XUnit.FromMillimeter(i == 0 ? 594 : 297); p.Contents.AppendContent().CreateStream(System.Text.Encoding.ASCII.GetBytes("0 0 m 9 9 l S\n")); } d.Save(F("a.pdf")); }
+        Ok("合并页数", PdfRules.Merge(new[] { F("a.pdf"), F("a.pdf") }, F("m.pdf"), true) == 6); PdfRules.Take(F("a.pdf"), PdfRules.Pages("3,1", 3), F("t.pdf"), 90); using (var d = PdfRules.Open(F("t.pdf"))) { var s = PdfRules.Size(d.Pages[1]); Ok("挑页、旋转后按看到的宽高算", d.PageCount == 2 && Math.Abs(s.W - 594) < 1 && PdfRules.Paper(s.W, s.H) == "A1", s); } Ok("盖章每页都盖", PdfRules.Stamp(F("m.pdf"), F("s.pdf"), (i, n) => new PdfRules.Shape { W = 1, Path = "0 0 m 1 0 l 1 1 l h\n" }, 10, 9, 20, 20, 30, .2, new[] { 1.0, 0, 0 }) == 6); using (var d = PdfRules.Open(F("s.pdf"))) Ok("盖完页面大小不变", !d.Pages[0].Elements.ContainsKey("/CropBox") && PdfRules.Paper(PdfRules.Size(d.Pages[0]).W, PdfRules.Size(d.Pages[0]).H) == "A1"); Ok("拆开按名字存", PdfRules.Split(F("a.pdf"), 2, new[] { "一层/平面" }, F("sp")).Select(Path.GetFileName).SequenceEqual(new[] { "一层_平面.pdf", "a-3.pdf" })); Bad("坏文件会提示", () => { File.WriteAllText(F("b.pdf"), "x"); PdfRules.Open(F("b.pdf")); }); Ok("页码写法", string.Join(",", PdfRules.Pages("3-1,5-,9", 6)) == "3,2,1,5,6");
+        // 改文件名：互相对调也行
+        File.WriteAllText(F("1.txt"), "1"); File.WriteAllText(F("2.txt"), "2"); var mv = new List<(string, string)> { (F("1.txt"), F("2.txt")), (F("2.txt"), F("1.txt")) }; Ok("对调名字不算撞车", NameRules.Check(mv, File.Exists).All(x => x == "")); NameRules.Move(mv); Ok("对调成功", File.ReadAllText(F("1.txt")) == "2"); Ok("重复、已存在会标出来", NameRules.Check(new List<(string, string)> { (F("1.txt"), F("x")), (F("2.txt"), F("x")) }, File.Exists)[0].Contains("重复") && NameRules.Check(new List<(string, string)> { (F("1.txt"), F("2.txt")) }, File.Exists)[0].Contains("已经有")); try { NameRules.Move(new List<(string, string)> { (F("1.txt"), F("ok.txt")), (F("no.txt"), F("y.txt")) }); Ok("中途失败会报错", false); } catch (IOException) { Ok("中途失败全部改回", File.Exists(F("1.txt")) && !File.Exists(F("ok.txt"))); } var miss = new List<string>(); Ok("模板起名", NameRules.Fill("{图号} {名}-{号}{版}", "/d/a.dwg", "01", k => k == "图号" ? "J-1" : null, miss) == "J-1 a-01" && miss.Single() == "版"); Directory.Delete(dir, true);
+        // STL：边长 2 的四面体角
+        var stl = "solid x\nfacet\nvertex 0 0 0\nvertex 0 2 0\nvertex 2 0 0\nfacet\nvertex 0 0 0\nvertex 2 0 0\nvertex 0 0 2\nfacet\nvertex 0 0 0\nvertex 0 0 2\nvertex 0 2 0\nfacet\nvertex 2 0 0\nvertex 0 2 0\nvertex 0 0 2\n"; var (sp, st) = MeshRules.ReadStl(System.Text.Encoding.ASCII.GetBytes(stl)); Ok("STL 点合并", sp.Count == 4 && st.Count == 12); Eq("四面体体积 8/6", MeshRules.Measure(sp, st).V, 8.0 / 6, 1e-9); Ok("切片位置取整", MeshRules.Cuts(150, 1100, 500, true).Count == 2); Ok("切片到顶面缩一点", MeshRules.Cuts(0, 1000, 500, true).Last() < 1000);
+        // 算量套价
+        var rs = CostRules.Read(R("A1,墙,m³,图层:WALL*,长度*3*0.2,620\nB1,门,樘,图块：M*,个数,10,20,5")); var got = new[] { new Got { Layer = "WALL-1", L = 10 }, new Got { Layer = "wall-2", L = 5 }, new Got { Layer = "WALL-1", Block = "M1" } }; Eq("墙体积", CostRules.Take(rs[0], got).Q, 9, 1e-9); Ok("图块不算进图层", CostRules.Take(rs[0], got).N == 2 && CostRules.Take(rs[1], got).Q == 1 && rs[1].Price == 35); Eq("算式先乘除后加减", CostRules.Eval("（长度+2）*3-面积/4", 1, 8, 0), 7, 1e-9); Bad("算式写错会提示", () => CostRules.Eval("长度**3", 1, 1, 1)); Bad("从哪算写错会提示", () => CostRules.Read(R("A,墙,m,WALL,长度,1")));
+        Ok("拆编号", SheetRules.Cut("建施-01 一层平面图") == ("建施-01", "一层平面图") && SheetRules.Cut("总 说明").No == "");
     }
 }

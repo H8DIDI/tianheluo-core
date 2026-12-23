@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlQrCad</AssemblyName><RootNamespace>Thl.Acad.QrCad</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+  </ItemGroup>
+</Project>

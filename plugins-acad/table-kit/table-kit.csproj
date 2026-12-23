@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlTableKit</AssemblyName><RootNamespace>Thl.Acad.TableKit</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlAiCad</AssemblyName><RootNamespace>Thl.Acad.AiCad</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+    <Compile Include="..\_tool\link\*.cs" />
+    <Compile Include="..\..\plugins\ai-kit\AiMath.cs" Link="link\AiMath.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitJson.cs" Link="link\KitJson.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">
+    <Reference Include="System.Security" />
+  </ItemGroup>
+</Project>

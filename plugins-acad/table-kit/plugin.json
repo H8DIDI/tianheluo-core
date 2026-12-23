@@ -1,0 +1,13 @@
+{
+  "id": "table-kit",
+  "name": "表格整理",
+  "version": "0.1.0",
+  "description": "直接改图上的 CAD 表格：按列排序（DN80 会排在 DN100 前面），长表拆成几张都带表头，几张拼成一张，按房间或系统加小计，相同的行并成一行，重编序号，合并相同的格子，挑列和转置。格式保留。试用版，还没在真实 AutoCAD 里跑过，请先在图纸副本上试。",
+  "category": "表格与数据",
+  "acad": "2018+",
+  "hostApi": 1,
+  "dll": "ThlTableKit.dll",
+  "entry": "Thl.Acad.TableKit.Plugin",
+  "glyph": "理",
+  "color": "#16A34A"
+}

@@ -25,7 +25,7 @@ namespace Thl.Acad
             if (doc == null) return Name + "：请先打开一张图。"; Doc = doc; Db = doc.Database; Ed = doc.Editor; _kit = new Kit(Id); Quiet = args != null && args.Count > 0; if (!Quiet && Ui.IsConsole) return Name + "：无界面运行时需要参数 do=，可以写 " + string.Join("、", Acts.Select(a => a.Id)) + "。";
             Act act = null; try
             {
-                Vals v; if (Quiet) { act = Acts.FirstOrDefault(a => a.Id == Args.S(args, "do")); if (act == null) return Name + "：do= 要写 " + string.Join("、", Acts.Select(a => a.Id)) + "。"; v = act.Defaults(_ => null); foreach (var f in act.F) if (args.TryGetValue(f.Key, out var s)) v.D[f.Key] = s.Replace("\\n", "\n"); var e = act.Check(v); if (e != null) return Name + "：" + e; }
+                Vals v; if (Quiet) { act = Acts.FirstOrDefault(a => a.Id == Args.S(args, "do")); if (act == null) return Name + "：do= 要写 " + string.Join("、", Acts.Select(a => a.Id)) + "。"; v = act.Defaults(_ => null); foreach (var f in act.F) if (args.TryGetValue(f.Key, out var s)) v.D[f.Key] = f.Kind == "files" ? s.Replace('|', '\n') : f.Kind == "open" || f.Kind == "dir" ? s : s.Replace("\\n", "\n"); var e = act.Check(v); if (e != null) return Name + "：" + e; }
                 else { var w = new ToolForm(Title, Note, Acts, k => _kit.Values.TryGetValue(k, out var x) ? x : null) { First = _kit.Get("last"), Id = Id }; using (var f = w.Create()) if (Ui.Show(f, Id) != DialogResult.OK || w.Picked == null) return Name + "：已关闭。"; act = w.Picked; v = w.V; foreach (var p in w.All) foreach (var q in p.Value.D) _kit.Set(p.Key + "." + q.Key, q.Value); _kit.Set("last", act.Id); _kit.Save(); }
                 string r; using (new Busy(doc)) r = act.Run(v); _kit.Log(act.Name + "：" + r.Replace("\n", " ")); if (!Quiet && r.Length > 0) MessageBox.Show(r, Title); return Name + "：" + r;
             }
@@ -90,6 +90,12 @@ namespace Thl.Acad
         {
             int m = v.I("out"); var r = $"{title}：{rows.Count - 1} 行。"; if (m != 1) { var s = new Sketch(); s.On("THL-表格", 7); double h = v.N("oh"); s.Text(title, 0, h * 1.2, h * 1.4); s.Table(rows, 0, 0, h); var p = At("点表格左上角"); r += "\n" + Tx((tr, sp) => { Put(tr, sp, s, p, 1, title); return "表画好了。"; }); }
             if (m != 0 && !Quiet) { try { var f = SaveTo("Excel|*.xlsx", title); SaveXlsx(f, Sheet(title, rows)); r += "\n存到 " + f; } catch (OperationCanceledException) { r += "\n没有存 Excel。"; } } return r;
+        }
+        /// <summary>读 Excel 第一张表（或 CSV），每行取前 cols 列，第一列空的行跳过。skip 是跳过几行表头。</summary>
+        internal static List<string[]> Excel(string file, int cols, int skip, bool needFirst = true)
+        {
+            if (!System.IO.File.Exists(file)) throw new ToolMsg("请选 Excel 文件。"); XSheet sh; try { sh = XlsxLite.Read(file).Sheets[0]; } catch (System.IO.IOException) { throw new ToolMsg("读不了这个文件，可能正被 Excel 打开着，先关掉。"); }
+            var o = new List<string[]>(); for (int r = skip; r < sh.Rows; r++) { var a = Enumerable.Range(0, Math.Min(cols, Math.Max(1, sh.Cols))).Select(c => (sh.At(r, c)?.Text ?? "").Trim()).ToArray(); if (needFirst ? a[0].Length > 0 : a.Any(x => x.Length > 0)) o.Add(a); } return o;
         }
         internal static Sketch TablePic(IList<string[]> rows, double h = 3) { var s = new Sketch(); s.On("THL-表格", 7); s.Table(rows, 0, 0, h); return s; }
     }

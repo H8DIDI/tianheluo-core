@@ -1,0 +1,13 @@
+{
+  "id": "qr-cad",
+  "name": "二维码和条形码",
+  "version": "0.1.0",
+  "description": "网址、设备编号、中文都能做成二维码，也能画 Code 128 条形码。能从 Excel 读一批，排成带字的标签。还能按图框属性在每张图的同一位置盖二维码，扫出来就是图号、图名、版本。不联网。试用版，还没在真实 AutoCAD 里跑过，请先在图纸副本上试。",
+  "category": "画图工具",
+  "acad": "2018+",
+  "hostApi": 1,
+  "dll": "ThlQrCad.dll",
+  "entry": "Thl.Acad.QrCad.Plugin",
+  "glyph": "码",
+  "color": "#1F2937"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "pdf-kit",
+  "name": "PDF 合并拆分盖章",
+  "version": "0.1.0",
+  "description": "打印出来的 PDF 直接在 CAD 里收拾：合并并加书签，按图名拆开，挑页调序旋转，加页码，盖半透明水印，数一数 A0、A1 各多少张、折合多少 A1。中文写成轮廓，不会缺字。原文件不动。试用版，还没在真实 AutoCAD 里跑过，请先在图纸副本上试。",
+  "category": "批量处理",
+  "acad": "2018+",
+  "hostApi": 1,
+  "dll": "ThlPdfKit.dll",
+  "entry": "Thl.Acad.PdfKit.Plugin",
+  "glyph": "P",
+  "color": "#B91C1C"
+}
