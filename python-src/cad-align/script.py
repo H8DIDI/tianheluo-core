@@ -15,11 +15,18 @@ import clr
 import System
 clr.AddReference('RevitAPI')
 clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
 from System.Collections.Generic import List
 from pyrevit import revit, DB, UI, forms
+import System.Windows.Forms as WF
+import System.Drawing as SD
 from Autodesk.Revit.UI.Selection import ISelectionFilter
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -339,23 +346,24 @@ def run_align(insts, r):
 
 
 def settings_flow(r):
-    txt = forms.ask_for_string(default=u", ".join(r["layer_keys"]), prompt=u"轴线所在图层名里包含的关键字（逗号分隔，不分大小写）；\n取不到时会自动改用全部长线。", title=TITLE)
-    if txt is None:
+    c = rk_form(TITLE, "对位用 CAD 里的轴线和项目轴网比对。取不到轴线图层时，自动改用全部长线。", [
+        ("keys", "轴线图层名关键字", "text", u", ".join(r["layer_keys"])), ("len", "线至少多长（毫米）", "text", u"%g" % r["min_len_mm"]),
+        ("tol", "匹配容差（毫米）", "text", u"%g" % r["tol_mm"]), ("n", "至少对上几条轴线", "text", u"%g" % r["min_match"]),
+        ("ang", "角度容差（度）", "text", u"%g" % r["angle_tol_deg"])], "保存")
+    if c is None:
         return
-    r["layer_keys"] = [x.strip() for x in txt.replace(u"，", u",").split(u",") if x.strip()]
-    ml = forms.ask_for_string(default=u"%g" % r["min_len_mm"], prompt=u"取长于多少 mm 的线做匹配：", title=TITLE)
-    tl = forms.ask_for_string(default=u"%g" % r["tol_mm"], prompt=u"匹配容差 mm：", title=TITLE)
-    try:
-        r["min_len_mm"], r["tol_mm"] = float(ml), float(tl)
-    except Exception:
-        pass
+    v = [rk_num(c["len"], "线长", 0, 1e7), rk_num(c["tol"], "匹配容差", 0.1, 1000), rk_num(c["n"], "轴线条数", 2, 100), rk_num(c["ang"], "角度容差", 0.01, 10)]
+    if None in v:
+        return
+    r["layer_keys"] = [x.strip() for x in c["keys"].replace(u"，", u",").split(u",") if x.strip()]
+    r["min_len_mm"], r["tol_mm"], r["min_match"], r["angle_tol_deg"] = v[0], v[1], int(v[2]), v[3]
     save_rules(r)
 
 
 def main():
     try:
         r = load_rules()
-        ops = [u"对位已放好的 CAD（选中）", u"选一个 DWG 文件，链接进当前平面视图并对位", u"设置（轴线图层、最小长度、容差）"]
+        ops = [u"对位已放好的 CAD（选中）", u"选一个 DWG 文件，链接进当前平面视图并对位", u"设置（轴线图层、最小长度、容差、最少条数）"]
         mode = forms.CommandSwitchWindow.show(ops, message=u"请选择：")
         if mode is None:
             return

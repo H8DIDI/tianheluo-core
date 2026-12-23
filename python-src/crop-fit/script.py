@@ -42,9 +42,18 @@ def grow(box, margin):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "裁剪框贴合构件"
 PLAN_TYPES = (DB.ViewType.FloorPlan, DB.ViewType.CeilingPlan, DB.ViewType.EngineeringPlan, DB.ViewType.AreaPlan)
@@ -81,15 +90,15 @@ def main():
         if not picked:
             return
         targets = [v for v in views if v.Name in picked]
-    s = forms.ask_for_string(default="1000", prompt="裁剪框外扩边距（毫米，模型尺寸）", title=TITLE)
-    if not s:
-        return
-    try:
-        margin = float(s) / 304.8
-    except ValueError:
+    v = rk_ask("crop-fit", TITLE, "按构件范围调整 %d 个视图的裁剪框。边距按模型尺寸填，单位毫米。" % len(targets), [
+        ("l", "左边留", "text", "1000"), ("r", "右边留", "text", "1000"), ("t", "上边留", "text", "1000"), ("b", "下边留", "text", "1000"),
+        ("cats", "只按部分类别计算范围（下一步勾选，避免零散构件把框撑大）", "check", False),
+        ("trim", "忽略离得很远的零散构件", "check", True), ("show", "显示裁剪框", "check", True)],
+        dict((k, (-100000, 1000000)) for k in "lrtb"))
+    if v is None:
         return
     cats = None
-    if forms.alert("只按部分类别计算范围吗？", title=TITLE, yes=True, no=True, sub_msg="例如只按墙和柱，避免零散构件把框撑大"):
+    if v["cats"]:
         allc = sorted(set(e.Category.Name for e in DB.FilteredElementCollector(doc, targets[0].Id).WhereElementIsNotElementType()
                           if e.Category is not None and e.Category.CategoryType == DB.CategoryType.Model))
         cats = forms.SelectFromList.show(allc, title="按哪些类别计算范围", multiselect=True, button_name="确定")
@@ -98,27 +107,34 @@ def main():
         cats = set(cats)
     ok, bad = 0, []
     with revit.Transaction(TITLE):
-        for v in targets:
+        for w in targets:
             try:
-                was = v.CropBoxActive
-                v.CropBoxActive = False          # 先关掉裁剪，框外的构件也能算进来
+                was = w.CropBoxActive
+                w.CropBoxActive = False          # 先关掉裁剪，框外的构件也能算进来
                 doc.Regenerate()
-                box = union_box(trim_outliers(view_boxes(doc, v, cats)))
+                bs = view_boxes(doc, w, cats)
+                box = union_box(trim_outliers(bs) if v["trim"] else bs)
                 if box is None:
-                    v.CropBoxActive = was
-                    bad.append("{}：视图里没有可计算范围的构件".format(v.Name))
+                    w.CropBoxActive = was
+                    bad.append("{}：视图里没有可计算范围的构件".format(w.Name))
                     continue
-                (x0, y0), (x1, y1) = grow(box, margin)
-                cb = v.CropBox
+                (x0, y0), (x1, y1) = box
+                x0, x1, y0, y1 = x0 - v["l"] / RK_FT, x1 + v["r"] / RK_FT, y0 - v["b"] / RK_FT, y1 + v["t"] / RK_FT
+                if x1 <= x0 or y1 <= y0:
+                    w.CropBoxActive = was
+                    bad.append("{}：边距是负数，裁剪框变没了".format(w.Name))
+                    continue
+                cb = w.CropBox
                 nb = DB.BoundingBoxXYZ()
                 nb.Transform = cb.Transform
                 nb.Min = DB.XYZ(x0, y0, cb.Min.Z)
                 nb.Max = DB.XYZ(x1, y1, cb.Max.Z)
-                v.CropBox = nb
-                v.CropBoxActive = True
+                w.CropBox = nb
+                w.CropBoxActive = True
+                w.CropBoxVisible = v["show"]
                 ok += 1
             except Exception as ex:
-                bad.append("{}：{}".format(v.Name, ex))
+                bad.append("{}：{}".format(w.Name, ex))
     msg = "已调整 {} 个视图的裁剪框。".format(ok)
     if bad:
         msg += "\n失败 {} 个（视图样板锁定了裁剪？）：\n".format(len(bad)) + "\n".join(bad[:10])

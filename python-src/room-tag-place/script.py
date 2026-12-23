@@ -30,9 +30,18 @@ def target_xy(mode, bb_min, bb_max, loc, margin):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "房间标记归位"
 
@@ -49,19 +58,16 @@ def main():
     if not tags:
         forms.alert("当前视图没有房间标记。", title=TITLE)
         return
-    mode = forms.CommandSwitchWindow.show(MODES, message="{} 个房间标记摆到哪里".format(len(tags)))
-    if not mode:
+    c = rk_ask("room-tag-place", TITLE, "整理 %d 个房间标记。异形房间算出来的位置在房间外时，会放到房间定位点。" % len(tags), [
+        ("mode", "摆到哪里", "combo", MODES[0], MODES), ("margin", "放角上时离边界（毫米）", "text", "600"),
+        ("dx", "再往右挪（毫米，可负）", "text", "0"), ("dy", "再往上挪（毫米，可负）", "text", "0"),
+        ("leader", "去掉引线", "check", True), ("loc", "放房间中心时，把房间定位点也移过去", "check", False)],
+        {"margin": (0, 100000), "dx": (-100000, 100000), "dy": (-100000, 100000)}, "下一步")
+    if c is None:
         return
-    margin_mm = 0.0
-    if mode.endswith("角"):
-        s = forms.ask_for_string(default="600", prompt="离房间边界的距离（毫米，模型尺寸）", title=TITLE)
-        if not s:
-            return
-        try:
-            margin_mm = float(s)
-        except ValueError:
-            return
-    move_loc = mode == "房间中心" and forms.alert("同时把房间定位点移到房间中心吗？", title=TITLE, yes=True, no=True)
+    mode = c["mode"]
+    margin_mm = c["margin"] if mode.endswith("角") else 0.0
+    move_loc = mode == "房间中心" and c["loc"]
     plan = []
     for t in tags:
         try:
@@ -71,6 +77,7 @@ def main():
             bb = room.get_BoundingBox(view) or room.get_BoundingBox(None)
             lp = room.Location.Point
             tx, ty = target_xy(mode, (bb.Min.X, bb.Min.Y), (bb.Max.X, bb.Max.Y), (lp.X, lp.Y), margin_mm / 304.8)
+            tx, ty = tx + c["dx"] / RK_FT, ty + c["dy"] / RK_FT
             cur = t.TagHeadPosition
             pt = DB.XYZ(tx, ty, cur.Z)
             if not room.IsPointInRoom(DB.XYZ(tx, ty, lp.Z)) and mode != "房间定位点":
@@ -91,7 +98,8 @@ def main():
                     lp = room.Location.Point
                     if room.IsPointInRoom(DB.XYZ(pt.X, pt.Y, lp.Z)):
                         room.Location.Move(DB.XYZ(pt.X - lp.X, pt.Y - lp.Y, 0))
-                t.HasLeader = False
+                if c["leader"]:
+                    t.HasLeader = False
                 cur = t.TagHeadPosition
                 DB.ElementTransformUtils.MoveElement(doc, t.Id, DB.XYZ(pt.X - cur.X, pt.Y - cur.Y, 0))
                 ok += 1
