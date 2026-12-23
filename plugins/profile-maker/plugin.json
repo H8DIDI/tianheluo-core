@@ -1,0 +1,15 @@
+{
+  "id": "profile-maker",
+  "name": "轮廓族生成",
+  "version": "0.1.0",
+  "description": "把画好的一圈线变成轮廓族，或者填尺寸生成型钢、踢脚线、滴水线等常用断面。\n载入后在墙饰条、楼板边、扶手类型里就能选。",
+  "category": "参数与族",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ProfileMaker.dll",
+  "entry": "KaifaTools.Commands.ProfileMakerCommand",
+  "glyph": "廓",
+  "color": "#FB923C",
+  "author": "didi",
+  "license": "MIT"
+}

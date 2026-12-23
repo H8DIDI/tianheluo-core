@@ -59,5 +59,13 @@
     <Compile Include="..\..\plugins\pingfa-mark\PingfaMath.cs" Link="PingfaMath.cs" />
     <Compile Include="..\..\plugins\sim-4d\SimMath.cs" Link="SimMath.cs" />
     <Compile Include="..\..\plugins\quota-price\PriceMath.cs" Link="PriceMath.cs" />
+    <Compile Include="..\..\plugins\door-win-maker\DoorMath.cs" Link="DoorMath.cs" />
+    <Compile Include="..\..\plugins\cabinet-maker\CabinetMath.cs" Link="CabinetMath.cs" />
+    <Compile Include="..\..\plugins\profile-maker\ProfMath.cs" Link="ProfMath.cs" />
+    <Compile Include="..\..\plugins\plan-gen\PlanMath.cs" Link="PlanMath.cs" />
+    <Compile Include="..\..\plugins\parking-gen\ParkMath.cs" Link="ParkMath.cs" />
+    <Compile Include="..\..\plugins\arch-maker\ArchMath.cs" Link="ArchMath.cs" />
+    <Compile Include="..\..\plugins\unit-plan\UnitMath.cs" Link="UnitMath.cs" />
+    <Compile Include="..\..\plugins\asset-list\AssetMath.cs" Link="AssetMath.cs" />
   </ItemGroup>
 </Project>

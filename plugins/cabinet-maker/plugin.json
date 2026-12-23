@@ -1,0 +1,15 @@
+{
+  "id": "cabinet-maker",
+  "name": "柜体生成与开料",
+  "version": "0.1.0",
+  "description": "填宽深高和分格，生成地柜、吊柜、衣柜、书柜等柜体族，同时给出每块板的开料尺寸。\n开料单可以存成表格，直接给「板材排料」用。",
+  "category": "参数与族",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "CabinetMaker.dll",
+  "entry": "KaifaTools.Commands.CabinetMakerCommand",
+  "glyph": "柜",
+  "color": "#FB923C",
+  "author": "didi",
+  "license": "MIT"
+}

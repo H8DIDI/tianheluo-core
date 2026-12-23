@@ -1,0 +1,15 @@
+{
+  "id": "plan-gen",
+  "name": "面积表生成平面",
+  "version": "0.1.0",
+  "description": "粘贴一份房间面积表，自动排成带走廊的平面或面积方块图，墙、门、房间一次生成。\n当作方案的起点，后面再改。",
+  "category": "场地与道路",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PlanGen.dll",
+  "entry": "KaifaTools.Commands.PlanGenCommand",
+  "glyph": "排",
+  "color": "#F59E0B",
+  "author": "didi",
+  "license": "MIT"
+}

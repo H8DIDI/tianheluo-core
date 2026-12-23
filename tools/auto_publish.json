@@ -312,7 +312,19 @@
     "truck-load",
     "pingfa-mark",
     "sim-4d",
-    "quota-price"
+    "quota-price",
+    "door-win-maker",
+    "cabinet-maker",
+    "profile-maker",
+    "sel-to-family",
+    "plan-gen",
+    "parking-gen",
+    "arch-maker",
+    "plant-list",
+    "unit-plan",
+    "curtain-elev",
+    "lowvolt-diagram",
+    "asset-list"
   ],
   "acad": [
     "dwg-audit",

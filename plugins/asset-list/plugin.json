@@ -1,0 +1,15 @@
+{
+  "id": "asset-list",
+  "name": "设备资产台账",
+  "version": "0.1.0",
+  "description": "按你定的规则给设备编资产编码，写回模型，导出运维台账和 COBie 各页。\n已经编过的不会动，新加的设备接着往后编。",
+  "category": "协同与对接",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "AssetList.dll",
+  "entry": "KaifaTools.Commands.AssetListCommand",
+  "glyph": "资",
+  "color": "#84CC16",
+  "author": "didi",
+  "license": "MIT"
+}

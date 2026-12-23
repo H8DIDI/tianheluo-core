@@ -592,6 +592,18 @@
     "truck-load": {"group": "工程量统计", "status": "beta"},
     "pingfa-mark": {"group": "标注与标记", "status": "beta"},
     "sim-4d": {"group": "图纸与导出", "status": "beta"},
-    "quota-price": {"group": "工程量统计", "status": "beta"}
+    "quota-price": {"group": "工程量统计", "status": "beta"},
+    "door-win-maker": {"group": "参数与族", "status": "beta"},
+    "cabinet-maker": {"group": "参数与族", "status": "beta"},
+    "profile-maker": {"group": "参数与族", "status": "beta"},
+    "sel-to-family": {"group": "参数与族", "status": "beta"},
+    "plan-gen": {"group": "场地与道路", "status": "beta"},
+    "parking-gen": {"group": "场地与道路", "status": "beta"},
+    "arch-maker": {"group": "结构与钢筋", "status": "beta"},
+    "plant-list": {"group": "工程量统计", "status": "beta"},
+    "unit-plan": {"group": "工程量统计", "status": "beta"},
+    "curtain-elev": {"group": "图纸与导出", "status": "beta"},
+    "lowvolt-diagram": {"group": "图纸与导出", "status": "beta"},
+    "asset-list": {"group": "协同与对接", "status": "beta"}
   }
 }
