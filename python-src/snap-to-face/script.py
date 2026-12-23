@@ -32,10 +32,19 @@ def summary(dzs):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
 from System.Collections.Generic import List
-from pyrevit import revit, DB, forms
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "构件贴面落位"
 UP = "向上贴：顶面贴到上方板底 / 天花"
@@ -43,9 +52,11 @@ DOWN = "向下落：底面落到下方楼板 / 基础 / 地形"
 EPS = 0.01  # 英尺，射线起点离开构件表面一点点，避免打到自己
 
 
-def _targets():
+def _targets(beam):
     cats = [DB.BuiltInCategory.OST_Floors, DB.BuiltInCategory.OST_Ceilings, DB.BuiltInCategory.OST_Roofs,
-            DB.BuiltInCategory.OST_StructuralFoundation, DB.BuiltInCategory.OST_StructuralFraming]
+            DB.BuiltInCategory.OST_StructuralFoundation]
+    if beam:
+        cats.append(DB.BuiltInCategory.OST_StructuralFraming)
     for name in ("OST_Toposolid", "OST_Topography"):
         b = thl_bic_by_name(name)
         if b is not None:
@@ -81,20 +92,15 @@ def main():
     if v3 is None:
         forms.alert("模型里没有可用的正交三维视图。请先建一个默认三维视图再运行。", title=TITLE)
         return
-    mode = forms.CommandSwitchWindow.show([UP, DOWN], message="已选 {} 个构件，往哪边贴？".format(len(sel)))
-    if not mode:
+    c = rk_ask("snap-to-face", TITLE, "已选 %d 个构件。按三维视图「%s」里看得见的面计算。" % (len(sel), v3.Name), [
+        ("mode", "往哪边贴", "combo", UP, [UP, DOWN]), ("gap", "离开面的距离（毫米）", "text", "0"),
+        ("far", "最多移动（毫米，0 = 不限）", "text", "0"), ("links", "也贴到链接模型里的面", "check", False),
+        ("beam", "也贴到梁（不勾只认板、天花、屋顶、基础、地形）", "check", True)], {"gap": (-100000, 100000), "far": (0, 1000000)}, "下一步")
+    if c is None:
         return
-    gap_s = forms.ask_for_string(default="0", prompt="离开面的距离（毫米，0 = 紧贴）：", title=TITLE)
-    if gap_s is None:
-        return
-    try:
-        gap = float(gap_s) / 304.8
-    except ValueError:
-        forms.alert("距离要填数字。", title=TITLE)
-        return
-    links = forms.alert("是否也贴到链接模型里的楼板/天花？", title=TITLE, yes=True, no=True)
+    mode, gap, links = c["mode"], c["gap"] / RK_FT, c["links"]
     direction = 'up' if mode == UP else 'down'
-    ri = DB.ReferenceIntersector(DB.ElementMulticategoryFilter(_targets()), DB.FindReferenceTarget.Face, v3)
+    ri = DB.ReferenceIntersector(DB.ElementMulticategoryFilter(_targets(c["beam"])), DB.FindReferenceTarget.Face, v3)
     ri.FindReferencesInRevitLinks = bool(links)
     vec = DB.XYZ(0, 0, 1) if direction == 'up' else DB.XYZ(0, 0, -1)
 
@@ -111,6 +117,9 @@ def main():
             miss.append(thl_eid(e.Id))
             continue
         dz = plan_dz(direction, bb.Min.Z, bb.Max.Z, hit.Proximity, z0, gap)
+        if c["far"] and abs(dz) * RK_FT > c["far"]:
+            miss.append(thl_eid(e.Id))
+            continue
         if abs(dz) > 1e-6:
             plans.append((e, dz))
     n, avg, mx = summary([d for _, d in plans])
@@ -119,7 +128,7 @@ def main():
         return
     msg = "将移动 {} 个构件，平均 {:.0f} mm，最大 {:.0f} mm。\n（按三维视图「{}」计算，那里隐藏的楼板不参与）".format(n, avg, mx, v3.Name)
     if miss:
-        msg += "\n另有 {} 个在该方向上找不到面，保持不动。".format(len(miss))
+        msg += "\n另有 {} 个在该方向上找不到面（或超过最多移动距离），保持不动。".format(len(miss))
     if not forms.alert(msg + "\n\n继续吗？", title=TITLE, yes=True, no=True):
         return
     ok, bad = 0, []

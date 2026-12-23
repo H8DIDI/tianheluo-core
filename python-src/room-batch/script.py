@@ -63,11 +63,21 @@ def make_numbers(prefix, count, used, digits=2):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "房间清单批量创建"
+NUMS = ["楼层序号 + 流水号，如 301、302", "标高名 + 流水号，如 F3-01", "用 Revit 自动给的编号"]
 
 
 def room_numbers(doc):
@@ -87,18 +97,14 @@ def auto_place(doc):
     pick = forms.SelectFromList.show(labels, title="在哪些楼层自动放房间（可多选）", multiselect=True, button_name="下一步")
     if not pick:
         return
-    s = forms.ask_for_string(default="2", prompt="小于多少平方米的不要（管井、烟道这类，填 0 全放）：", title=TITLE)
-    if s is None:
+    phs = [p.Name for p in doc.Phases]
+    c = rk_ask("room-batch-auto", TITLE, "在 %d 个楼层里自动放房间，已有房间的区域不动。" % len(pick), [
+        ("amin", "小于多少平方米的不要", "text", "2"), ("num", "房间怎么编号", "combo", NUMS[0], NUMS),
+        ("name", "房间名称（可空）", "text", ""), ("phase", "阶段", "combo", phs[-1], phs)], {"amin": (0, 100000)}, "下一步", ("name", "phase"))
+    if c is None:
         return
-    try:
-        amin = float(s) / 0.09290304
-    except ValueError:
-        forms.alert("面积要填数字。", title=TITLE)
-        return
-    num = forms.CommandSwitchWindow.show(["楼层序号 + 流水号，如 301、302", "标高名 + 流水号，如 F3-01", "用 Revit 自动给的编号"], message="房间怎么编号")
-    if not num:
-        return
-    phase = list(doc.Phases)[-1]
+    amin, num = c["amin"] / 0.09290304, c["num"]
+    phase = [p for p in doc.Phases if p.Name == c["phase"]][0]
     if not forms.alert("在 {} 个楼层里放房间，阶段「{}」。已有房间的区域不动。继续吗？".format(len(pick), phase.Name), title=TITLE, yes=True, no=True):
         return
     lines, total = [], 0
@@ -114,6 +120,9 @@ def auto_place(doc):
                 keep = [r for r in made if r.Area >= amin]
                 for r in small:
                     doc.Delete(r.Id)
+                if c["name"].strip():
+                    for r in keep:
+                        r.Name = c["name"].strip()
                 if not num.startswith("用 Revit") and keep:
                     pts = [(k, r.Location.Point.X, r.Location.Point.Y) for k, r in enumerate(keep)]
                     order = reading_order(pts, 2000 / 304.8)

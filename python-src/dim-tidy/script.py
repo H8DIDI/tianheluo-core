@@ -79,10 +79,11 @@ def do_space():
     if len(ds) < 2:
         forms.alert("请先选中两条以上平行的尺寸线（离构件最近的一条不动）。", title=TITLE)
         return
-    s = forms.ask_for_string(default="8", prompt="尺寸线之间的间距（图纸上的毫米）", title=TITLE)
-    g = rk_num(s, "间距", 1, 100) if s else None
-    if g is None:
+    c = rk_ask("dim-tidy-space", TITLE, "把选中的 %d 条尺寸线排成等间距，离构件最近的一条不动。" % len(ds), [
+        ("g", "尺寸线间距（图纸毫米）", "edit", "8", ["6", "7", "8", "10"])], {"g": (1, 100)})
+    if c is None:
         return
+    g = c["g"]
     view = doc.ActiveView
     gap = g / RK_FT * view.Scale
     up = view.ViewDirection

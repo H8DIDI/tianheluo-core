@@ -169,3 +169,21 @@ if want('arch'):
     _o.X, _o.Y, _w.X, _w.Y = 10.0, 5.0, 1.0, 0.0
     _d = {'o': _o, 'u': _w, 'zb': 0.0, 'H': 4500.0, 't': 200.0, 'x0': 0.0, 'x1': 8000.0, 'voids': []}
     snap('infill', lambda: v3_confirm('二次结构：三维预览（还没改模型）', ['1 道墙'], jobs_scene([(_d, [('GZ', 0, 200, 0, 4500), ('GZ', 4000, 4200, 0, 4500), ('GZ', 7800, 8000, 0, 4500), ('QL', 200, 4000, 2100, 2220), ('QL', 4200, 7800, 2100, 2220)])])))
+
+# ---- 小工具的设置窗（rk_ask：记住上次、数字校验） ----
+if want('ask'):
+    WF, SD = W, D
+
+    class revit(object):
+        doc = None
+    forms = UI = None
+    frag('ui_kit')
+    with io.open(os.path.join(SRC, '_shared', 'rv_kit.py'), encoding='utf-8') as fp:
+        _t = fp.read()
+    exec(compile('import io as _rk_io\nimport os as _rk_os\nimport json as _rk_json\n' + _t[_t.index('def rk_load'):_t.index('def rk_safe_file')] + _t[_t.index('def _rk_plan_path'):_t.index('def rk_table')], 'rv_kit', 'exec'), globals())
+    rk_cfg_path = lambda name: os.path.join(OUT, name + '.json')
+    _rk_plan_path = lambda title: os.path.join(OUT, '方案-ask.json')
+    rk_save('ask-test', {'mode': '已经没有的选项', 'gap': '25', 'mark': '上次的'})
+    snap('ask-remember', lambda: rk_ask('ask-test', '构件贴面落位', '已选 3 个构件。', [
+        ('mode', '往哪边贴', 'combo', '向上贴', ['向下落', '向上贴']), ('gap', '离开面的距离（毫米）', 'text', '0'), ('far', '最多移动（毫米，0 = 不限）', 'text', '0'),
+        ('mark', '备注（不沿用）', 'text', ''), ('beam', '也贴到梁', 'check', True)], {'gap': (0, 100), 'far': (0, 100)}, '下一步', ('mark',)))
