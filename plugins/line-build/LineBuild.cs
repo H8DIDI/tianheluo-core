@@ -124,7 +124,7 @@ public class LineBuildCommand : KitCommand
     private void MakeBeams(List<Curve> cs)
     {
         var ts = _c.Symbols(BuiltInCategory.OST_StructuralFraming); var (lv, def, nm) = Lv();
-        var a = new Ask(Title, $"沿 {cs.Count} 条线建梁。", "line-build-beam").Choice("t", "梁类型", ts.Select(t => K.TypeName(t)).ToList()).Choice("lv", "标高", nm, def).Num("z", "梁顶相对标高偏移 mm", 0).Bool("keep", "保留线自己的高度（忽略上面两项）", false);
+        var a = new Ask(Title, $"沿 {cs.Count} 条线建梁。", "line-build-beam").Family(_c, "t", "梁类型", ts, new[] { BuiltInCategory.OST_StructuralFraming }, why: "请选结构框架（梁）族。").Choice("lv", "标高", nm, def).Num("z", "梁顶相对标高偏移 mm", 0).Bool("keep", "保留线自己的高度（忽略上面两项）", false);
         if (!a.Show()) return;
         var s = ts[a.I("t")]; var l = lv[a.I("lv")];
         Each(cs, c0 => { K.Use(s); _d.Create.NewFamilyInstance(a.B("keep") ? c0 : ToZ(c0, l.ProjectElevation + K.Ft(a.N("z"))), s, l, StructuralType.Beam); }, "梁");

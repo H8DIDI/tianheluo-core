@@ -24,12 +24,12 @@ public class PlaceBatchCommand : KitCommand
         int m = Menu.Show(Title, "按什么来放？", "房间正中间放一个", "房间里按间距排成网格", "房间里随机撒点（树、人、家具示意）", "DWG 图块的位置", "链接模型里某个族的位置", "柱底或柱顶（柱帽、柱脚、节点）", "把已有的灯具、风口、喷头对齐到吊顶网格");
         if (m < 0) return;
         if (m == 6) { Snap(); return; }
-        _s = _c.Symbols(Cats).Where(s => s.Family.FamilyPlacementType is FamilyPlacementType.OneLevelBased or FamilyPlacementType.WorkPlaneBased or FamilyPlacementType.TwoLevelsBased).ToList();
-        if (_s.Count == 0) throw new KitException("项目里没有能直接放置的族。请先载入「基于标高」或「基于工作平面」的族。");
+        _s = _c.Symbols(Cats).Where(Can).ToList();
         switch (m) { case 0: case 1: case 2: Rooms(m); break; case 3: Blocks(); break; case 4: FromLink(); break; case 5: ColumnEnds(); break; }
     }
 
-    private Ask Sym(Ask a) => a.Choice("s", "放哪个族类型", _s.Select(K.TypeName).ToList());
+    private static bool Can(FamilySymbol s) => s.Family.FamilyPlacementType is FamilyPlacementType.OneLevelBased or FamilyPlacementType.WorkPlaneBased or FamilyPlacementType.TwoLevelsBased;
+    private Ask Sym(Ask a) => a.Family(_c, "s", "放哪个族类型", _s, Cats, null, 0, Can, "请选「基于标高」或「基于工作平面」的族。");
 
     private void Put(IList<(XYZ P, double Rot, Level L, string N)> pts, FamilySymbol s, double off, string tail = "")
     {

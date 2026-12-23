@@ -47,6 +47,7 @@ internal static class Program
         var cs = CableMath.Parse(new[] { "WDZ-YJY 4x185+1x95, 58, 2", "WDZ-YJY 5x16, 24, 4" }); Shot("cable-tray", () => CablePreview.Make(cs, true, 200, 100, 2, 5)); Shot("cable-pipe", () => CablePreview.Make(CableMath.Parse(new[] { "BV 4, 5, 5" }), false, 25, 25, 1.5, 0));
         Fails("stair", () => StairPreview.Make(true, -1, 1200, 100, 1200, 1200, 280, 165, true, true)); Fails("bank", () => BankPreview.Make(true, 300, 2, 3, 200, 200, true, 80, 0)); Fails("plate", () => SteelPreview.EndPlate(sec, 1500, 16, 0, 0, 30, 100, 60, 22, 0)); Fails("cable", () => CablePreview.Make(new List<Cable>(), true, 200, 100, 2, 5));
         Shot("mep-before", () => Mep(new Opt(), true)); Shot("mep-after", () => Mep(new Opt(), false)); Shot("mep-90", () => Mep(new Opt { Angle = 90, Prefer = 2 }, false)); Fails("mep-order", () => Mep(new Opt { Order = "消防" }, false));
+        Window("window-load", LoadAsk(), f => { foreach (var b in All(f).OfType<Button>().Where(b => b.Text == "载入族…").Take(1)) b.PerformClick(); var cs = All(f).OfType<ComboBox>().ToList(); bool ok = cs.Count == 2 && cs[0].Text == "自己的灯 : A" && cs.All(c => c.Items.Count == 2 && c.SelectedIndex == 0); if (!ok) _bad++; Console.WriteLine((ok ? "通过" : "失败") + " 载入族后同一份清单的两行都能选"); });
         Window("window0", TrussAsk()); var (rs, ss) = MepData(); Window("window-mep", OptAsk.Make("管综自动优化", "选了 7 根横管，附近还有 0 根没选中的管线、2 个梁柱板和管件设备当障碍（含链接）。只上下翻弯，不改平面位置。").Preview(a => { var sv = new Solver(rs, ss, OptAsk.Get(a)); return OptPreview.Make(sv, sv.Go(), a.I("view") == 1); }));
         Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
     }
@@ -75,10 +76,12 @@ internal static class Program
     /// <summary>真的打开一次参数窗口，截图后关掉。</summary>
     private static Ask TrussAsk() => new Ask("桁架快速建模", "1 条位置线，长 24000 mm。每条线做一榀，杆件是普通结构构件，中心线交于节点。", "test-shots").Choice("s", "外形", TrussMath.Shapes).Choice("w", "腹杆", TrussMath.Webs).Num("n", "节间数", 8, 2, 100).Num("h", "跨中高 mm（单坡是高端）", 1500, 10).Num("he", "端部高 mm（单坡是低端；平行弦、三角形不用）", 800, 0).Num("c", "起拱 mm", 0, 0).Num("k", "并列榀数", 1, 1, 100).Num("gap", "榀距 mm（往线的左侧排）", 6000, 10).Bool("grp", "每榀成一个组", false)
             .Preview(x => TrussPreview.Make(x.I("s"), x.I("w"), 24000, (int)x.N("n"), x.N("h"), x.N("he"), x.N("c"), (int)x.N("k"), x.N("gap")));
-    private static void Window(string name, Ask a)
+    private static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+    private static Ask LoadAsk() { var g = new object(); Func<List<string>?> load = () => new List<string> { "自己的灯 : A", "自己的灯 : B" }; return new Ask("批量放置构件", "项目里还没有合适的族。", "test-load").ChoiceMore("s", "放哪个族类型", new List<string>(), 0, "载入族…", g, load).ChoiceMore("s2", "备用类型", new List<string>(), 0, "载入族…", g, load).Num("z", "离标高 mm", 0); }
+    private static void Window(string name, Ask a, Action<Form>? before = null)
     {
         int n = 0; using var t = new System.Windows.Forms.Timer { Interval = 1500 };
-        t.Tick += (_, _) => { t.Stop(); foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { using var b = new Bitmap(f.Width, f.Height); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(f.Left, f.Top, 0, 0, b.Size); b.Save(Path.Combine(_out, name + ".png")); f.DialogResult = DialogResult.Cancel; f.Close(); n++; } };
+        t.Tick += (_, _) => { t.Stop(); foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { before?.Invoke(f); Application.DoEvents(); using var b = new Bitmap(f.Width, f.Height); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(f.Left, f.Top, 0, 0, b.Size); b.Save(Path.Combine(_out, name + ".png")); f.DialogResult = DialogResult.Cancel; f.Close(); n++; } };
         t.Start(); a.Show(); if (n == 0) { _bad++; Console.WriteLine("失败 参数窗口没有打开"); }
     }
 }
