@@ -1,0 +1,15 @@
+{
+  "id": "view-hud",
+  "name": "视图悬浮助手",
+  "version": "0.1.0",
+  "description": "放大看局部时，视图边上一直显示轴号和标高；小窗里实时显示光标坐标和离轴线多远。\n还能让几个视图跟着一起移动。",
+  "category": "视图与显示",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ViewHud.dll",
+  "entry": "KaifaTools.Commands.ViewHudCommand",
+  "glyph": "浮",
+  "color": "#38BDF8",
+  "author": "didi",
+  "license": "MIT"
+}

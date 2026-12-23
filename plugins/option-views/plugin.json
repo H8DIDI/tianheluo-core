@@ -1,0 +1,15 @@
+{
+  "id": "option-views",
+  "name": "设计选项对比出图",
+  "version": "0.1.0",
+  "description": "把各个设计选项的构件数量、面积、体积列在一起比，再给每个选项各复制一张视图。\n能一键选中某个选项里的构件。",
+  "category": "视图与显示",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "OptionViews.dll",
+  "entry": "KaifaTools.Commands.OptionViewsCommand",
+  "glyph": "选",
+  "color": "#38BDF8",
+  "author": "didi",
+  "license": "MIT"
+}

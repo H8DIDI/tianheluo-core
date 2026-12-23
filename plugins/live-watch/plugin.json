@@ -1,0 +1,15 @@
+{
+  "id": "live-watch",
+  "name": "实时助手",
+  "version": "0.1.0",
+  "description": "开一个小窗：新画的构件按规则进对应工作集，切视图时换当前工作集，画完马上报碰撞。\n三样各有开关，默认都不开。",
+  "category": "协同与对接",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "LiveWatch.dll",
+  "entry": "KaifaTools.Commands.LiveWatchCommand",
+  "glyph": "时",
+  "color": "#84CC16",
+  "author": "didi",
+  "license": "MIT"
+}

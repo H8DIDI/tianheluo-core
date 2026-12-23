@@ -1,0 +1,15 @@
+{
+  "id": "pano-360",
+  "name": "360 全景",
+  "version": "0.1.0",
+  "description": "在房间中心或平面上点的位置，生成能拖动环看的全景网页，一个文件发给别人就能看。\n多个点位在同一个网页里切换。",
+  "category": "视图与显示",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "Pano360.dll",
+  "entry": "KaifaTools.Commands.Pano360Command",
+  "glyph": "景",
+  "color": "#38BDF8",
+  "author": "didi",
+  "license": "MIT"
+}

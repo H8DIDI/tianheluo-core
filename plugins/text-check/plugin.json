@@ -1,0 +1,15 @@
+{
+  "id": "text-check",
+  "name": "图面文字检查",
+  "version": "0.1.0",
+  "description": "查文字注释、图名、房间名、标注和明细表里的错别字、单位写法和标点，勾选后一次改好。\n可以加自己的术语表，统一叫法。",
+  "category": "图纸与导出",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "TextCheck.dll",
+  "entry": "KaifaTools.Commands.TextCheckCommand",
+  "glyph": "字",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "line-text",
+  "name": "沿线写文字",
+  "version": "0.1.0",
+  "description": "在线和管线上按间距放文字，做出 —J—、—RD— 这样带字的线。\n管线能按每根自己的系统和尺寸填字。",
+  "category": "标注与标记",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "LineText.dll",
+  "entry": "KaifaTools.Commands.LineTextCommand",
+  "glyph": "沿",
+  "color": "#E879F9",
+  "author": "didi",
+  "license": "MIT"
+}

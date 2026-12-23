@@ -1,0 +1,15 @@
+{
+  "id": "sheet-track",
+  "name": "图纸进度跟踪",
+  "version": "0.1.0",
+  "description": "给每张图纸记状态、完成比例、负责人和计划日期，一眼看出谁的图逾期。\n数据存在模型里，协同时跟着同步。",
+  "category": "图纸与导出",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SheetTrack.dll",
+  "entry": "KaifaTools.Commands.SheetTrackCommand",
+  "glyph": "进",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

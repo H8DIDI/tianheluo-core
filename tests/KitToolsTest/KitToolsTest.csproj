@@ -67,5 +67,20 @@
     <Compile Include="..\..\plugins\arch-maker\ArchMath.cs" Link="ArchMath.cs" />
     <Compile Include="..\..\plugins\unit-plan\UnitMath.cs" Link="UnitMath.cs" />
     <Compile Include="..\..\plugins\asset-list\AssetMath.cs" Link="AssetMath.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitJson.cs" Link="KitJson.cs" />
+    <Compile Include="..\..\plugins\param-formula\Formula.cs" Link="Formula.cs" />
+    <Compile Include="..\..\plugins\class-code\CodeMath.cs" Link="CodeMath.cs" />
+    <Compile Include="..\..\plugins\text-check\WordMath.cs" Link="WordMath.cs" />
+    <Compile Include="..\..\plugins\anno-clash\BoxMath.cs" Link="BoxMath.cs" />
+    <Compile Include="..\..\plugins\anno-size\SizeMath.cs" Link="SizeMath.cs" />
+    <Compile Include="..\..\plugins\schedule-print\SplitMath.cs" Link="SplitMath.cs" />
+    <Compile Include="..\..\plugins\view-hud\HudMath.cs" Link="HudMath.cs" />
+    <Compile Include="..\..\plugins\mesh-export\MeshOut.cs" Link="MeshOut.cs" />
+    <Compile Include="..\..\plugins\pano-360\PanoMath.cs" Link="PanoMath.cs" />
+    <Compile Include="..\..\plugins\struct-link\StructIO.cs" Link="StructIO.cs" />
+    <Compile Include="..\..\plugins\journal-read\JournalMath.cs" Link="JournalMath.cs" />
+    <Compile Include="..\..\plugins\ai-kit\AiMath.cs" Link="AiMath.cs" />
+    <Compile Include="..\..\plugins\live-watch\WatchRules.cs" Link="WatchRules.cs" />
+    <Compile Include="..\..\plugins\fab-kit\PieceMath.cs" Link="PieceMath.cs" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,15 @@
+{
+  "id": "view-boxes",
+  "name": "视图范围体块",
+  "version": "0.1.0",
+  "description": "把剖面、立面、平面的范围画成半透明体块，看清哪里重叠、哪里漏了。\n还能查哪些构件没有被图纸上的平面覆盖。",
+  "category": "视图与显示",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ViewBoxes.dll",
+  "entry": "KaifaTools.Commands.ViewBoxesCommand",
+  "glyph": "范",
+  "color": "#38BDF8",
+  "author": "didi",
+  "license": "MIT"
+}
