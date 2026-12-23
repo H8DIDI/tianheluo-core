@@ -28,6 +28,8 @@ import test_arch_plugins, test_manage_plugins
 fail += test_arch_plugins.fail
 import test_cad_to_model
 fail += test_cad_to_model.fail
+import test_sprinkler_cad
+fail += test_sprinkler_cad.fail
 
 # 标记对齐
 ns = load("tag-align")
