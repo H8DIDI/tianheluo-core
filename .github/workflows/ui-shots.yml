@@ -1,0 +1,36 @@
+name: ui-shots
+
+# 共用设置窗口、族参数窗口、三维预览：在 Windows 上用 IronPython 真的打开一遍并截图（不需要 Revit）。
+# 改了 python-src/_shared 或 tests/AdvUiShots 时跑；截图在 artifact 里。
+on:
+  pull_request:
+    paths: ["python-src/_shared/**", "python-src/hanger-auto/**", "tests/AdvUiShots/**", ".github/workflows/ui-shots.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get IronPython 3.4.2
+        shell: bash
+        run: |
+          curl -sSL -o ipy.zip https://github.com/IronLanguages/ironpython3/releases/download/v3.4.2/IronPython.3.4.2.zip
+          mkdir ipy && (cd ipy && 7z x -y ../ipy.zip > /dev/null)
+          mkdir shots8 shots48
+      - name: Windows on .NET Framework (Revit 2018-2024)
+        shell: cmd
+        run: ipy\net462\ipy.exe -X:FullFrames tests\AdvUiShots\shots.py "%CD%" "%CD%\shots48"
+      - name: Windows on .NET 8 (Revit 2025+)
+        if: success() || failure()
+        shell: cmd
+        run: ipy\net8.0\ipy.exe -X:FullFrames tests\AdvUiShots\shots.py "%CD%" "%CD%\shots8"
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: ui-shots
+          path: shots*/*.png
