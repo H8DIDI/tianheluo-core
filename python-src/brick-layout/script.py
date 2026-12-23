@@ -127,6 +127,24 @@ def need_full(bricks, bl, bh):
     return full + ag_pack(only_len, bl, 5.0) + other
 
 
+def bricks_scene(s, res, limit=3000):
+    """各道墙一字排开画进三维场景 s：整砖灰、切砖橙、导墙深灰、顶部斜砌蓝。"""
+    X, left = 0.0, limit
+    for r in res:
+        t, ly = r["t"], r["lay"]
+        for key, col in (("base", (0.55, 0.55, 0.53)), ("top", (0.45, 0.60, 0.78))):
+            for x0, x1, z0, z1 in ly[key]:
+                s.box((X + x0, 0.0, z0), (X + x1, t, z1), col)
+        for x0, x1, z0, z1, full in ly["bricks"][:max(0, left)]:
+            s.box((X + x0, 0.0, z0), (X + x1, t, z1), (0.80, 0.78, 0.72) if full else (0.90, 0.60, 0.25))
+        left -= len(ly["bricks"])
+        X += r["L"] + 1000.0
+        if left <= 0:
+            break
+    s.view = "front"
+    s.note = "灰：整砖，橙：切砖，蓝：顶部斜砌" + ("（砖太多，只画前 %d 块）" % limit if left < 0 else "")
+
+
 def cell_area(cells):
     return sum((b - a) * (d - c) for a, b, c, d in cells) / 1e6
 
@@ -145,6 +163,8 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/scene3d.py
+# @include _shared/view3d.py
 # @include _shared/ui_kit.py
 # @include _shared/xlsx_lite.py
 # @include _shared/arch_rvt.py
@@ -290,7 +310,14 @@ def main():
     if errs:
         intro += "\n跳过：" + "；".join(errs[:3])
     if not ui_preview(TITLE + " · 预览", intro, [("墙", 130), ("长×高×厚", 150), ("皮数", 60), ("整砖", 70), ("切砖", 70), ("切砖规格", 80), ("折合整块", 80), ("搭接不足", 80)],
-                      rows, "画排砖图"):
+                      rows, "看三维效果"):
+        return
+    sc = S3Scene()
+    bricks_scene(sc, res)
+    a = v3_confirm(TITLE + " · 三维预览", [intro, ""] + ["%s：整砖 %d，切砖 %d，折合 %d 块" % (r["name"], r["full"], r["cut"], r["need"]) for r in res], sc, "画排砖图")
+    if a == "back":
+        return main()
+    if a != "ok":
         return
     try:
         with ArTx(doc, TITLE):

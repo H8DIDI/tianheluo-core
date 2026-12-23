@@ -22,6 +22,8 @@ from pyrevit import revit, DB, UI, forms
 from Autodesk.Revit.UI.Selection import ISelectionFilter
 
 # @include _shared/form_fit.py
+# @include _shared/scene3d.py
+# @include _shared/view3d.py
 # @include _shared/settings_ui.py
 # @include _shared/ws_guard.py
 # @include _shared/compat.py
@@ -184,10 +186,55 @@ FIELDS = [
 ]
 
 
+PV_FIELDS = [
+    {"key": "_dn1", "label": u"示例：第一根 DN", "kind": "num", "min": 15, "max": 2000, "value": 200},
+    {"key": "_dn2", "label": u"第二根 DN（0=没有）", "kind": "num", "min": 0, "max": 2000, "value": 100},
+    {"key": "_kind", "label": u"管材", "kind": "choice", "choices": [("HH", u"都是 HDPE"), ("MM", u"都是 MSCL"), ("MH", u"一根 MSCL、一根 HDPE")], "value": "HH"},
+]
+
+
+def pier_scene(s, v):
+    """按规则画一段 6 m 长的示例管：支墩、垫层、管子。墩宽、间距和正式布置用同一套规则。"""
+    dns = [int(v["_dn1"])] + ([int(v["_dn2"])] if v["_dn2"] else [])
+    kinds = v["_kind"][:len(dns)]
+    tabs = dict((k, parse_table(v[n])) for k, n in (("H", "hdpe_table"), ("M", "mscl_table"), ("X", "mix_table")))
+    hd = [d for d, k in zip(dns, kinds) if k == "H"]
+    if len(set(kinds)) > 1:
+        sp, h = lookup(tabs["X"], min(hd)), lookup(tabs["H"], min(hd))
+        sp = h if sp is None else (min(sp, h) if v["mix_cap_by_hdpe"] and h is not None else sp)
+    else:
+        sp = lookup(tabs[kinds[0]], min(dns))
+    if sp is None:
+        raise ValueError(u"DN%d 不在间距表的范围里，这样的管会跳过" % min(hd or dns))
+    od = [d * 1.1 for d in dns]
+    gap = min(150.0, v["group_gap_mm"])
+    ys, y = [], 0.0
+    for i, d in enumerate(od):
+        y += d / 2.0 + (gap + od[i - 1] / 2.0 if i else 0.0)
+        ys.append(y)
+    side, L, e = v["pier_side_mm"], 6000.0, v["end_offset_mm"]
+    y0, y1 = ys[0] - od[0] / 2.0 - side, ys[-1] + od[-1] / 2.0 + side
+    zb, zt = -v["pier_below_mm"], min(od) / 2.0                 # 管底对齐在 0；墩顶做到最低的管中心
+    n = max(1, int(math.ceil((L - 2 * e) / sp - 1e-9)))
+    half, o, p = v["pier_len_mm"] / 2.0, v["pad_overhang_mm"], v["pad_thick_mm"]
+    for k in range(n + 1):
+        x = e + (L - 2 * e) * k / n
+        s.box((x - half, y0, zb), (x + half, y1, zt), S3_CONC)
+        if p > 0:
+            s.box((x - half - o, y0 - o, zb - p), (x + half + o, y1 + o, zb), (0.62, 0.60, 0.55))
+    for yy, d, k in zip(ys, od, kinds):
+        s.cyl((0.0, yy, d / 2.0), (L, yy, d / 2.0), d / 2.0, (0.20, 0.22, 0.26) if k == "H" else S3_PIPE)
+    s.note = u"示例管段 6 m：最大间距 %.0f，实际 %.0f mm，%d 个墩，墩宽 %.0f、高 %.0f。管外径按 DN 的 1.1 倍示意，真实布置用模型里的外径。" % (sp, (L - 2 * e) / n, n + 1, y1 - y0, zt - zb)
+
+
 def rules_dialog(r, n_sel):
+    def show(v):
+        s = S3Scene()
+        pier_scene(s, v)
+        return s
     while True:
         v = su_fields_dialog(TITLE + u" — 规则", u"已选管道 %d 根。改好点「保存」开始预布置（预布置不改模型，会先告诉你数量）。" % n_sel,
-                             FIELDS, r, DEFAULT_RULES, width=720, height=680)
+                             FIELDS, r, DEFAULT_RULES, width=760, height=700, preview=show, preview_fields=PV_FIELDS)
         if v is None:
             return None
         try:

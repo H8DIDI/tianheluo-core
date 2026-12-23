@@ -327,6 +327,40 @@ def totals(groups):
     return n, len(groups), kg
 
 
+BAR_COLORS = {"箍筋": (0.24, 0.44, 0.71), "拉筋": (0.45, 0.45, 0.50), "腰筋": (0.55, 0.35, 0.65)}
+
+
+def bars_scene(s, kind, size, groups, limit=1200):
+    """把钢筋组画进三维场景 s。size：梁 (长, 宽, 高)；板、墙 (轮廓, 厚)。太多时只画前面一部分，返回画了几根。"""
+    if kind == "beam":
+        L, b, h = size
+        s.box((0.0, 0.0, 0.0), (L, b, h), (0.80, 0.80, 0.78), 0.18)
+        put = lambda q: q
+    else:
+        loops, t = size
+        xs, ys = [q[0] for q in loops[0]], [q[1] for q in loops[0]]
+        put = (lambda q: q) if kind == "slab" else (lambda q: (q[0], q[2], q[1]))       # 墙的 y 是向上
+        lo, hi = put((min(xs), min(ys), 0.0)), put((max(xs), max(ys), t))
+        s.box(tuple(min(a, b) for a, b in zip(lo, hi)), tuple(max(a, b) for a, b in zip(lo, hi)), (0.80, 0.80, 0.78), 0.15)
+    ax = {"x": 0, "y": 1, "z": 2}
+    total = sum(g["n"] for g in groups)
+    every = max(1, int(math.ceil(total / float(limit))))          # 每组隔几根画一根，各种钢筋都看得到
+    done = 0
+    for g in groups:
+        col = BAR_COLORS.get(g["kind"]) or ((0.71, 0.33, 0.24) if g["kind"][:1] in ("上", "面", "外") else (0.88, 0.56, 0.18))
+        ps = g["pts"] + ([g["pts"][0]] if g["closed"] else [])
+        i = ax[g["dir"]]
+        for k in range(0, g["n"], every):
+            q = [put(tuple(v + (k * g["step"] if m == i else 0.0) for m, v in enumerate(p))) for p in ps]
+            for a, b in zip(q, q[1:]):
+                if a != b:
+                    s.cyl(a, b, g["spec"]["d"] / 2.0, col, 1.0, 6)
+            done += 1
+    n, m, kg = totals(groups)
+    s.note = "%d 根，约 %.0f kg（不含弯钩）%s。只按参数布置，不做受力计算。" % (n, kg, "" if every == 1 else "，图上每 %d 根画 1 根" % every)
+    return done
+
+
 # ============================================================
 # Revit
 # ============================================================
@@ -342,6 +376,8 @@ from System.Collections.Generic import List
 # @include _shared/compat.py
 # @include _shared/compat2020.py
 # @include _shared/form_fit.py
+# @include _shared/scene3d.py
+# @include _shared/view3d.py
 # @include _shared/settings_ui.py
 # @include _shared/ui_kit.py
 
@@ -417,10 +453,46 @@ def to_spec(kind, v):
     return p
 
 
-def ask(kind, st):
+SAMPLE = {"beam": (6000.0, 300.0, 600.0), "slab": ([[(0.0, 0.0), (4000.0, 0.0), (4000.0, 3000.0), (0.0, 3000.0)]], 120.0),
+          "wall": ([[(0.0, 0.0), (4000.0, 0.0), (4000.0, 3000.0), (0.0, 3000.0)]], 200.0)}
+
+
+def layout_of(kind, size, p):
+    if kind == "beam":
+        return beam_layout(size[0], size[1], size[2], p)
+    return (slab_layout if kind == "slab" else wall_layout)(size[0], size[1], p)
+
+
+def frame_of(kind, e, p):
+    """构件的真实尺寸，写法和 SAMPLE 一样。"""
+    if kind == "beam":
+        return tuple(beam_frame(e)[2:5])
+    return tuple((slab_frame(e, p["follow"]) if kind == "slab" else wall_frame(e))[2:4])
+
+
+def show_of(kind, e):
+    def show(v):
+        p = to_spec(kind, v)
+        if kind == "beam" and p["stirrup"] is None:
+            raise ValueError("梁的箍筋不能留空")
+        try:
+            size, real = frame_of(kind, e, p), True
+        except Exception:
+            size, real = SAMPLE[kind], False
+        gs = layout_of(kind, size, p)
+        if not gs:
+            raise ValueError("按这些参数没有钢筋可布")
+        s = S3Scene()
+        bars_scene(s, kind, size, gs)
+        s.note = ("选中的第一%s：" % {"beam": "根梁", "slab": "块板", "wall": "道墙"}[kind] if real else "示例构件：") + s.note
+        return s
+    return show
+
+
+def ask(kind, st, first=None):
     while True:
         v = su_fields_dialog(TITLE, "填%s的配筋参数，点「保存」进入下一步（会先预览，不会直接生成）。字母 A、B、C、D 对应 HPB300、HRB335、HRB400、HRB500。" % NAMES[kind],
-                             FIELDS[kind], st[kind], DEF[kind])
+                             FIELDS[kind], st[kind], DEF[kind], width=760, height=640, preview=show_of(kind, first))
         if v is None:
             return None
         st[kind] = v
@@ -596,7 +668,7 @@ def main():
     specs = {}
     for k in ("beam", "slab", "wall"):
         if any(x[1] == k for x in sel):
-            specs[k] = ask(k, st)
+            specs[k] = ask(k, st, [x[0] for x in sel if x[1] == k][0])
             if specs[k] is None:
                 return
     save_state(st)

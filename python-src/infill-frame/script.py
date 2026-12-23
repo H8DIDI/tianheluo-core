@@ -172,6 +172,8 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/scene3d.py
+# @include _shared/view3d.py
 # @include _shared/ui_kit.py
 # @include _shared/arch_rvt.py
 
@@ -335,6 +337,26 @@ def read_wall(w, others, boxes):
             "supports": supports, "voids": ag_voids(loops), "o": o, "u": u, "wall": w}
 
 
+PART_COLORS = {"GZ": (0.71, 0.33, 0.24), "QL": (0.24, 0.44, 0.71), "GL": (0.88, 0.56, 0.18)}
+
+
+def jobs_scene(jobs, limit=150):
+    """要布置的二次结构：墙半透明，构造柱红、圈梁蓝、过梁橙。墙太多只画前面的。"""
+    s = S3Scene()
+    o0 = jobs[0][0]["o"]
+    z0 = min(d["zb"] for d, _ in jobs[:limit])
+    for d, parts in jobs[:limit]:
+        def P(x, z):
+            return ((d["o"].X - o0.X) * AR_FT + d["u"].X * x, (d["o"].Y - o0.Y) * AR_FT + d["u"].Y * x, d["zb"] - z0 + z)
+        t = d["t"]
+        s.bar(P(d["x0"], d["H"] / 2.0), P(d["x1"], d["H"] / 2.0), t * 0.9, d["H"], (0.80, 0.80, 0.78), 0.22)
+        for k, a, b, za, zb in parts:
+            if b - a > 1.0 and zb - za > 1.0:
+                s.bar(P(a, (za + zb) / 2.0), P(b, (za + zb) / 2.0), t + 4.0, zb - za, PART_COLORS[k])
+    s.note = "红：构造柱，蓝：圈梁，橙：过梁" + ("（只画前 %d 道墙）" % limit if len(jobs) > limit else "")
+    return s
+
+
 class MainForm(WF.Form):
     def __init__(self, walls, picked, cfg, cf, bf):
         self.walls, self.cfg, self.result = walls, cfg, None
@@ -442,7 +464,8 @@ class MainForm(WF.Form):
             return
         intro = "%d 道墙，共 %d 个构件。混凝土约：%s。\n这些墙上次由本插件生成的二次结构会先删掉。备注列里的情况需要人工处理。" % (
             len(jobs), n, "，".join("%s %.2f m³" % (NAMES[k], tot[k]) for k in ("GZ", "QL", "GL") if k in tot))
-        if ui_preview(TITLE + " · 预览", intro, [("墙 ID", 80), ("墙类型", 220), ("构造柱", 60), ("圈梁", 60), ("过梁", 60), ("备注", 340)], rows):
+        if ui_preview(TITLE + " · 预览", intro, [("墙 ID", 80), ("墙类型", 220), ("构造柱", 60), ("圈梁", 60), ("过梁", 60), ("备注", 340)], rows, "看三维效果") \
+                and v3_confirm(TITLE + " · 三维预览（还没改模型）", [intro, ""] + ["墙 %s：%s" % (r[0], r[5]) for r in rows if r[5]][:60], jobs_scene(jobs)) == "ok":
             self.result = (walls, jobs)
             self.Close()
 
