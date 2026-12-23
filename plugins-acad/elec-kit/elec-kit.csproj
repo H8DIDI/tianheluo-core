@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlElecKit</AssemblyName><RootNamespace>Thl.Acad.ElecKit</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+    <Compile Include="..\_tool\link\*.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitData.cs" Link="link\KitData.cs" />
+    <Compile Include="..\..\plugins\elec-calc\ElecMath.cs" Link="link\ElecMath.cs" />
+  </ItemGroup>
+</Project>

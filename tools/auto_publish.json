@@ -371,6 +371,18 @@
     "acad-sheets",
     "dwg-underlay",
     "dwg-tidy",
-    "dwg-slim"
+    "dwg-slim",
+    "steel-shapes",
+    "unfold",
+    "earth-grid",
+    "road-align",
+    "pipe-net",
+    "gis-io",
+    "nest-cad",
+    "elec-kit",
+    "rebar-cad",
+    "arch-cad",
+    "hatch-art",
+    "draw-kit"
   ]
 }

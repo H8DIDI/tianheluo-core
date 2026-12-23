@@ -1,0 +1,13 @@
+{
+  "id": "pipe-net",
+  "name": "雨污水管网计算",
+  "version": "0.1.0",
+  "description": "选图上的管线和地面标高文字，点一下出口，自动编井号、定流向、算流量、选管径和坡度、推管底标高，再标回图上并出水力计算表。没有图也能填表算。另有暴雨强度表和化粪池容积计算。试用版，还没在真实 AutoCAD 里跑过，请先在图纸副本上试。",
+  "category": "土方与市政",
+  "acad": "2018+",
+  "hostApi": 1,
+  "dll": "ThlPipeNet.dll",
+  "entry": "Thl.Acad.PipeNet.Plugin",
+  "glyph": "管",
+  "color": "#0369A1"
+}

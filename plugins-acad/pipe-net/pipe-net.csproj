@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlPipeNet</AssemblyName><RootNamespace>Thl.Acad.PipeNet</RootNamespace></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+  </ItemGroup>
+</Project>

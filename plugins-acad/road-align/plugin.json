@@ -1,0 +1,13 @@
+{
+  "id": "road-align",
+  "name": "道路平纵横",
+  "version": "0.1.0",
+  "description": "画一条交点折线，自动加圆曲线和缓和曲线，标桩号，出曲线要素表和逐桩坐标表。选高程点和变坡点画纵断面图、竖曲线。沿路切横断面，自动放坡到地面，按平均断面法算土方。试用版，还没在真实 AutoCAD 里跑过，请先在图纸副本上试。",
+  "category": "土方与市政",
+  "acad": "2018+",
+  "hostApi": 1,
+  "dll": "ThlRoadAlign.dll",
+  "entry": "Thl.Acad.RoadAlign.Plugin",
+  "glyph": "路",
+  "color": "#92400E"
+}

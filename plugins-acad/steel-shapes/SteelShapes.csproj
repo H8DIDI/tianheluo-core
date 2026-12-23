@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlSteelShapes</AssemblyName><RootNamespace>Thl.Acad.SteelShapes</RootNamespace></PropertyGroup>
+  <ItemGroup><Compile Include="..\_tool\*.cs" /></ItemGroup>
+</Project>

@@ -6,7 +6,7 @@
 打成 <id>_<ver>.thlp（plugin.json + net48/ + net8/，和本机 tools/pack_acad.py 的布局一样），用天河落私钥签名并验签，
 线上 pluginsacad.json 里还没有这个版本才上架：复制到 dl/acad/（删掉同 id 旧包）、写进 pluginsacad.json（其它插件条目不动）、
 「更多」页 AutoCAD 下载表里已经有这个插件的，把下载链接换成新版本；新插件不往页面上加（用户 2026-12-22：在宿主的插件中心里下载）。版本没变就跳过。
-上架前先跑 tests/AcadAuditTest（规范审图的纯规则测试），不过就停止。
+上架前先跑 tests/AcadAuditTest 和 tests/AcadToolTest（不碰 AutoCAD 的计算测试），不过就停止。
 
 注意：本机 tools/publish_acad.py 会按本机 plugins-acad 重写整份 pluginsacad.json；本机没有的插件（比如只在仓库里的 dwg-audit）
 会被它从清单里去掉；这里检查的是清单里的版本，清单里没有就会重新上架，所以下一次定时运行会自动补回。
@@ -84,7 +84,8 @@ def ver_tuple(v):
 
 # 插件中心和功能区里分类的顺序和颜色；没列的分类排在后面
 GROUPS = [("出图", "#F97316"), ("审图", "#EF4444"), ("批量处理", "#6366F1"), ("图块与图层", "#8B5CF6"),
-          ("标注与坐标", "#0EA5E9"), ("数据提取", "#14B8A6"), ("表格与数据", "#22C55E")]
+          ("标注与坐标", "#0EA5E9"), ("数据提取", "#14B8A6"), ("表格与数据", "#22C55E"),
+          ("画图工具", "#2563EB"), ("专业计算与出图", "#DB2777"), ("土方与市政", "#B45309")]
 
 
 def size_text(n):
@@ -168,8 +169,9 @@ def main():
     signer = thl_sign.kid_of(thl_sign.load_private().public_key())
     if signer != kid:
         raise SystemExit(f"签名私钥不对：私钥 kid={signer}，宿主内置 kid={kid}。已停止。")
-    test = ROOT / "tests" / "AcadAuditTest"
-    if test.is_dir():
+    for test in (ROOT / "tests" / "AcadAuditTest", ROOT / "tests" / "AcadToolTest"):
+        if not test.is_dir():
+            continue
         print(run(["dotnet", "run", "--project", str(test), "-c", "Release"]).strip().splitlines()[-1])
     tmp = ROOT / "dist_auto_acad"
     tmp.mkdir(exist_ok=True)

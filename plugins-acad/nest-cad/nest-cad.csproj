@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlNestCad</AssemblyName><RootNamespace>Thl.Acad.NestCad</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+    <Compile Include="..\_tool\link\*.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitData.cs" Link="link\KitData.cs" />
+    <Compile Include="..\..\plugins\panel-nest\NestMath.cs" Link="link\NestMath.cs" />
+    <Compile Include="..\..\plugins\cut-list\CutMath.cs" Link="link\CutMath.cs" />
+  </ItemGroup>
+</Project>
