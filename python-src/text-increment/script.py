@@ -13,9 +13,9 @@ import re
 LAST_NUM = re.compile(r"(\d+)(?!.*\d)", re.S)
 
 
-def bump(text, step):
-    """把文字里最后一个整数加 step，保留前导零位数；没有数字或结果为负返回 None。"""
-    m = LAST_NUM.search(text or "")
+def bump(text, step, first=False):
+    """把文字里最后一个（first=True 时第一个）整数加 step，保留前导零位数；没有数字或结果为负返回 None。"""
+    m = (re.search(r"(\d+)", text or "") if first else LAST_NUM.search(text or ""))
     if not m:
         return None
     s = m.group(1)
@@ -48,9 +48,18 @@ def reading_order(points, row_tol):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "文字编号递增"
 
@@ -62,25 +71,35 @@ def main():
     if not notes:
         forms.alert("请先选中要改的文字注释。", title=TITLE)
         return
-    mode = forms.CommandSwitchWindow.show(["全部加同一个数", "按位置依次递增（从上到下、从左到右）"], message="选中 {} 个文字".format(len(notes)))
-    if not mode:
+    modes = ["全部加同一个数", "按位置依次递增：在原数字上加", "按位置依次编号：从起始号开始"]
+    orders = ["先从上到下，再从左到右", "先从左到右，再从上到下"]
+    which = ["最后一个数字", "第一个数字"]
+    c = rk_ask("text-increment", TITLE, "选中 {} 个文字。补零位数保持不变，例如 A-09 加 1 是 A-10。".format(len(notes)), [
+        ("mode", "怎么改", "combo", modes[0], modes),
+        ("step", "步长（可以是负数）", "text", "1"),
+        ("start", "起始号（依次编号时用）", "text", "1"),
+        ("order", "按位置的顺序", "combo", orders[0], orders),
+        ("tol", "同一行的允许偏差（图纸 mm）", "text", "2"),
+        ("which", "改文字里的", "combo", which[0], which)], {"step": (-100000, 100000), "start": (0, 1000000), "tol": (0.1, 100)}, "修改")
+    if c is None:
         return
-    s = forms.ask_for_string(default="1", prompt="步长（可以是负数）", title=TITLE)
-    try:
-        step = int(s)
-    except Exception:
-        return
-    if not mode.startswith("全部"):
+    mode, step, first = modes.index(c["mode"]), int(c["step"]), c["which"] == which[1]
+    if mode:
         v = doc.ActiveView
         pts = []
         for n in notes:
             q = n.Coord - v.Origin
-            pts.append((q.DotProduct(v.RightDirection), q.DotProduct(v.UpDirection)))
-        notes = [notes[i] for i in reading_order(pts, 2.0 / 304.8 * v.Scale)]
+            x, y = q.DotProduct(v.RightDirection), q.DotProduct(v.UpDirection)
+            pts.append((x, y) if c["order"] == orders[0] else (-y, -x))      # 换轴后同一个排序就是先左右、后上下
+        notes = [notes[i] for i in reading_order(pts, c["tol"] / 304.8 * v.Scale)]
     plan, skip = [], 0
     for i, n in enumerate(notes):
-        k = step if mode.startswith("全部") else step * (i + 1)
-        new = bump(n.Text.rstrip("\r"), k)
+        s = n.Text.rstrip("\r")
+        k = step * (i + 1) if mode == 1 else step
+        if mode == 2:
+            m = re.search(r"(\d+)", s) if first else LAST_NUM.search(s)
+            k = int(c["start"]) + step * len(plan) - int(m.group(1)) if m else 0
+        new = bump(s, k, first)
         if new is None:
             skip += 1
             continue

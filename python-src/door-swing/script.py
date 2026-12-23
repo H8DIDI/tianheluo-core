@@ -24,9 +24,18 @@ def swing(hand_flipped, facing_flipped, base_is_left=True):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "门开启方向填写"
 
@@ -36,32 +45,41 @@ def main():
     sel = [doc.GetElement(i) for i in uidoc.Selection.GetElementIds()]
     doors = [e for e in sel if isinstance(e, DB.FamilyInstance) and e.Category is not None
              and thl_bic(e.Category) == DB.BuiltInCategory.OST_Doors]
-    if not doors:
-        doors = list(DB.FilteredElementCollector(doc, doc.ActiveView.Id).OfCategory(DB.BuiltInCategory.OST_Doors)
-                     .WhereElementIsNotElementType())
-        doors = [d for d in doors if isinstance(d, DB.FamilyInstance)]
-    if not doors:
-        forms.alert("没有选中门，当前视图里也没有门。", title=TITLE)
+    def find(col):
+        return [d for d in col.OfCategory(DB.BuiltInCategory.OST_Doors).WhereElementIsNotElementType() if isinstance(d, DB.FamilyInstance)]
+    scopes = [(n % len(x), x) for n, x in (("选中的 %d 扇门", doors), ("当前视图的 %d 扇门", find(DB.FilteredElementCollector(doc, doc.ActiveView.Id))),
+                                           ("整个模型的 %d 扇门", find(DB.FilteredElementCollector(doc)))) if x]
+    if not scopes:
+        forms.alert("模型里没有门。", title=TITLE)
         return
+    doors = scopes[0][1]
     params = sorted(set(p.Definition.Name for p in doors[0].Parameters
                         if not p.IsReadOnly and p.StorageType == DB.StorageType.String))
-    target = forms.SelectFromList.show(params, title="写入哪个参数（门的文字型实例参数）", button_name="下一步")
-    if not target:
+    if not params:
+        forms.alert("门上没有可写的文字型实例参数，请先用「共享参数批量添加」给门加一个文字参数。", title=TITLE)
         return
-    s = forms.ask_for_string(default="左开,右开", prompt="左开、右开分别写什么（逗号分隔）", title=TITLE)
-    if not s or "," not in s.replace("，", ","):
+    bases = ["左开（大多数族）", "右开"]
+    c = rk_ask("door-swing", TITLE, "按门的实际翻转状态判断左开还是右开，写进门的文字参数。", [
+        ("scope", "处理哪些", "combo", scopes[0][0], [x[0] for x in scopes]),
+        ("target", "写入哪个参数", "combo", params[0], params),
+        ("lt", "左开写成", "text", "左开"),
+        ("rt", "右开写成", "text", "右开"),
+        ("base", "门族没翻转时是", "combo", bases[0], bases),
+        ("other", "默认相反的族（名称含）", "text", ""),
+        ("keep", "参数里已经有内容的不改", "check", False)], None, "预览", fresh=("scope",))
+    if c is None:
         return
-    lt, rt = [x.strip() for x in s.replace("，", ",").split(",", 1)]
-    base = forms.CommandSwitchWindow.show(["族默认是左开（大多数族）", "族默认是右开"], message="门族放置后、没翻转时是哪种")
-    if not base:
-        return
-    base_left = base.startswith("族默认是左开")
+    doors = dict(scopes)[c["scope"]]
+    target, lt, rt = c["target"], c["lt"].strip(), c["rt"].strip()
+    base_left = c["base"] == bases[0]
+    odd = [k.strip().lower() for k in c["other"].replace("，", ",").split(",") if k.strip()]
     plan = []
     for d in doors:
-        v = lt if swing(d.HandFlipped, d.FacingFlipped, base_left) == "left" else rt
+        opp = any(k in d.Symbol.FamilyName.lower() for k in odd)
+        v = lt if swing(d.HandFlipped, d.FacingFlipped, base_left != opp) == "left" else rt
         p = d.LookupParameter(target)
         cur = p.AsString() if p is not None else None
-        if p is not None and cur != v:
+        if p is not None and cur != v and not (c["keep"] and (cur or "").strip()):
             plan.append((d, p, v))
     if not plan:
         forms.alert("{} 扇门的「{}」都已是正确值。".format(len(doors), target), title=TITLE)

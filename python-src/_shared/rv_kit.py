@@ -568,6 +568,8 @@ def rk_form(title, intro, fields, ok='确定'):
         n = sum(1 + len(x) // 42 for x in intro.split('\n'))
         ui_lbl(f, intro, 14, y - 3, 512, 19 * n + 4)
         y += 19 * n + 12
+    labs = [fd[1] for fd in fields if fd[2] != 'check']
+    lw = min(250, max([160] + [WF.TextRenderer.MeasureText(x, f.Font).Width + 6 for x in labs]))      # 标签长就多让一点
     ctl = {}
     for fd in fields:
         key, lab, kind, val = fd[:4]
@@ -580,9 +582,9 @@ def rk_form(title, intro, fields, ok='确定'):
             c.Size = SD.Size(510, 24)
             f.Controls.Add(c)
         else:
-            ui_lbl(f, lab, 14, y, 160)
+            ui_lbl(f, lab, 14, y, lw)
             if kind in ('combo', 'edit'):
-                c = ui_combo(f, ['%s' % x for x in cho], 178, y, 348)
+                c = ui_combo(f, ['%s' % x for x in cho], 18 + lw, y, 508 - lw)
                 if kind == 'edit':
                     c.DropDownStyle = WF.ComboBoxStyle.DropDown
                     c.Text = '%s' % val
@@ -591,12 +593,12 @@ def rk_form(title, intro, fields, ok='确定'):
                     if cho:
                         c.SelectedIndex = i
             else:
-                c = ui_text(f, val, 178, y, 348)
+                c = ui_text(f, val, 18 + lw, y, 508 - lw)
                 if kind == 'memo':
                     c.Multiline = True
                     c.AcceptsReturn = True
                     c.ScrollBars = WF.ScrollBars.Vertical
-                    c.Size = SD.Size(348, 110)
+                    c.Size = SD.Size(508 - lw, 110)
                     y += 86
         ctl[key] = (kind, c)
         y += 32

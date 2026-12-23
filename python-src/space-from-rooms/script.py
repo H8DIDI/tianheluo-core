@@ -35,9 +35,18 @@ def parse_map(text):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "按链接房间建空间"
 
@@ -57,28 +66,33 @@ def main():
     if not links:
         forms.alert("没有已载入的 Revit 链接。", title=TITLE)
         return
-    lname = forms.SelectFromList.show(sorted(l.Name for l in links), title="从哪个链接取房间", button_name="下一步")
-    if not lname:
+    lnames = sorted(l.Name for l in links)
+    modes = ["创建缺少的空间并更新参数", "只创建缺少的，不动已有空间", "只更新已有空间的参数"]
+    phases = list(doc.Phases)
+    c = rk_ask("space-from-rooms", TITLE, "参数对应一行一条，写成「房间参数>空间参数」，例如 部门>部门；名称和编号总会带过去。", [
+        ("link", "从哪个链接取房间", "combo", lnames[0], lnames),
+        ("mode", "做什么", "combo", modes[0], modes),
+        ("phase", "建在哪个阶段", "combo", phases[-1].Name, [p.Name for p in phases]),
+        ("pre", "空间编号前缀", "text", ""),
+        ("amin", "小于这个面积的房间跳过 m²", "text", "0"),
+        ("skip", "名称含这些字的跳过", "text", ""),
+        ("map", "其他参数对应", "memo", "")], {"amin": (0, 100000)}, "生成")
+    if c is None:
         return
+    lname, mode = c["link"], modes.index(c["mode"])
     link = [l for l in links if l.Name == lname][0]
     ldoc = link.GetLinkDocument()
     tf = link.GetTotalTransform()
     rooms = [r for r in DB.FilteredElementCollector(ldoc).OfCategory(DB.BuiltInCategory.OST_Rooms)
-             .WhereElementIsNotElementType() if r.Area > 0 and r.Location is not None]
+             .WhereElementIsNotElementType() if r.Area > 0 and r.Location is not None and r.Area * 0.09290304 >= c["amin"]]
+    bad = [k.strip() for k in c["skip"].replace("，", ",").split(",") if k.strip()]
+    rooms = [r for r in rooms if not any(k in (r.get_Parameter(DB.BuiltInParameter.ROOM_NAME).AsString() or "") for k in bad)]
     if not rooms:
-        forms.alert("链接里没有已放置的房间。", title=TITLE)
+        forms.alert("链接里没有符合条件的已放置房间。", title=TITLE)
         return
-    mode = forms.CommandSwitchWindow.show(["创建缺少的空间并更新参数", "只更新已有空间的参数"],
-                                          message="链接里有 {} 个房间".format(len(rooms)))
-    if not mode:
-        return
-    extra = forms.ask_for_string(default="", title=TITLE,
-                                 prompt="除名称、编号外还要带过去的参数（房间参数>空间参数，逗号分隔，可留空），例如：部门>部门")
-    if extra is None:
-        return
-    pmap = parse_map(extra)
+    pmap = parse_map(c["map"].replace("\r", "").replace("\n", ","))
     levels = [(l.Id, l.Elevation) for l in DB.FilteredElementCollector(doc).OfClass(DB.Level)]
-    phase = doc.Phases[doc.Phases.Size - 1]
+    phase = [p for p in phases if p.Name == c["phase"]][0]
     created, updated, skipped = 0, 0, []
     with revit.Transaction(TITLE):
         for r in rooms:
@@ -92,15 +106,17 @@ def main():
                     continue
                 sp = doc.GetSpaceAtPoint(DB.XYZ(pt.X, pt.Y, z + 0.5), phase)
                 if sp is None:
-                    if mode.startswith("只更新"):
+                    if mode == 2:
                         continue
                     sp = doc.Create.NewSpace(doc.GetElement(lid), phase, DB.UV(pt.X, pt.Y))
                     created += 1
+                elif mode == 1:
+                    continue
                 else:
                     updated += 1
                 rn = r.get_Parameter(DB.BuiltInParameter.ROOM_NAME).AsString()
                 sp.get_Parameter(DB.BuiltInParameter.ROOM_NAME).Set(rn or "")
-                sp.get_Parameter(DB.BuiltInParameter.ROOM_NUMBER).Set(r.Number or "")
+                sp.get_Parameter(DB.BuiltInParameter.ROOM_NUMBER).Set(c["pre"] + (r.Number or ""))
                 for a, b in pmap:
                     v = pstr(r, a)
                     q = sp.LookupParameter(b)

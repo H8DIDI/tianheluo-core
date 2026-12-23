@@ -30,9 +30,18 @@ def pair_text(a, b, sep):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "门两侧房间写入"
 NONE = "（不写）"
@@ -53,13 +62,10 @@ def main():
     if not doors:
         forms.alert("模型里没有门。", title=TITLE)
         return
+    picked = [doc.GetElement(i) for i in revit.uidoc.Selection.GetElementIds()]
+    did = set(thl_eid(d.Id) for d in doors)
+    picked = [d for d in picked if d is not None and thl_eid(d.Id) in did]
     phases = list(doc.Phases)
-    phase = phases[-1]
-    if len(phases) > 1:
-        pick = forms.CommandSwitchWindow.show([p.Name for p in phases], message="按哪个阶段找房间（一般选最后一个）")
-        if not pick:
-            return
-        phase = [p for p in phases if p.Name == pick][0]
     names = set()
     for d in doors[:50]:
         for p in d.Parameters:
@@ -69,19 +75,26 @@ def main():
     if not names:
         forms.alert("门上没有可写的文字型实例参数，请先用「共享参数批量添加」给门加两个文字参数。", title=TITLE)
         return
-    p_from = forms.SelectFromList.show([NONE] + names, title="「从」房间写到哪个参数", button_name="下一步")
-    if not p_from:
+    every, chosen = "全部 %d 樘门" % len(doors), "选中的 %d 樘门" % len(picked)
+    v = rk_ask("door-rooms", TITLE, "两个房间可以分开写到两个参数；选同一个参数就合写成「A → B」。", [
+        ("scope", "处理哪些", "combo", chosen if picked else every, [chosen, every] if picked else [every]),
+        ("phase", "按哪个阶段找房间", "combo", phases[-1].Name, [p.Name for p in phases]),
+        ("from", "「从」房间写到", "combo", NONE, [NONE] + names),
+        ("to", "「到」房间写到", "combo", NONE, [NONE] + names),
+        ("fmt", "写什么", "combo", FMTS[0][0], [x[0] for x in FMTS]),
+        ("sep", "合写时的分隔", "edit", " → ", [" → ", " / ", " - ", "；"]),
+        ("empty", "没有房间的一侧写", "text", "室外"),
+        ("keep", "参数里已经有内容的不改", "check", False)], None, "预览", fresh=("scope",))
+    if v is None:
         return
-    p_to = forms.SelectFromList.show([NONE] + names, title="「到」房间写到哪个参数（可与上一个相同，写成「A → B」）", button_name="下一步")
-    if not p_to or (p_from == NONE and p_to == NONE):
+    p_from, p_to, empty = v["from"], v["to"], v["empty"]
+    if p_from == NONE and p_to == NONE:
+        forms.alert("「从」和「到」至少选一个要写的参数。", title=TITLE)
         return
-    f = forms.CommandSwitchWindow.show([x[0] for x in FMTS], message="写什么")
-    if not f:
-        return
-    fmt = [x[1] for x in FMTS if x[0] == f][0]
-    empty = forms.ask_for_string(default="室外", prompt="没有房间的一侧写什么", title=TITLE)
-    if empty is None:
-        return
+    phase = [p for p in phases if p.Name == v["phase"]][0]
+    fmt = [x[1] for x in FMTS if x[0] == v["fmt"]][0]
+    if picked and v["scope"] == chosen:
+        doors = picked
     plan, noroom = [], 0
     for d in doors:
         try:
@@ -92,13 +105,14 @@ def main():
         if a == empty and b == empty:
             noroom += 1
         if p_from != NONE and p_from == p_to:
-            vals = [(p_from, pair_text(a, b, " → "))]
+            vals = [(p_from, pair_text(a, b, v["sep"]))]
         else:
             vals = [(n, v) for n, v in ((p_from, a), (p_to, b)) if n != NONE]
-        for n, v in vals:
+        for n, s in vals:
             p = d.LookupParameter(n)
-            if p is not None and not p.IsReadOnly and p.StorageType == DB.StorageType.String and (p.AsString() or "") != v:
-                plan.append((p, v))
+            if p is not None and not p.IsReadOnly and p.StorageType == DB.StorageType.String and (p.AsString() or "") != s \
+                    and not (v["keep"] and (p.AsString() or "").strip()):
+                plan.append((p, s))
     msg = "共 {} 樘门，要写入 {} 个参数值。".format(len(doors), len(plan))
     if noroom:
         msg += "\n其中 {} 樘门两侧都没找到房间（可能房间没放或门不在房间边界上）。".format(noroom)
@@ -109,9 +123,9 @@ def main():
         return
     ok = 0
     with revit.Transaction(TITLE):
-        for p, v in plan:
+        for p, s in plan:
             try:
-                p.Set(v)
+                p.Set(s)
                 ok += 1
             except Exception:
                 pass

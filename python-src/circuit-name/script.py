@@ -17,14 +17,14 @@ def tokens(template):
     return TOKEN.findall(template)
 
 
-def merge(values):
-    """多台设备的取值去重、去空，按出现顺序用「/」并列。"""
+def merge(values, sep="/"):
+    """多台设备的取值去重、去空，按出现顺序用 sep 并列。"""
     out = []
     for v in values:
         v = (v or "").strip()
         if v and v not in out:
             out.append(v)
-    return "/".join(out)
+    return sep.join(out)
 
 
 def render(template, values):
@@ -40,9 +40,18 @@ def render(template, values):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "回路负荷名称生成"
 
@@ -79,28 +88,37 @@ def main():
         forms.alert("模型里没有电气回路。", title=TITLE)
         return
     sel = set(thl_eid(i) for i in revit.uidoc.Selection.GetElementIds())
+    picked = []
     if sel:
-        picked = []
         for c in circuits:
             if thl_eid(c.Id) in sel or any(thl_eid(e.Id) in sel for e in c.Elements):
                 picked.append(c)
-        if picked:
-            circuits = picked
-    tpl = forms.ask_for_string(default="{房间编号}_{标记}",
-                               prompt="负荷名称模板：花括号里写设备参数名（实例或类型参数），另有 {房间编号} {房间名称}",
-                               title=TITLE)
-    if not tpl:
+    every, chosen = "全部 %d 条回路" % len(circuits), "选中的 %d 条回路" % len(picked)
+    v = rk_ask("circuit-name", TITLE, "花括号里写设备参数名（实例或类型参数），另有 {房间编号} {房间名称}。写入前会先看示例。", [
+        ("scope", "处理哪些", "combo", chosen if picked else every, [chosen, every] if picked else [every]),
+        ("tpl", "名称模板", "edit", "{房间编号}_{标记}", ["{房间编号}_{标记}", "{房间名称}_{标记}", "{房间编号}{房间名称}", "{类型标记}_{标记}"]),
+        ("sep", "多台设备取值并列用", "edit", "/", ["/", "、", ",", "+"]),
+        ("maxn", "名称最长几个字（0 = 不限）", "text", "0"),
+        ("blank", "只填还没有名称的回路", "check", False)], {"maxn": (0, 500)}, "预览", fresh=("scope",))
+    if v is None:
         return
+    if picked and v["scope"] == chosen:
+        circuits = picked
+    tpl = v["tpl"]
     if not tokens(tpl):
         forms.alert("模板里没有 {参数名}。", title=TITLE)
         return
     plan, empty = [], 0
     for c in circuits:
+        if v["blank"] and (c.LoadName or "").strip():
+            continue
         devs = [e for e in c.Elements]
         vals = {}
         for t in tokens(tpl):
-            vals[t] = merge([pval(e, t) for e in devs])
+            vals[t] = merge([pval(e, t) for e in devs], v["sep"] or "/")
         name = render(tpl, vals)
+        if v["maxn"]:
+            name = name[:int(v["maxn"])]
         if not name:
             empty += 1
             continue

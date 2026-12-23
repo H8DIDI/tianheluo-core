@@ -104,10 +104,20 @@ def most_common(values):
 # Revit
 # ============================================================
 import clr
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPI')
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 from System.Collections.Generic import List
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -439,12 +449,22 @@ def make_outputs(asm, opts, scale, tb_id):
 def main():
     modes = [u'按相连的管线分组（每段连通的管线一个部件）', u'按参数值分组（同值一个部件）', u'选中的全部合成一个部件',
              u'给选中的已有部件出图标注（不新建）']
-    mode = forms.CommandSwitchWindow.show(modes, message=u'怎么生成部件？')
-    if not mode:
-        return
     elems = pick_elems()
     if not elems:
         return
+    outs = [u'三维图', u'正立面', u'顶视图', u'左立面', u'自动标记', u'总尺寸', u'逐段尺寸', u'零件明细表', u'部件图纸']
+    has_asm = any(isinstance(e, DB.AssemblyInstance) for e in elems)
+    c = rk_ask('assembly-auto', TITLE, u'选中了 %d 个构件。一整套做完是一步撤销。' % len(elems), [
+        ('mode', u'怎么生成部件', 'combo', modes[3] if has_asm else modes[0], modes),
+        ('pn', u'按哪个参数分组', 'edit', u'标记', [u'标记', u'注释', u'类型标记', u'系统缩写']),
+        ('prefix', u'部件类型名前缀', 'text', u'部件-'),
+        ('scale', u'详图比例 1:', 'edit', u'20', [u'5', u'10', u'20', u'25', u'50', u'100']),
+        ('min', u'少于几个构件的组不做', 'text', u'1')] + [('o%d' % i, u'生成' + x, 'check', True) for i, x in enumerate(outs)],
+        {'scale': (1, 1000), 'min': (1, 1000)}, u'开始', fresh=('mode',))
+    if c is None:
+        return
+    mode, prefix, scale = c['mode'], c['prefix'], int(c['scale'])
+    opts = set(x for i, x in enumerate(outs) if c['o%d' % i])
     asms = []
     groups, keys = [], []
     if mode.startswith(u'给选中'):
@@ -465,24 +485,20 @@ def main():
             groups = connected_groups(elems)
             keys = [u''] * len(groups)
         elif mode.startswith(u'按参数'):
-            pn = forms.ask_for_string(default=u'标记', prompt=u'按哪个参数分组？（实例找不到会找类型）', title=TITLE)
+            pn = c['pn'].strip()
             if not pn:
+                forms.alert(u'请填按哪个参数分组。', title=TITLE)
                 return
             gv = group_by_value([pval(e, pn) for e in elems])
             groups = [[elems[i] for i in idx] for _k, idx in gv]
             keys = [k for k, _i in gv]
         else:
             groups, keys = [elems], [u'']
-        prefix = forms.ask_for_string(default=u'部件-', prompt=u'部件类型名前缀（后面接分组值或序号）', title=TITLE)
-        if prefix is None:
+        keep = [i for i, g in enumerate(groups) if len(g) >= c['min']]
+        groups, keys = [groups[i] for i in keep], [keys[i] for i in keep]
+        if not groups:
+            forms.alert(u'没有够 %d 个构件的组。' % c['min'], title=TITLE)
             return
-    outs = [u'三维图', u'正立面', u'顶视图', u'左立面', u'自动标记', u'总尺寸', u'逐段尺寸', u'零件明细表', u'部件图纸']
-    opts = forms.SelectFromList.show(outs, title=u'要生成哪些（可多选）', multiselect=True, button_name=u'开始')
-    if opts is None:
-        return
-    opts = set(opts)
-    sc = forms.CommandSwitchWindow.show([u'1:10', u'1:20', u'1:25', u'1:50', u'1:100'], message=u'详图比例')
-    scale = int(sc.split(u':')[1]) if sc else 20
     tb_id = titleblock_id() if u'部件图纸' in opts else None
     if u'部件图纸' in opts and tb_id is None:
         forms.alert(u'项目里没有图框族，图纸这一项跳过。', title=TITLE)
