@@ -213,6 +213,31 @@ def report(path, prof, opt):
     return rows, warn
 
 
+def ramp_scene(s, secs, rows, wall_h, thick=250.0):
+    """坡道板和侧墙画进三维场景 s；超过坡度限值的坡段标红。平面坐标移到坡道附近。"""
+    ox, oy, oz = secs[0]["left"][0], secs[0]["left"][1], min(min(q["left"][2], q["right"][2]) for q in secs)
+    mv = lambda p, dz=0.0: (p[0] - ox, p[1] - oy, p[2] - oz + dz)
+    for a, b in zip(secs, secs[1:]):
+        m = (a["s"] + b["s"]) / 2.0
+        ok = all(r[6] for r in rows if r[0] - 1e-6 <= m <= r[1] + 1e-6)
+        col = (0.80, 0.80, 0.78) if ok else (0.88, 0.32, 0.28)
+        t = [mv(a["left"]), mv(a["right"]), mv(b["right"]), mv(b["left"])]
+        d = [(p[0], p[1], p[2] - thick) for p in t]
+        for q in ((t[0], t[1], t[2]), (t[0], t[2], t[3]), (d[0], d[2], d[1]), (d[0], d[3], d[2])):      # 有超高时四点不共面，分成三角形
+            s.poly(list(q), col)
+        for i in (1, 3):
+            j = (i + 1) % 4
+            s.poly([t[i], t[j], d[j], d[i]], col)
+        if wall_h > 0:
+            for k in ("left", "right"):
+                p, q = mv(a[k]), mv(b[k])
+                if math.hypot(q[0] - p[0], q[1] - p[1]) > 1.0:
+                    n = (0.0, 0.0, 1.0)
+                    s.prism([(-100.0, 0.0), (100.0, 0.0), (100.0, wall_h), (-100.0, wall_h)], p, q, (0.61, 0.76, 0.86), 0.55, n)
+    bad = len([r for r in rows if not r[6]])
+    s.note = "红色坡段超过坡度限值" if bad else "坡度没有超限"
+
+
 # ============================================================
 # Revit
 # ============================================================
@@ -227,6 +252,8 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/scene3d.py
+# @include _shared/view3d.py
 # @include _shared/ui_kit.py
 # @include _shared/arch_rvt.py
 
@@ -438,7 +465,11 @@ class MainForm(WF.Form):
                                                  ("需要留意：" + "；".join(warn)) if warn else "坡度没有超限" + ("，最低净高 %.0f。" % hr[0] if hr and hr[0] else "，上方没有量到构件。"))
         data = [["%.2f – %.2f" % (a / 1000.0, b / 1000.0), "%.2f" % ((b - a) / 1000.0), "%.3f → %.3f" % (za / 1000.0, zb / 1000.0), "%.2f%%" % k,
                  "弯道" if cv else "直线", "" if ok else "超限"] for a, b, za, zb, k, cv, ok in rows]
-        if ui_preview(TITLE + " · 预览", intro, [("里程 m", 160), ("长 m", 90), ("标高 m", 200), ("坡度", 90), ("线形", 80), ("", 80)], data):
+        if not ui_preview(TITLE + " · 预览", intro, [("里程 m", 160), ("长 m", 90), ("标高 m", 200), ("坡度", 90), ("线形", 80), ("", 80)], data, "看三维效果"):
+            return
+        sc = S3Scene()
+        ramp_scene(sc, secs, rows, c["侧墙高"])
+        if v3_confirm(TITLE + " · 三维预览（还没改模型）", [intro, ""] + ["  ".join(d) for d in data], sc) == "ok":
             self.result = (path, secs)
             self.Close()
 
