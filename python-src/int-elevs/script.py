@@ -38,12 +38,21 @@ def extent(points, margin):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "房间室内立面一键生成"
-MARGIN = 300 / 304.8
+NO_TPL = "（不套样板）"
 
 
 def room_label(r):
@@ -75,22 +84,18 @@ def main():
         forms.alert("项目里没有立面视图类型。", title=TITLE)
         return
     names = [DB.Element.Name.GetValue(t) for t in vfts]
-    tname = names[0] if len(names) == 1 else forms.SelectFromList.show(names, title="用哪种立面类型（室内立面优先）", button_name="下一步")
-    if not tname:
-        return
-    vft = vfts[names.index(tname)]
-    s = forms.ask_for_string(default="50", prompt="比例 1:", title=TITLE)
-    try:
-        scale = int(s)
-    except Exception:
-        return
     tpls = [v for v in DB.FilteredElementCollector(doc).OfClass(DB.ViewSection) if v.IsTemplate]
-    tpl = None
-    if tpls:
-        tn = forms.SelectFromList.show(["（不套样板）"] + sorted(v.Name for v in tpls), title="套用视图样板", button_name="生成")
-        if not tn:
-            return
-        tpl = ([v for v in tpls if v.Name == tn] or [None])[0]
+    c = rk_ask("int-elevs", TITLE, "给 %d 个房间生成室内立面。立面类型优先选「室内立面」。" % len(rooms), [
+        ("type", "立面类型", "combo", names[0], names), ("scale", "比例 1:", "edit", "50", ["20", "25", "30", "50", "100"]),
+        ("tpl", "视图样板", "combo", NO_TPL, [NO_TPL] + sorted(v.Name for v in tpls)),
+        ("margin", "裁剪框外扩（毫米）", "text", "300"),
+        ("name", "视图名（{房间}、{朝向}）", "text", "{房间}-{朝向}")], {"scale": (1, 10000), "margin": (0, 100000)}, "生成")
+    if c is None:
+        return
+    vft = vfts[names.index(c["type"])]
+    scale, margin = int(c["scale"]), c["margin"] / RK_FT
+    tpl = ([v for v in tpls if v.Name == c["tpl"]] or [None])[0]
+    pat = c["name"].strip() or "{房间}-{朝向}"
     taken = set(v.Name for v in DB.FilteredElementCollector(doc).OfClass(DB.View))
     made, bad = 0, []
     with revit.Transaction(TITLE):
@@ -99,10 +104,10 @@ def main():
             if bb is None:
                 bad.append(room_label(r))
                 continue
-            c = (bb.Min + bb.Max) * 0.5
-            c = DB.XYZ(c.X, c.Y, plan.GenLevel.Elevation if plan.GenLevel is not None else c.Z)
+            o = (bb.Min + bb.Max) * 0.5
+            o = DB.XYZ(o.X, o.Y, plan.GenLevel.Elevation if plan.GenLevel is not None else o.Z)
             try:
-                m = DB.ElevationMarker.CreateElevationMarker(doc, vft.Id, c, scale)
+                m = DB.ElevationMarker.CreateElevationMarker(doc, vft.Id, o, scale)
             except Exception:
                 bad.append(room_label(r))
                 continue
@@ -112,7 +117,7 @@ def main():
                 except Exception:
                     continue
                 look = v.ViewDirection.Negate()
-                v.Name = unique_name("{}-{}".format(room_label(r), facing(look.X, look.Y)), taken)
+                v.Name = unique_name(rk_view_name(pat.replace("{房间}", room_label(r)).replace("{朝向}", facing(look.X, look.Y))), taken)
                 try:
                     cb = v.CropBox
                     inv = cb.Transform.Inverse
@@ -122,7 +127,7 @@ def main():
                             for z in (bb.Min.Z, bb.Max.Z):
                                 q = inv.OfPoint(DB.XYZ(x, y, z))
                                 pts.append((q.X, q.Y))
-                    x0, y0, x1, y1 = extent(pts, MARGIN)
+                    x0, y0, x1, y1 = extent(pts, margin)
                     cb.Min = DB.XYZ(x0, y0, cb.Min.Z)
                     cb.Max = DB.XYZ(x1, y1, cb.Max.Z)
                     v.CropBox = cb

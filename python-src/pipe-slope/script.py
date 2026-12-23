@@ -42,12 +42,21 @@ def fmt_slope(s):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
 import os
 import codecs
 from System.Collections.Generic import List
-from pyrevit import revit, DB, forms
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "管道坡度检查"
 GRAVITY = ("排水", "污水", "废水", "雨水", "通气", "Sanitary", "Storm", "Waste", "Vent", "Drain")
@@ -93,21 +102,21 @@ def check_pipes():
                                        multiselect=True, button_name="下一步")
     if not picked:
         return
-    s = forms.ask_for_string(default="0.5", prompt="最小坡度（%），例如 0.5；如要同时查上限，写成 0.5-5", title=TITLE)
-    if not s:
+    c = rk_ask("pipe-slope", TITLE, "查所选系统里横管的坡度，立管不查。", [
+        ("lo", "最小坡度（%）", "text", "0.5"), ("hi", "最大坡度（%，0 = 不查）", "text", "0"),
+        ("short", "短于多少毫米的管不查", "text", "0"), ("csv", "把明细写到桌面 CSV", "check", True)],
+        {"lo": (0, 100), "hi": (0, 100), "short": (0, 100000)}, "检查")
+    if c is None:
         return
-    try:
-        parts = s.replace("~", "-").split("-")
-        lo = float(parts[0])
-        hi = float(parts[1]) if len(parts) > 1 and parts[1] else 0.0
-    except ValueError:
-        return
+    lo, hi = c["lo"], c["hi"]
     bad = []
     for p in pipes:
         if system_name(p) not in picked:
             continue
-        c = p.Location.Curve
-        a, b = c.GetEndPoint(0), c.GetEndPoint(1)
+        ln = p.Location.Curve
+        if ln.Length * RK_FT < c["short"]:
+            continue
+        a, b = ln.GetEndPoint(0), ln.GetEndPoint(1)
         dz, run, sl = slope_of((a.X, a.Y, a.Z), (b.X, b.Y, b.Z))
         k = classify(sl, lo, hi)
         if k and k != "立管":
@@ -116,13 +125,16 @@ def check_pipes():
         forms.alert("所选系统的横管坡度都在 {}% {} 范围内。".format(lo, "~ {}%".format(hi) if hi else "以上"), title=TITLE)
         return
     out = os.path.join(os.path.expanduser("~"), "Desktop", "管道坡度检查.csv")
-    try:
-        with codecs.open(out, "w", "utf-8-sig") as f:
-            f.write("ID,系统,问题,坡度%,长度mm\n")
-            for p, k, sl, run in bad:
-                f.write('{},"{}",{},{:.3f},{:.0f}\n'.format(thl_eid(p.Id), system_name(p), k, sl * 100, run * 304.8))
-    except Exception:
-        out = "（CSV 未能写到桌面）"
+    if c["csv"]:
+        try:
+            with codecs.open(out, "w", "utf-8-sig") as f:
+                f.write("ID,系统,问题,坡度%,长度mm\n")
+                for p, k, sl, run in bad:
+                    f.write('{},"{}",{},{:.3f},{:.0f}\n'.format(thl_eid(p.Id), system_name(p), k, sl * 100, run * 304.8))
+        except Exception:
+            out = "（CSV 未能写到桌面）"
+    else:
+        out = "没有写 CSV"
     revit.uidoc.Selection.SetElementIds(List[DB.ElementId]([p.Id for p, _, _, _ in bad]))
     n_small = sum(1 for b in bad if b[1] == "偏小")
     forms.alert("{} 根管段坡度不合格（偏小 {}，偏大 {}），已选中。\n明细：{}".format(len(bad), n_small, len(bad) - n_small, out),

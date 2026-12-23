@@ -29,10 +29,19 @@ def corners(r):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 from System.Collections.Generic import List
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "按构件画云线"
 
@@ -53,18 +62,13 @@ def main():
         forms.alert("项目里还没有修订，请先在「视图 > 修订」里加一个。", title=TITLE)
         return
     labels = ["{} {}  {}".format(r.RevisionNumber or "", r.Description or "", r.RevisionDate or "").strip() for r in revs]
-    pick = forms.SelectFromList.show(labels[::-1], title="云线挂到哪个修订", button_name="下一步")
-    if not pick:
+    c = rk_ask("rev-cloud-elements", TITLE, "给选中的 %d 个构件画修订云线。" % len(elems), [
+        ("rev", "云线挂到哪个修订", "combo", labels[-1], labels[::-1]), ("mode", "怎么圈", "combo", "每个构件一朵", ["每个构件一朵", "合成一朵"]),
+        ("pad", "离构件外扩（模型毫米）", "text", "300"), ("mark", "写进云线备注（可空）", "text", "")], {"pad": (0, 100000)}, "画云线", ("rev", "mark"))
+    if c is None:
         return
-    rev = revs[labels.index(pick)]
-    mode = forms.CommandSwitchWindow.show(["每个构件一朵", "合成一朵"], message="共选中 {} 个构件".format(len(elems)))
-    if not mode:
-        return
-    pad_mm = forms.ask_for_string(default="300", prompt="云线离构件外扩多少（模型毫米）", title=TITLE)
-    try:
-        pad = float(pad_mm) / 304.8
-    except Exception:
-        return
+    rev = revs[labels.index(c["rev"])]
+    mode, pad = c["mode"], c["pad"] / RK_FT
     o, r, u = view.Origin, view.RightDirection, view.UpDirection
     rects = []
     for e in elems:
@@ -86,7 +90,11 @@ def main():
             for i in range(4):
                 curves.Add(DB.Line.CreateBound(cs[i], cs[(i + 1) % 4]))
             try:
-                DB.RevisionCloud.Create(doc, view, rev.Id, curves)
+                cl = DB.RevisionCloud.Create(doc, view, rev.Id, curves)
+                if c["mark"].strip():
+                    q = cl.get_Parameter(DB.BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+                    if q is not None and not q.IsReadOnly:
+                        q.Set(c["mark"].strip())
                 ok += 1
             except Exception:
                 pass
