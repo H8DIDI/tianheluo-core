@@ -300,7 +300,19 @@
     "egress-check",
     "room-acoustic",
     "fire-kit",
-    "mep-optimize"
+    "mep-optimize",
+    "scaffold",
+    "form-shore",
+    "tower-crane",
+    "site-layout",
+    "form-panel",
+    "precast-split",
+    "precast-rate",
+    "panel-nest",
+    "truck-load",
+    "pingfa-mark",
+    "sim-4d",
+    "quota-price"
   ],
   "acad": [
     "dwg-audit",

@@ -1,0 +1,15 @@
+{
+  "id": "precast-split",
+  "name": "预制构件拆分",
+  "version": "0.1.0",
+  "description": "把楼板拆成叠合板底板，把墙拆成预制墙板，控制宽度、接缝和单件重量，自动编号出清单。\n原来的楼板和墙不动，另外生成预制件体块。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PrecastSplit.dll",
+  "entry": "KaifaTools.Commands.PrecastSplitCommand",
+  "glyph": "拆",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}

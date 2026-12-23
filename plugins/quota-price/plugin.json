@@ -1,0 +1,15 @@
+{
+  "id": "quota-price",
+  "name": "自备定额套价",
+  "version": "0.1.0",
+  "description": "读你自己的定额表，按类别和关键字自动套到构件上，算出人工、材料、机械和总造价。\n没套上的构件单独列一张表，不会漏。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "QuotaPrice.dll",
+  "entry": "KaifaTools.Commands.QuotaPriceCommand",
+  "glyph": "价",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

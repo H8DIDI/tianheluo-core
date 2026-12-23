@@ -1,0 +1,15 @@
+{
+  "id": "tower-crane",
+  "name": "塔吊布置与吊重",
+  "version": "0.1.0",
+  "description": "放一台塔吊，填起重性能表，就能查选中的构件吊不吊得动、够不够得着，几台塔吊会不会碰。\n塔吊挪了位置，按新位置重新算。",
+  "category": "场地与道路",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "TowerCrane.dll",
+  "entry": "KaifaTools.Commands.TowerCraneCommand",
+  "glyph": "塔",
+  "color": "#F59E0B",
+  "author": "didi",
+  "license": "MIT"
+}

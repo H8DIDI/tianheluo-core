@@ -1,0 +1,15 @@
+{
+  "id": "panel-nest",
+  "name": "板材排料",
+  "version": "0.1.0",
+  "description": "从选中的嵌板、墙板或一张表里取尺寸，自动排到整板上，给出用几张、利用率多少，画出切割图。\n按一刀切排，普通裁板锯能直接切。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PanelNest.dll",
+  "entry": "KaifaTools.Commands.PanelNestCommand",
+  "glyph": "排",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}
