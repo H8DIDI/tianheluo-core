@@ -28,7 +28,10 @@ jobs:
       - name: Windows on .NET 8 (Revit 2025+)
         if: success() || failure()
         shell: cmd
-        run: ipy\net8.0\ipy.exe -X:FullFrames tests\AdvUiShots\shots.py "%CD%" "%CD%\shots8"
+        # net8.0 只带 ipy.dll，运行配置里没有窗体库，要补上 WindowsDesktop
+        run: |
+          echo {"runtimeOptions":{"rollForward":"Major","frameworks":[{"name":"Microsoft.NETCore.App","version":"8.0.0"},{"name":"Microsoft.WindowsDesktop.App","version":"8.0.0"}]}}> ipy\net8.0\ipy.runtimeconfig.json
+          dotnet ipy\net8.0\ipy.dll -X:FullFrames tests\AdvUiShots\shots.py "%CD%" "%CD%\shots8"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
