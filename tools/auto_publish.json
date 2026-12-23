@@ -286,7 +286,8 @@
     "topo-fit",
     "cloud-tools",
     "geo-import",
-    "strata-model"
+    "strata-model",
+    "mep-optimize"
   ],
   "acad": [
     "dwg-audit",

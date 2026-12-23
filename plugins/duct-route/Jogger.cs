@@ -391,6 +391,8 @@ public static partial class Jogger
         {
             using var t = new Transaction(doc, "绕行"); t.Start();
             var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new Writer.DropWarnings()); t.SetFailureHandlingOptions(fo);
+            // let go of the far end first, otherwise shortening this run drags the fitting or equipment on it along
+            foreach (Connector c in m.ConnectorManager.Connectors) if (c.Origin.DistanceTo(pl.P1) < 0.02) foreach (var r in far) { try { if (c.IsConnectedTo(r)) c.DisconnectFrom(r); } catch { } }
             ((LocationCurve)m.Location).Curve = Line.CreateBound(pts[0], pts[1]);
             var pieces = new List<MEPCurve> { m };
             for (int i = 1; i + 1 < pts.Count; i++) pieces.Add(Create(doc, m, pts[i], pts[i + 1]));
