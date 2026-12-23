@@ -145,6 +145,6 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ## License and credits
 
-[MIT](LICENSE). The sheet, view and issue manager plugins come from [Sendit](https://github.com/lewismconte/sendit) (MIT) by lewismconte. The compatibility layer follows the conventions of [pyRevit](https://github.com/pyrevitlabs/pyRevit) and contains none of its code. See [NOTICE](NOTICE).
+[MIT](LICENSE) for everything in this repository: the hosts and the plugins published up to December 23, 2026. Newer official plugins are free to install from the store, but their source is not published. The sheet, view and issue manager plugins come from [Sendit](https://github.com/lewismconte/sendit) (MIT) by lewismconte. The compatibility layer follows the conventions of [pyRevit](https://github.com/pyrevitlabs/pyRevit) and contains none of its code. See [NOTICE](NOTICE).
 
 Revit and AutoCAD are trademarks of Autodesk, Inc. This project is not affiliated with Autodesk.
