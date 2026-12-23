@@ -1,0 +1,15 @@
+{
+  "id": "param-formula",
+  "name": "参数公式计算",
+  "version": "0.1.0",
+  "description": "像表格那样写公式，用构件的参数算出新值，写进另一个参数。\n长度等按项目显示的单位取数，先列出新旧值再写。",
+  "category": "参数与族",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ParamFormula.dll",
+  "entry": "KaifaTools.Commands.ParamFormulaCommand",
+  "glyph": "式",
+  "color": "#FB923C",
+  "author": "didi",
+  "license": "MIT"
+}

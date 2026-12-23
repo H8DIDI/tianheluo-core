@@ -1,0 +1,15 @@
+{
+  "id": "dim-3d",
+  "name": "三维视图标尺寸",
+  "version": "0.1.0",
+  "description": "在三维视图里给管线、梁标长度，点两个面标距离，或写管径、外包尺寸和标高。\n自动设工作平面、锁定视图。",
+  "category": "标注与标记",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "Dim3D.dll",
+  "entry": "KaifaTools.Commands.Dim3DCommand",
+  "glyph": "维",
+  "color": "#E879F9",
+  "author": "didi",
+  "license": "MIT"
+}

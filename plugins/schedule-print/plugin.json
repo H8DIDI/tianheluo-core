@@ -1,0 +1,15 @@
+{
+  "id": "schedule-print",
+  "name": "明细表分页排图",
+  "version": "0.1.0",
+  "description": "长明细表按图纸能放下的高度自动分段，一段段排好，一张不够就接着新建图纸。\n每段都带表头，图号自动往后编。",
+  "category": "图纸与导出",
+  "revit": "2022-2026",
+  "hostApi": 1,
+  "dll": "SchedulePrint.dll",
+  "entry": "KaifaTools.Commands.SchedulePrintCommand",
+  "glyph": "页",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

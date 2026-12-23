@@ -1,0 +1,15 @@
+{
+  "id": "mesh-export",
+  "name": "三维格式转换导出",
+  "version": "0.1.0",
+  "description": "把当前三维视图看得见的构件存成九种通用三维格式。\n打印用 3MF，苹果手机增强现实看用 USDZ，机械软件用 STEP，网页和动画软件用 DAE、X3D。",
+  "category": "图纸与导出",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "MeshExport.dll",
+  "entry": "KaifaTools.Commands.MeshExportCommand",
+  "glyph": "换",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "class-code",
+  "name": "分类编码赋值",
+  "version": "0.1.0",
+  "description": "用自己的编码表按名称自动配对构件类型，或联网查 bSDD 数据字典来指定。\n配对结果逐行核对后再写。",
+  "category": "参数与族",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ClassCode.dll",
+  "entry": "KaifaTools.Commands.ClassCodeCommand",
+  "glyph": "码",
+  "color": "#FB923C",
+  "author": "didi",
+  "license": "MIT"
+}

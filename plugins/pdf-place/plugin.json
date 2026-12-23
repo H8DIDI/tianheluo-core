@@ -1,0 +1,15 @@
+{
+  "id": "pdf-place",
+  "name": "PDF 图片批量放置",
+  "version": "0.1.0",
+  "description": "一次选很多 PDF 或图片，每页放成一张图纸、一张绘图视图，或在当前视图里排开。\n换了新图可以按文件夹一次更新。",
+  "category": "图纸与导出",
+  "revit": "2020-2026",
+  "hostApi": 1,
+  "dll": "PdfPlace.dll",
+  "entry": "KaifaTools.Commands.PdfPlaceCommand",
+  "glyph": "贴",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

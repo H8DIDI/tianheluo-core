@@ -212,7 +212,7 @@ Check("踢面数", StairMath.Risers(3000, 165, true) == 20 && StairMath.Risers(3
     Check("管综：随机 30 组不会更糟", better); Check("管综：翻弯不重叠不出界", inside); Check("管综：300 根 5 秒内", ms < 5000, ms); Check("管综：大多数能避开", left * 3 < all, $"{left}/{all}"); Console.WriteLine($"     随机 30 组：{all} 处剩 {left} 处，最慢 {ms} ms");
 }
 
-fail += CalcTests.Run(); fail += BuildTests.Run(); fail += LayoutTests.Run();
+fail += CalcTests.Run(); fail += BuildTests.Run(); fail += LayoutTests.Run(); fail += NoteTests.Run();
 Console.WriteLine(fail == 0 ? "全部通过" : $"{fail} 项失败"); return fail;
 
 namespace KaifaTools.Kit { internal sealed class KitException : Exception { public KitException(string m) : base(m) { } } }

@@ -1,0 +1,15 @@
+{
+  "id": "anno-size",
+  "name": "字高字体统一",
+  "version": "0.1.0",
+  "description": "汇总文字、尺寸、标记的字高和字体，归到 2.5、3.5、5 这样几档。\n可以连标记族里面的字一起改。",
+  "category": "标注与标记",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "AnnoSize.dll",
+  "entry": "KaifaTools.Commands.AnnoSizeCommand",
+  "glyph": "高",
+  "color": "#E879F9",
+  "author": "didi",
+  "license": "MIT"
+}

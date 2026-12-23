@@ -1,0 +1,15 @@
+{
+  "id": "journal-read",
+  "name": "日志诊断",
+  "version": "0.1.0",
+  "description": "把 Revit 日志翻成看得懂的清单：哪次崩了、崩之前用什么命令、哪个插件报错、哪里卡住。\n只在本机读，不上传。",
+  "category": "模型检查与清理",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "JournalRead.dll",
+  "entry": "KaifaTools.Commands.JournalReadCommand",
+  "glyph": "诊",
+  "color": "#A78BFA",
+  "author": "didi",
+  "license": "MIT"
+}

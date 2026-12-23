@@ -1,0 +1,15 @@
+{
+  "id": "schema-scan",
+  "name": "插件残留数据检查",
+  "version": "0.1.0",
+  "description": "查出各家插件在模型里存的隐藏数据，存在哪些构件上，不要的清掉。\n能看选中构件上存的具体内容。",
+  "category": "模型检查与清理",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SchemaScan.dll",
+  "entry": "KaifaTools.Commands.SchemaScanCommand",
+  "glyph": "残",
+  "color": "#A78BFA",
+  "author": "didi",
+  "license": "MIT"
+}
