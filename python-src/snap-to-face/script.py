@@ -54,13 +54,20 @@ def _targets():
 
 
 def _view3d(doc):
+    """射线用的三维视图：当前是正交三维视图就用它，否则优先默认三维视图「{3D}/{三维}」，
+    再选没开剖面框的。用户自己的三维视图常隐藏了楼板或开了剖面框，射线会打不到面。"""
     v = doc.ActiveView
-    if isinstance(v, DB.View3D) and not v.IsTemplate:
+    if isinstance(v, DB.View3D) and not v.IsTemplate and not v.IsPerspective:
         return v
-    for v in DB.FilteredElementCollector(doc).OfClass(DB.View3D):
-        if not v.IsTemplate and not v.IsPerspective:
-            return v
-    return None
+    cands = [x for x in DB.FilteredElementCollector(doc).OfClass(DB.View3D) if not x.IsTemplate and not x.IsPerspective]
+    if not cands:
+        return None
+
+    def rank(x):
+        name = x.Name or ""
+        default = name.startswith("{") and name.endswith("}")
+        return (0 if default else 1, 1 if x.IsSectionBoxActive else 0)
+    return sorted(cands, key=rank)[0]
 
 
 def main():
@@ -72,7 +79,7 @@ def main():
         return
     v3 = _view3d(doc)
     if v3 is None:
-        forms.alert("模型里没有可用的三维视图。请先建一个默认三维视图再运行。", title=TITLE)
+        forms.alert("模型里没有可用的正交三维视图。请先建一个默认三维视图再运行。", title=TITLE)
         return
     mode = forms.CommandSwitchWindow.show([UP, DOWN], message="已选 {} 个构件，往哪边贴？".format(len(sel)))
     if not mode:
@@ -110,7 +117,7 @@ def main():
     if not plans:
         forms.alert("没有需要移动的构件。" + ("\n找不到面的：{} 个".format(len(miss)) if miss else ""), title=TITLE)
         return
-    msg = "将移动 {} 个构件，平均 {:.0f} mm，最大 {:.0f} mm。".format(n, avg, mx)
+    msg = "将移动 {} 个构件，平均 {:.0f} mm，最大 {:.0f} mm。\n（按三维视图「{}」计算，那里隐藏的楼板不参与）".format(n, avg, mx, v3.Name)
     if miss:
         msg += "\n另有 {} 个在该方向上找不到面，保持不动。".format(len(miss))
     if not forms.alert(msg + "\n\n继续吗？", title=TITLE, yes=True, no=True):
