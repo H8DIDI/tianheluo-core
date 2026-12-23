@@ -56,9 +56,18 @@ def is_finish(text, keywords):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "饰面墙基层写入"
 
@@ -85,12 +94,11 @@ def seg(w):
 
 def main():
     doc = revit.doc
-    scope = forms.CommandSwitchWindow.show(["当前视图", "整个模型"], message=TITLE)
-    if not scope:
-        return
-    col = DB.FilteredElementCollector(doc, doc.ActiveView.Id) if scope == "当前视图" else DB.FilteredElementCollector(doc)
-    walls = [w for w in col.OfClass(DB.Wall) if isinstance(w.Location, DB.LocationCurve) and w.Location.Curve.IsBound
-             and isinstance(w.Location.Curve, DB.Line)]
+
+    def find(col):
+        return [w for w in col.OfClass(DB.Wall) if isinstance(w.Location, DB.LocationCurve) and w.Location.Curve.IsBound
+                and isinstance(w.Location.Curve, DB.Line)]
+    walls = find(DB.FilteredElementCollector(doc))
     if not walls:
         forms.alert("没有直墙。", title=TITLE)
         return
@@ -100,23 +108,36 @@ def main():
     t0 = doc.GetElement(walls[0].GetTypeId())
     for p in t0.Parameters:
         names.add(p.Definition.Name)
-    key_param = forms.SelectFromList.show(sorted(names), title="按哪个参数识别饰面墙（里面含关键字的算饰面）", button_name="下一步")
-    if not key_param:
-        return
-    kw = forms.ask_for_string(default="饰面,抹灰,面砖,保温,涂料", prompt="饰面墙关键字（逗号分隔）", title=TITLE)
-    if not kw:
-        return
-    keywords = [k.strip() for k in kw.replace("，", ",").split(",")]
-    src = forms.SelectFromList.show(sorted(names), title="把结构墙的哪个参数写过去", button_name="下一步")
-    if not src:
-        return
+    names = sorted(names)
     writable = sorted(p.Definition.Name for p in walls[0].Parameters if not p.IsReadOnly and p.StorageType == DB.StorageType.String)
-    dst = forms.SelectFromList.show(writable, title="写到饰面墙的哪个参数（文字型实例参数）", button_name="下一步")
-    if not dst:
+    if not writable:
+        forms.alert("墙上没有可写的文字型实例参数，请先用「共享参数批量添加」给墙加一个文字参数。", title=TITLE)
         return
-    fins = [w for w in walls if is_finish(pstr(w, key_param), keywords)]
-    bases = [w for w in walls if w not in fins]
-    tol = 20 / 304.8
+    scopes = ["当前视图", "整个模型"]
+    c = rk_ask("finish-base", TITLE, "找出每道饰面墙贴着的结构墙，把结构墙的参数写到饰面墙上。", [
+        ("scope", "范围", "combo", scopes[0], scopes),
+        ("key", "按哪个参数认饰面墙", "combo", "类型名称", names),
+        ("kw", "里面含这些字算饰面", "text", "饰面,抹灰,面砖,保温,涂料"),
+        ("src", "取结构墙的哪个参数", "combo", "类型名称", names),
+        ("dst", "写到饰面墙的哪个参数", "combo", "注释" if "注释" in writable else writable[0], writable),
+        ("tol", "贴合允许误差 mm", "text", "20"),
+        ("maxw", "饰面墙最厚 mm（0 = 不限）", "text", "0"),
+        ("pre", "写入内容前面加", "text", ""),
+        ("keep", "参数里已经有内容的不改", "check", False)], {"tol": (1, 500), "maxw": (0, 2000)}, "预览")
+    if c is None:
+        return
+    key_param, src, dst = c["key"], c["src"], c["dst"]
+    keywords = [k.strip() for k in c["kw"].replace("，", ",").split(",") if k.strip()]
+    if not keywords:
+        forms.alert("至少写一个识别饰面墙的关键字。", title=TITLE)
+        return
+    if c["scope"] == scopes[0]:
+        walls = find(DB.FilteredElementCollector(doc, doc.ActiveView.Id))
+    fins, bases = [], []
+    for w in walls:
+        thin = not c["maxw"] or w.Width * 304.8 <= c["maxw"] + 0.1
+        (fins if thin and is_finish(pstr(w, key_param), keywords) else bases).append(w)
+    tol = c["tol"] / 304.8
     plan, alone = [], 0
     for f in fins:
         fs, fh = seg(f), f.Width / 2.0
@@ -129,8 +150,9 @@ def main():
         if hit is None or not v:
             alone += 1
             continue
+        v = c["pre"] + v
         p = f.LookupParameter(dst)
-        if p is not None and not p.IsReadOnly and (p.AsString() or "") != v:
+        if p is not None and not p.IsReadOnly and (p.AsString() or "") != v and not (c["keep"] and (p.AsString() or "").strip()):
             plan.append((f, p, v))
     if not plan:
         forms.alert("饰面墙 {} 道，没有需要写入的（{} 道没找到贴合的结构墙或结构墙参数为空）。".format(len(fins), alone), title=TITLE)

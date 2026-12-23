@@ -385,6 +385,7 @@ from pyrevit import revit, DB, forms, script
 # @include _shared/compat.py
 # @include _shared/form_fit.py
 # @include _shared/ui_kit.py
+# @include _shared/load_fam.py
 
 TITLE = "喷淋布点与连管"
 FT = 304.8
@@ -399,12 +400,23 @@ def type_name(t):
     return (p.AsString() if p is not None else "") or ""
 
 
+HEAD_WHY = "请选「基于标高」放置的喷头族，基于面或天花板的放不了。"
+
+
+def head_ok(s):
+    return s.Family.FamilyPlacementType == DB.FamilyPlacementType.OneLevelBased
+
+
+def head_name(s):
+    return s.FamilyName + "：" + type_name(s)
+
+
 def head_types(doc):
     """能直接按标高放的喷头类型；基于面、天花板的放不了，数出来告诉用户。"""
     ok, other = [], 0
     for s in DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Sprinklers).OfClass(DB.FamilySymbol):
-        if s.Family.FamilyPlacementType == DB.FamilyPlacementType.OneLevelBased:
-            ok.append((s.FamilyName + "：" + type_name(s), s))
+        if head_ok(s):
+            ok.append((head_name(s), s))
         else:
             other += 1
     return sorted(ok, key=lambda x: natural_key(x[0])), other
@@ -474,8 +486,8 @@ def free_conn(e):
     return None
 
 
-def ask(doc, heads, ptypes, stypes, saved, only_pipe):
-    """设置窗口。only_pipe=True 时只有连管那半。返回 dict 或 None。"""
+def ask(doc, heads, ptypes, stypes, saved, only_pipe, note=""):
+    """设置窗口。only_pipe=True 时只有连管那半。heads 是 [(名称, 类型)]，当场载入的会加进去。返回 dict 或 None。"""
     f = WF.Form()
     f.Text = TITLE + ("：给选中的喷头连管" if only_pipe else "")
     f.Font = SD.Font("Microsoft YaHei UI", 9.0)
@@ -484,9 +496,9 @@ def ask(doc, heads, ptypes, stypes, saved, only_pipe):
     box = {}
     y = [12]
 
-    def combo(key, lab, names):
+    def combo(key, lab, names, w=420):
         ui_lbl(f, lab, 14, y[0], 180)
-        c = ui_combo(f, names, 200, y[0], 420)
+        c = ui_combo(f, names, 200, y[0], w)
         if names:
             c.SelectedIndex = names.index(saved[key]) if saved.get(key) in names else 0
         box[key] = c
@@ -500,7 +512,17 @@ def ask(doc, heads, ptypes, stypes, saved, only_pipe):
         y[0] += 30
     if not only_pipe:
         combo("mode", "做什么", MODES if ptypes and stypes else MODES[1:])
-        combo("head", "喷头类型", heads)
+        combo("head", "喷头类型", [h[0] for h in heads], 330)
+
+        def more():
+            new = sorted(((head_name(s), s) for s in lf_ask(doc, DB.BuiltInCategory.OST_Sprinklers, head_ok, HEAD_WHY, TITLE)), key=lambda x: natural_key(x[0]))
+            have = set(h[0] for h in heads)
+            heads.extend(n for n in new if n[0] not in have)
+            lf_put(box["head"], [n[0] for n in new])
+        ui_btn(f, "载入族…", 538, y[0] - 33, 82, 26, cb=more)
+        if note:
+            ui_lbl(f, note, 200, y[0] - 2, 420)
+            y[0] += 26
         text("sx", "支管上喷头最大间距（mm）", "3600", "间距、离墙默认值只是常见取值，请按设计填")
         text("sy", "支管之间最大间距（mm）", "3600")
         text("wmax", "离墙最大（mm）", "1800")
@@ -526,8 +548,12 @@ def ask(doc, heads, ptypes, stypes, saved, only_pipe):
     f.AcceptButton = ok
     f.CancelButton = ca
     ff_fit(f)
-    if f.ShowDialog() != WF.DialogResult.OK:
-        return None
+    while True:
+        if f.ShowDialog() != WF.DialogResult.OK:
+            return None
+        if only_pipe or box["head"].SelectedIndex >= 0:
+            break
+        forms.alert("还没有喷头族，请点「载入族…」选一个 .rfa 文件。", title=TITLE)
     return dict((k, ("%s" % c.SelectedItem) if isinstance(c, WF.ComboBox) else c.Text.strip()) for k, c in box.items())
 
 
@@ -777,9 +803,9 @@ def main():
     if only and not (ptypes and stypes):
         forms.alert("项目里没有管道类型或管道系统，连不了管。请用带机电设置的样板。", title=TITLE)
         return
+    note = ""
     if not only and not heads:
-        forms.alert("项目里没有能用的喷头族。" + ("\n\n有 {} 个类型是基于面或天花板的，本插件只支持「基于标高」放置的喷头族。".format(other) if other else "\n\n请先载入喷头族。"), title=TITLE)
-        return
+        note = "项目里有 {} 个喷头类型，但都基于面或天花板，放不了。".format(other) if other else "项目里还没有喷头族，点右边的按钮载入。"
     rooms = []
     if not only:
         rc = int(DB.BuiltInCategory.OST_Rooms)
@@ -802,7 +828,7 @@ def main():
             saved = json.load(fh)
     except Exception:
         pass
-    raw = ask(doc, [h[0] for h in heads], [p[0] for p in ptypes], [s[0] for s in stypes], saved, only)
+    raw = ask(doc, heads, [p[0] for p in ptypes], [s[0] for s in stypes], saved, only, note)
     if raw is None:
         return
     pipes_on = only or raw.get("mode") == MODES[0]

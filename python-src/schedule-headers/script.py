@@ -25,10 +25,13 @@ def parse_map(text):
 
 
 def new_heading(old, field_name, mode, arg):
-    """mode: 'replace' arg=(找, 换) / 'map' arg=dict / 'reset'。没有变化返回 None。"""
+    """mode: 'replace' arg=[(找, 换)…] / 'affix' arg=(前缀, 后缀) / 'map' arg=dict / 'reset'。没有变化返回 None。"""
     if mode == "replace":
-        a, b = arg
-        new = old.replace(a, b) if a else old
+        new = old
+        for a, b in arg:
+            new = new.replace(a, b) if a else new
+    elif mode == "affix":
+        new = (arg[0] if not old.startswith(arg[0]) else "") + old + (arg[1] if not old.endswith(arg[1]) else "")
     elif mode == "map":
         new = arg.get(old.strip(), old)
     else:
@@ -41,9 +44,18 @@ def new_heading(old, field_name, mode, arg):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "明细表表头批量改"
 
@@ -58,18 +70,28 @@ def main():
     if not scheds:
         forms.alert("模型里没有明细表。", title=TITLE)
         return
-    mode = forms.CommandSwitchWindow.show(["查找替换", "按对照表文件改", "恢复成参数原名"], message="怎么改列标题")
-    if not mode:
+    modes = ["查找替换", "整个标题对照着改", "按对照表文件改", "加前缀、后缀", "恢复成参数原名"]
+    c = rk_ask("schedule-headers", TITLE, "对照写在大框里，一行一条，写成「旧=新」。下一步勾选明细表，改之前会先看示例。", [
+        ("mode", "怎么改列标题", "combo", modes[0], modes),
+        ("map", "旧=新", "memo", ""),
+        ("pre", "前缀", "text", ""),
+        ("suf", "后缀", "text", ""),
+        ("hid", "隐藏的列也改", "check", True)], None, "下一步")
+    if c is None:
         return
-    if mode == "查找替换":
-        a = forms.ask_for_string(prompt="查找的文字", title=TITLE)
-        if not a:
+    mode = c["mode"]
+    if mode in modes[:2]:
+        lines = [x for x in c["map"].replace("\r", "").split("\n") if "=" in x and x.split("=", 1)[0]]
+        if not lines:
+            forms.alert("请在大框里至少写一行「旧=新」。", title=TITLE)
             return
-        b = forms.ask_for_string(default="", prompt="替换成（可留空）", title=TITLE)
-        if b is None:
+        m, arg = ("replace", [tuple(x.split("=", 1)) for x in lines]) if mode == modes[0] else ("map", parse_map(c["map"]))
+    elif mode == modes[3]:
+        if not c["pre"] and not c["suf"]:
+            forms.alert("请填前缀或后缀。", title=TITLE)
             return
-        m, arg = "replace", (a, b)
-    elif mode == "按对照表文件改":
+        m, arg = "affix", (c["pre"], c["suf"])
+    elif mode == modes[2]:
         path = forms.pick_file(file_ext="txt")
         if not path:
             return
@@ -90,6 +112,8 @@ def main():
         d = scheds[n].Definition
         for i in range(d.GetFieldCount()):
             fld = d.GetField(i)
+            if fld.IsHidden and not c["hid"]:
+                continue
             try:
                 fname = fld.GetName()
             except Exception:
