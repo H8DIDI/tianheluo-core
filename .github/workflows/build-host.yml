@@ -154,6 +154,22 @@ jobs:
           }
           "installer smoke test passed"
 
+      # 用真实更新包跑一遍「关闭 Revit 后替换宿主」的脚本：成功替换、自检失败回滚、文件被占用、超时
+      - name: Update script test (real packages, replace + rollback)
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
+        run: |
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$site/dl"
+          echo '{}' > "$site/host.json"
+          python tools/release_host.py "$site" --from-zip dist/THL-Host.zip
+          for z in "$site"/dl/host/*.zip "$site"/dl/host2020/*.zip; do
+            echo "== $(basename "$z")"
+            python tests/test_apply_update.py "$z"
+          done
+
       - name: Checksums
         shell: bash
         run: sha256sum dist/THL-Host.zip dist/THL-Setup.exe | tee dist/SHA256SUMS.txt
