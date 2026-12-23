@@ -34,12 +34,16 @@ public class SweepBuildCommand : KitCommand
             case 8: a.Num("w", "宽 mm", 150, 10).Num("h", "总高 mm", 350, 10).Num("up", "露出路面 mm", 150, 0).Num("cf", "倒角 mm", 20, 0); break;
         }
         a.Choice("z", "高程", new[] { "用路径线自己的高度", "起点在下面的标高上，按纵坡走" }).Choice("lv", "起点标高", lv.Select(l => l.Name).ToList(), Math.Max(0, lv.FindIndex(l => l.Id == c.Level().Id))).Num("dz", "再抬高 mm", 0).Num("gr", "纵坡 %（正数往终点上坡）", 0).Num("seg", "节段长 mm（0 表示不分）", 0, 0).Num("gap", "节段间缝宽 mm", 20, 0).Bool("rev", "路径反向", false).Bool("flip", "断面左右对调", false).Choice("mat", "材质", mn).Choice("cat", "类别", new[] { "常规模型", "结构基础", "场地", "墙" }).Text("name", "名称", kinds[m].Split('（', '、')[0]);
-        if (!a.Show()) return; if (m == 4 && a.N("b") > a.N("e") + a.N("h")) throw new KitException("底板比墙还高。"); if (m == 4 && a.N("t1") > a.N("t2")) throw new KitException("墙顶厚不能大于墙根厚。"); if (m == 8 && a.N("cf") >= Math.Min(a.N("w"), a.N("h"))) throw new KitException("倒角太大。");
-        var sec = m switch
+        List<List<P2>> Sec()
         {
-            0 => Sections.Box(a.S("cells").Split(',', '，', ' ', '、').Where(x => x.Length > 0).Select(x => Csv.Num(x, out double v) && v > 0 ? v : throw new KitException("孔宽要填正数。")).ToList(), a.N("h"), a.N("top"), a.N("bot"), a.N("side"), a.N("mid"), a.N("hn"), 0), 1 => Sections.Arch(a.N("b"), a.N("hw"), a.N("f"), a.N("t"), a.N("bot")), 2 => Sections.Ring(a.N("dia"), a.N("t")),
-            3 => Sections.Gravity(a.N("h"), a.N("e"), a.N("top"), a.N("m")), 4 => Sections.Cantilever(a.N("h"), a.N("e"), a.N("toe"), a.N("heel"), a.N("b"), a.N("t1"), a.N("t2")), 5 => Sections.Apron(a.N("w"), a.N("i"), a.N("t")), 6 => Sections.Ditch(a.N("w"), a.N("dep"), a.N("t"), a.N("b")), 7 => Sections.Canal(a.N("w"), a.N("dep"), a.N("m"), a.N("t")), 8 => Sections.Kerb(a.N("w"), a.N("h"), a.N("up"), a.N("cf")), _ => own!
-        };
+            if (m == 4 && a.N("b") > a.N("e") + a.N("h")) throw new KitException("底板比墙还高。"); if (m == 4 && a.N("t1") > a.N("t2")) throw new KitException("墙顶厚不能大于墙根厚。"); if (m == 8 && a.N("cf") >= Math.Min(a.N("w"), a.N("h"))) throw new KitException("倒角太大。");
+            return m switch
+            {
+                0 => Sections.Box(a.S("cells").Split(',', '，', ' ', '、').Where(x => x.Length > 0).Select(x => Csv.Num(x, out double v) && v > 0 ? v : throw new KitException("孔宽要填正数。")).ToList(), a.N("h"), a.N("top"), a.N("bot"), a.N("side"), a.N("mid"), a.N("hn"), 0), 1 => Sections.Arch(a.N("b"), a.N("hw"), a.N("f"), a.N("t"), a.N("bot")), 2 => Sections.Ring(a.N("dia"), a.N("t")),
+                3 => Sections.Gravity(a.N("h"), a.N("e"), a.N("top"), a.N("m")), 4 => Sections.Cantilever(a.N("h"), a.N("e"), a.N("toe"), a.N("heel"), a.N("b"), a.N("t1"), a.N("t2")), 5 => Sections.Apron(a.N("w"), a.N("i"), a.N("t")), 6 => Sections.Ditch(a.N("w"), a.N("dep"), a.N("t"), a.N("b")), 7 => Sections.Canal(a.N("w"), a.N("dep"), a.N("m"), a.N("t")), 8 => Sections.Kerb(a.N("w"), a.N("h"), a.N("up"), a.N("cf")), _ => own!
+            };
+        }
+        a.Preview(x => SweepPreview.Make(Sec(), x.B("flip"))); if (!a.Show()) return; var sec = Sec();
         var ft = sec.Select(l => { var q = l.Select(p => new P2((a.B("flip") ? -p.X : p.X) / K.Mm, p.Y / K.Mm)).ToList(); if (a.B("flip")) q.Reverse(); return q; }).ToList(); var cat = new[] { BuiltInCategory.OST_GenericModel, BuiltInCategory.OST_StructuralFoundation, BuiltInCategory.OST_Site, BuiltInCategory.OST_Walls }[a.I("cat")]; ElementId? mat = a.I("mat") > 0 ? mats[a.I("mat") - 1].Id : null; double area = Sections.Net(sec) / 1e6;
         var rows = new List<object[]>(); var ids = new List<ElementId>(); (int Ok, List<string> Fail) r = (0, new List<string>()); int no = 0; string run = DateTime.Now.ToString("MMddHHmmss");
         _c = c; c.Tx(Title, () => r = c.Each(chains, ch => $"第 {++no} 条路径", ch =>

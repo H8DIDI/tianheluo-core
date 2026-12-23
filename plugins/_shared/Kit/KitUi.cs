@@ -19,6 +19,9 @@ internal sealed class Memo
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
+    /// <summary>读一个方案文件（同样的「键=值」格式）。</summary>
+    public static Dictionary<string, string> ReadFile(string path) { var d = new Dictionary<string, string>(); foreach (var l in File.ReadAllLines(path, Encoding.UTF8)) { int i = l.IndexOf('='); if (i > 0) d[l.Substring(0, i)] = l.Substring(i + 1).Replace("\\n", "\r\n"); } return d; }
+    public static void WriteFile(string path, Dictionary<string, string> d) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllLines(path, d.Select(p => p.Key + "=" + p.Value.Replace("\r\n", "\\n").Replace("\n", "\\n")), Encoding.UTF8); }
     public string? this[string k] { get => _d.TryGetValue(k, out var v) ? v : null; set => _d[k] = value ?? ""; }
     public void Save()
     {
@@ -70,9 +73,11 @@ internal sealed class Ask
     private sealed class Row { public string Key = "", Label = "", Kind = ""; public string Def = ""; public double Min = double.MinValue, Max = double.MaxValue; public IList<string> Items = Array.Empty<string>(); public bool Required; public int Lines; public Control? C; public string Hint = ""; }
     private readonly List<Row> _rows = new List<Row>();
     private readonly Dictionary<string, object> _v = new Dictionary<string, object>();
-    private readonly string _title, _intro; private readonly Memo _memo;
+    private readonly string _title, _intro, _id; private readonly Memo _memo; private Func<Ask, Scene>? _scene;
     public string OkText = "下一步";
-    public Ask(string title, string intro, string memo) { _title = title; _intro = intro; _memo = new Memo(memo); }
+    public Ask(string title, string intro, string memo) { _title = title; _intro = intro; _id = memo; _memo = new Memo(memo); }
+    /// <summary>右边加三维预览：参数一改就重画。f 里照常用 a.N / a.I / a.B 取当前值；这组值做不出来时抛 KitException 说明原因。</summary>
+    public Ask Preview(Func<Ask, Scene> f) { _scene = f; return this; }
 
     public Ask Num(string k, string label, double def, double min = double.MinValue, double max = double.MaxValue, string hint = "") { _rows.Add(new Row { Key = k, Label = label, Kind = "num", Def = def.ToString("0.####"), Min = min, Max = max, Hint = hint }); return this; }
     public Ask Text(string k, string label, string def = "", bool required = false, string hint = "") { _rows.Add(new Row { Key = k, Label = label, Kind = "text", Def = def, Required = required, Hint = hint }); return this; }
@@ -96,11 +101,11 @@ internal sealed class Ask
 
     public bool Show()
     {
-        const int W = 620, X = 230, CW = 360;
+        const int L = 620, X = 230, CW = 360, PV = 480; int W = _scene == null ? L : L + PV;
         using var f = new Form { Text = _title, Font = Ui.Font, StartPosition = FormStartPosition.CenterScreen, MinimizeBox = false, ShowInTaskbar = false };
         int top = _intro.Length == 0 ? 6 : 10 + Ui.TextHeight(_intro, W - 24);
         if (_intro.Length > 0) f.Controls.Add(new Label { Text = _intro, Left = 12, Top = 8, Width = W - 24, Height = top - 8, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right });
-        var panel = new Panel { Left = 0, Top = top, Width = W, AutoScroll = true, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
+        var panel = new Panel { Left = 0, Top = top, Width = L, AutoScroll = true, Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | (_scene == null ? AnchorStyles.Right : AnchorStyles.Left) };
         int y = 4;
         foreach (var r in _rows)
         {
@@ -125,13 +130,13 @@ internal sealed class Ask
                     }
                 default: r.C = new TextBox { Text = val }; break;
             }
-            r.C.Left = r.Kind == "bool" ? 12 : X; r.C.Top = y; r.C.Width = r.Kind == "bool" ? W - 40 : CW; r.C.Height = h;
+            r.C.Left = r.Kind == "bool" ? 12 : X; r.C.Top = y; r.C.Width = r.Kind == "bool" ? L - 40 : CW; r.C.Height = h;
             r.C.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             panel.Controls.Add(r.C); y += Math.Max(h, lh) + 4;
             if (r.Hint.Length > 0) { int hh = Ui.TextHeight(r.Hint, CW); panel.Controls.Add(new Label { Text = r.Hint, ForeColor = Color.Gray, Left = r.Kind == "bool" ? 30 : X, Top = y - 2, Width = CW, Height = hh }); y += hh; }
             y += 4;
         }
-        int ph = Math.Min(y + 6, 560);
+        int ph = Math.Min(y + 6, 560); if (_scene != null) ph = Math.Max(ph, 460);
         panel.Height = ph;
         f.ClientSize = new Size(W, top + ph + 50);
         f.Controls.Add(panel);
@@ -140,8 +145,65 @@ internal sealed class Ask
         ok.Click += (_, _) => { var err = Read(); if (err != null) MessageBox.Show(f, err, _title); else { _memo.Save(); f.DialogResult = DialogResult.OK; } };
         f.Controls.Add(ok); f.Controls.Add(ca); f.CancelButton = ca;
         if (!_rows.Any(r => r.Kind == "memo")) f.AcceptButton = ok;
+        if (_rows.Count >= 3) Plans(f, top + ph + 10);
+        System.Windows.Forms.Timer? tm = _scene == null ? null : AddView(f, L, top, PV, ph);
         DpiFit.Apply(f);
-        return f.ShowDialog(Owner.Me) == DialogResult.OK;
+        try { return f.ShowDialog(Owner.Me) == DialogResult.OK; } finally { tm?.Dispose(); }
+    }
+
+    private System.Windows.Forms.Timer AddView(Form f, int x, int top, int w, int h)
+    {
+        AnchorStyles tl = AnchorStyles.Top | AnchorStyles.Left; var v = new SceneBox { Left = x + 6, Top = top + 30, Width = w - 16, Height = h - 78, Anchor = tl | AnchorStyles.Right | AnchorStyles.Bottom };
+        int bx = x + 6; foreach (var (t, k) in new[] { ("轴测", "iso"), ("正面", "front"), ("侧面", "side"), ("俯视", "top") }) { var b = new Button { Text = t, Left = bx, Top = top, Width = 54, Height = 26, Anchor = tl }; b.Click += (_, _) => v.Look(k); f.Controls.Add(b); bx += 57; }
+        f.Controls.Add(new Label { Text = "左键转 · 右键移 · 滚轮缩放", ForeColor = Color.Gray, Left = bx + 4, Top = top + 5, Width = w - (bx - x) - 12, Height = 20, Anchor = tl | AnchorStyles.Right });
+        var note = new Label { Left = x + 6, Top = top + h - 44, Width = w - 16, Height = 44, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom }; f.Controls.Add(v); f.Controls.Add(note);
+        var tm = new System.Windows.Forms.Timer { Interval = 250 };
+        void Draw() { try { var e = Read(); if (e != null) { v.Fail(e); return; } var s = _scene!(this); v.Show(s); note.Text = s.Note; } catch (Exception ex) { v.Fail(ex is KitException ? ex.Message : "这组参数预览不了：" + ex.Message); } }
+        tm.Tick += (_, _) => { tm.Stop(); Draw(); }; void Go(object? s, EventArgs e) { tm.Stop(); tm.Start(); }
+        foreach (var r in _rows) switch (r.C) { case CheckBox c: c.CheckedChanged += Go; break; case ComboBox c: c.TextChanged += Go; c.SelectedIndexChanged += Go; break; case CheckedListBox c: c.SelectedIndexChanged += Go; break; default: r.C!.TextChanged += Go; break; }
+        f.Shown += (_, _) => Draw(); return tm;
+    }
+
+    // ---- 参数方案 ----
+    private string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "KaifaTools", "参数方案", _id);
+    private static string Now(Row r) => r.C switch { CheckBox c => c.Checked ? "1" : "0", CheckedListBox c => string.Join("|", c.CheckedIndices.Cast<int>().Select(i => r.Items[i])), _ => r.C!.Text.Trim() };
+    private static void Put(Row r, string v)
+    {
+        switch (r.C)
+        {
+            case CheckBox c: c.Checked = v == "1"; break;
+            case CheckedListBox c: { var on = new HashSet<string>(v.Split('|')); for (int i = 0; i < r.Items.Count; i++) c.SetItemChecked(i, v == "*" || on.Contains(r.Items[i])); break; }
+            case ComboBox c when r.Kind == "choice": { int i = r.Items.IndexOf(v); if (i >= 0) c.SelectedIndex = i; break; }      // 这个项目里没有的族、标高保持现状
+            default: r.C!.Text = v; break;
+        }
+    }
+    private void Plans(Form f, int y)
+    {
+        var b = new Button { Text = "参数方案 ▾", Left = 12, Top = y, Width = 104, Height = 30, Anchor = AnchorStyles.Bottom | AnchorStyles.Left }; var d = new Button { Text = "恢复默认", Left = 122, Top = y, Width = 90, Height = 30, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+        d.Click += (_, _) => { foreach (var r in _rows) Put(r, r.Def); };
+        b.Click += (_, _) =>
+        {
+            var m = new ContextMenuStrip { Font = Ui.Font }; var fs = Directory.Exists(Dir) ? Directory.GetFiles(Dir, "*.txt").OrderBy(x => x).ToList() : new List<string>();
+            void Do(Action a) { try { a(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { MessageBox.Show(f, ex.Message, _title); } }
+            void Use(string p) { var v = Kit.Memo.ReadFile(p); foreach (var r in _rows) if (v.TryGetValue(r.Key, out var t)) Put(r, t); }
+            Dictionary<string, string> All() => _rows.ToDictionary(r => r.Key, Now);
+            foreach (var p in fs) m.Items.Add(Path.GetFileNameWithoutExtension(p).Replace("&", "&&"), null, (_, _) => Do(() => Use(p)));
+            if (fs.Count > 0) m.Items.Add(new ToolStripSeparator());
+            m.Items.Add("把现在的参数存为方案…", null, (_, _) => { var n = Name(f, ""); if (n != null) Do(() => { var p = Path.Combine(Dir, n + ".txt"); if (File.Exists(p) && MessageBox.Show(f, $"已有方案「{n}」，覆盖吗？", _title, MessageBoxButtons.YesNo) != DialogResult.Yes) return; WriteAll(p, All()); }); });
+            if (fs.Count > 0) { var del = new ToolStripMenuItem("删除方案"); foreach (var p in fs) del.DropDownItems.Add(Path.GetFileNameWithoutExtension(p).Replace("&", "&&"), null, (_, _) => { if (MessageBox.Show(f, $"删除方案「{Path.GetFileNameWithoutExtension(p)}」？", _title, MessageBoxButtons.YesNo) == DialogResult.Yes) Do(() => File.Delete(p)); }); m.Items.Add(del); }
+            m.Items.Add("导入（同事发来的方案文件）…", null, (_, _) => { using var o = new OpenFileDialog { Filter = "参数方案|*.txt" }; if (o.ShowDialog(f) == DialogResult.OK) Do(() => { Use(o.FileName); WriteAll(Path.Combine(Dir, Path.GetFileName(o.FileName)), All()); }); });
+            m.Items.Add("导出现在的参数…", null, (_, _) => { using var o = new SaveFileDialog { Filter = "参数方案|*.txt", FileName = _title + ".txt" }; if (o.ShowDialog(f) == DialogResult.OK) Do(() => WriteAll(o.FileName, All())); });
+            m.Closed += (_, _) => f.BeginInvoke(new Action(m.Dispose)); m.Show(b, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
+        };
+        f.Controls.Add(b); f.Controls.Add(d);
+    }
+    private static void WriteAll(string p, Dictionary<string, string> d) => Kit.Memo.WriteFile(p, d);
+    private static string? Name(Form owner, string def)
+    {
+        using var f = new Form { Text = "方案名字", Font = Ui.Font, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, ClientSize = new Size(340, 90) };
+        var t = new TextBox { Text = def, Left = 12, Top = 12, Width = 316 }; var ok = new Button { Text = "保存", Left = 150, Top = 50, Width = 84, Height = 28, DialogResult = DialogResult.OK }; var ca = new Button { Text = "取消", Left = 244, Top = 50, Width = 84, Height = 28, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(t); f.Controls.Add(ok); f.Controls.Add(ca); f.AcceptButton = ok; f.CancelButton = ca; DpiFit.Apply(f); if (f.ShowDialog(owner) != DialogResult.OK) return null;
+        string n = t.Text.Trim(); foreach (char ch in Path.GetInvalidFileNameChars()) n = n.Replace(ch, '_'); return n.Length == 0 ? null : n;
     }
 
     private string? Read()

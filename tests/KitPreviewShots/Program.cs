@@ -1,0 +1,72 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using KaifaTools.BankBuild;
+using KaifaTools.Cable3d;
+using KaifaTools.Kit;
+using KaifaTools.PitEarth;
+using KaifaTools.StairQuick;
+using KaifaTools.StairRebar;
+using KaifaTools.SteelDetail;
+using KaifaTools.StudFrame;
+using KaifaTools.SweepBuild;
+using KaifaTools.TrussBuild;
+
+namespace KaifaTools
+{
+    // mono 没有 Control.DeviceDpi，截图时不放大
+    internal static class DpiFit { public static void Apply(Form f) { } public static float Scale(Control c) => 1f; }
+}
+
+namespace KaifaTools.Kit
+{
+    // 正式插件里这两个在 KitCore.cs（要引用 Revit），这里用替身
+    internal sealed class KitException : Exception { public KitException(string m) : base(m) { } }
+    internal sealed class Owner : IWin32Window { public static readonly Owner Me = new Owner(); public IntPtr Handle => IntPtr.Zero; }
+}
+
+internal static class Program
+{
+    private static int _bad;
+    private static string _out = "";
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        _out = args.Length > 0 ? args[0] : "shots"; Directory.CreateDirectory(_out); Application.EnableVisualStyles();
+        var sec = new ISec { H = 500, B = 200, Tw = 10, Tf = 16 };
+        foreach (int s in Enumerable.Range(0, TrussMath.Shapes.Length)) foreach (int w in Enumerable.Range(0, TrussMath.Webs.Length)) Shot($"truss-{s}{w}", () => TrussPreview.Make(s, w, 24000, 8, 1500, 800, 0, s == 0 && w == 0 ? 3 : 1, 6000));
+        Shot("stair-two", () => StairPreview.Make(true, 3600, 1200, 100, 1200, 1200, 280, 165, true, true)); Shot("stair-one", () => StairPreview.Make(false, 3000, 1200, 100, 1200, 300, 280, 165, false, true));
+        Shot("bank-grid", () => BankPreview.Make(true, 150, 2, 3, 200, 200, true, 80, 0)); Shot("bank-trefoil", () => BankPreview.Make(false, 150, 1, 2, 200, 450, true, 80, 300)); Shot("bank-bare", () => BankPreview.Make(true, 150, 3, 4, 200, 200, false, 80, 500));
+        Shot("stud-wall", () => StudPreview.Wall(75, 45, 0.6, 400, 40, 1200, false)); Shot("stud-wood", () => StudPreview.Wall(89, 38, 1, 400, 38, 0, true)); Shot("stud-ceil", () => StudPreview.Ceil(400, 50, 19, 1000, 15, 50, 200, 1000, 500, 8, true));
+        Shot("steel-rib", () => SteelPreview.Ribs(sec, 1500, 10, 5, 25, 0, false, new[] { 750.0 })); Shot("steel-ribs", () => SteelPreview.Ribs(sec, 6000, 10, 5, 25, 1, true, new[] { 300.0, 1800, 3300, 4800 })); Shot("steel-plate", () => SteelPreview.EndPlate(sec, 1500, 16, 50, 0, 3, 100, 60, 22, 0));
+        Shot("sweep-box", () => SweepPreview.Make(Sections.Box(new[] { 3000.0, 1500 }.ToList(), 2500, 300, 300, 300, 250, 150, 0), false)); Shot("sweep-wall", () => SweepPreview.Make(Sections.Cantilever(3000, 1000, 600, 1500, 350, 200, 350), true));
+        Shot("rebar", () => StairRebarPreview.Make(3600, 1200, 120, Math.Atan(165 / 280.0), 15, 12, 8, 150, 200, 250, 150, 0.25)); Shot("pit", () => PitPreview.Make(3000, 300, 0.33, 1.2, false));
+        var cs = CableMath.Parse(new[] { "WDZ-YJY 4x185+1x95, 58, 2", "WDZ-YJY 5x16, 24, 4" }); Shot("cable-tray", () => CablePreview.Make(cs, true, 200, 100, 2, 5)); Shot("cable-pipe", () => CablePreview.Make(CableMath.Parse(new[] { "BV 4, 5, 5" }), false, 25, 25, 1.5, 0));
+        Fails("stair", () => StairPreview.Make(true, -1, 1200, 100, 1200, 1200, 280, 165, true, true)); Fails("bank", () => BankPreview.Make(true, 300, 2, 3, 200, 200, true, 80, 0)); Fails("plate", () => SteelPreview.EndPlate(sec, 1500, 16, 0, 0, 30, 100, 60, 22, 0)); Fails("cable", () => CablePreview.Make(new List<Cable>(), true, 200, 100, 2, 5));
+        Window(); Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
+    }
+
+    private static void Shot(string name, Func<Scene> f)
+    {
+        try
+        {
+            var s = f(); var (a, b) = s.Bounds(); const int W = 640, H = 440; var m = (a + b) * 0.5; var (yaw, pitch) = SceneBox.Deg(s.View); var px = Render.Draw(s, W, H, m, Render.Dist(s, m, W, H, yaw, pitch), yaw, pitch); int back = px[0], ink = px.Count(p => p != back);
+            using var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb); var d = bmp.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.WriteOnly, bmp.PixelFormat); Marshal.Copy(px, 0, d.Scan0, px.Length); bmp.UnlockBits(d); bmp.Save(Path.Combine(_out, name + ".png"));
+            bool ok = ink > W * H / 100 && !string.IsNullOrEmpty(s.Note) && !s.Note!.Contains("NaN"); if (!ok) _bad++; Console.WriteLine($"{(ok ? "通过" : "失败")} {name}：{s.Note}");
+        }
+        catch (Exception ex) { _bad++; Console.WriteLine($"失败 {name}：{ex}"); }
+    }
+    private static void Fails(string name, Action f) { try { f(); _bad++; Console.WriteLine($"失败 {name}：不合理的参数没有报出来"); } catch (KitException ex) { Console.WriteLine($"通过 {name} 会说明原因：{ex.Message}"); } }
+
+    /// <summary>真的打开一次参数窗口，截图后关掉。</summary>
+    private static void Window()
+    {
+        var a = new Ask("桁架快速建模", "1 条位置线，长 24000 mm。每条线做一榀，杆件是普通结构构件，中心线交于节点。", "test-shots").Choice("s", "外形", TrussMath.Shapes).Choice("w", "腹杆", TrussMath.Webs).Num("n", "节间数", 8, 2, 100).Num("h", "跨中高 mm（单坡是高端）", 1500, 10).Num("he", "端部高 mm（单坡是低端；平行弦、三角形不用）", 800, 0).Num("c", "起拱 mm", 0, 0).Num("k", "并列榀数", 1, 1, 100).Num("gap", "榀距 mm（往线的左侧排）", 6000, 10).Bool("grp", "每榀成一个组", false)
+            .Preview(x => TrussPreview.Make(x.I("s"), x.I("w"), 24000, (int)x.N("n"), x.N("h"), x.N("he"), x.N("c"), (int)x.N("k"), x.N("gap")));
+        int n = 0; using var t = new System.Windows.Forms.Timer { Interval = 1500 };
+        t.Tick += (_, _) => { t.Stop(); foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { using var b = new Bitmap(f.Width, f.Height); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(f.Left, f.Top, 0, 0, b.Size); b.Save(Path.Combine(_out, $"window{n++}.png")); f.DialogResult = DialogResult.Cancel; f.Close(); } };
+        t.Start(); a.Show(); if (n == 0) { _bad++; Console.WriteLine("失败 参数窗口没有打开"); }
+    }
+}
