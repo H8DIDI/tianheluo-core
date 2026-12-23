@@ -98,6 +98,7 @@ public class App : IExternalApplication
             LongDescription = "天河落 THL：Revit 插件宿主。",
         });
         try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
+        SetHelp(open, "/install");
 
         // AI 端口（MCP）：启动时只做准备，不开端口；出错不影响宿主其它功能
         try
@@ -108,6 +109,7 @@ public class App : IExternalApplication
                 ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。点开后点「启动」即可；默认全权限，可在窗口里改成只读。",
             });
             try { var m = new Manifest { Name = "AI 端口", Glyph = "AI", Color = "#0EA5E9" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
+            SetHelp(ai, "/ai-port");
         }
         catch (Exception ex) { Log("AI 端口初始化失败（不影响插件中心）：" + ex); }
 
@@ -208,7 +210,22 @@ public class App : IExternalApplication
         var data = new PulldownButtonData("THL_More", "更多 ▾") { ToolTip = "更多已装插件（在插件中心拖动可调整哪些直显）" };
         _more = (PulldownButton)_panel.AddItem(data);
         try { _more.LargeImage = Icons.Logo(32); _more.Image = Icons.Logo(16); } catch { }
+        SetHelp(_more, "/store");
     }
+
+    /// <summary>F1 上下文帮助：鼠标停在按钮上按 F1，打开网站上对应的说明页（Autodesk 商店的要求）。
+    /// 地址跟着 config.json 的 apiBase 走（内网部署时指向内网站点）。设置失败只记日志，不影响按钮。</summary>
+    static void SetHelp(RibbonItem item, string path)
+    {
+        try { item.SetContextualHelp(new ContextualHelp(ContextualHelpType.Url, Store.ApiBase + path)); }
+        catch (Exception ex) { Log($"按钮「{item.Name}」设置 F1 帮助失败：{ex.GetType().Name}: {ex.Message}"); }
+    }
+
+    /// <summary>插件按钮的 F1 帮助：商店里有的插件打开它在网站上的详情页（/plugins/&lt;id&gt;），本地装的社区插件打开商店页。</summary>
+    internal static string HelpPathFor(string id, bool inCatalog)
+        => inCatalog && IsSafeId(id) ? "/plugins/" + Uri.EscapeDataString(id) : "/store";
+
+    static bool IsSafeId(string id) => id.Length > 0 && id.All(c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.');
 
     static void ConfigureButton(PushButton btn, Installed p)
     {
@@ -222,6 +239,8 @@ public class App : IExternalApplication
         btn.ToolTip = tip;
         if (pitch != null && !string.IsNullOrWhiteSpace(p.Manifest.Description)) btn.LongDescription = p.Manifest.Description;
         try { btn.LargeImage = Icons.ForPlugin(p, 32); btn.Image = Icons.ForPlugin(p, 16); } catch { }
+        // 槽位按钮会换成别的插件，所以每次同步都重新设一遍 F1 帮助
+        SetHelp(btn, HelpPathFor(p.Manifest.Id, Store.Cached(p.Manifest.Id) != null));
         btn.Visible = true;
     }
 }

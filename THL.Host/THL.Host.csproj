@@ -22,6 +22,8 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
     <RevitVersion>2026</RevitVersion>
+    <!-- 编译用的 Revit 接口包版本。CI 另用 2027 的包编一遍 net10，核对 Revit 2027 删掉的接口（见 build-host.yml 的 check-revit-2027） -->
+    <RevitApiPackageVersion Condition="'$(RevitApiPackageVersion)'==''">2025.0.2</RevitApiPackageVersion>
     <RevitInstallDir>C:\Program Files\Autodesk\Revit $(RevitVersion)</RevitInstallDir>
     <RevitAddinsDir>$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)</RevitAddinsDir>
   </PropertyGroup>
@@ -29,7 +31,7 @@
   <!-- 运行时：Revit 2025.0~2025.4、2026.0~2026.4 是 .NET 8；Revit 2025.5+、2026.5+ 是 .NET 10（Autodesk 在两个年份的 .5 更新里都换了 .NET 10）。
        各编译一份，安装程序按 Revit 实际用的 .NET 选择。.NET Core 加载时只要求「已加载的 RevitAPI 版本 ≥ 引用版本」，所以都对着最早的那个编译：
          net8  对着 2025.0（NuGet 包）→ 2025.0~2025.4 和 2026.0~2026.4 都能加载；
-         net10 同样对着 2025.0 的接口编译（接口向前兼容）→ 2025.5+ 和 2026.5+ 都能加载。
+         net10 同样对着 2025.0 的接口编译（接口向前兼容）→ 2025.5+、2026.5+ 和 2027 都能加载。
        （.NET Framework 的 Revit 2018 ~ 2024 用 THL.Host2020 项目那一套。tools/check_host_years.py 对每个年份各编一遍核对接口。） -->
   <!-- 核对用（tools/check_host_years.py）：THLCheckLocalApi=1 时两套都改成引用本机指定年份的 RevitAPI -->
   <ItemGroup Condition="'$(THLCheckLocalApi)'=='1'">
@@ -37,8 +39,8 @@
     <Reference Include="RevitAPIUI"><HintPath>$(RevitInstallDir)\RevitAPIUI.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup Condition="'$(THLCheckLocalApi)'!='1'">
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="2025.0.2" PrivateAssets="all" ExcludeAssets="runtime" />
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2025.0.2" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitApiPackageVersion)" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitApiPackageVersion)" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <ItemGroup>
