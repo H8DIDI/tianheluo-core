@@ -195,7 +195,7 @@ jobs:
           generate_release_notes: true
 
   # Revit 2027 用 .NET 10，删掉了一些旧接口。安装包里的 net10 宿主是对着 2025.0 的接口编译的，
-  # 这里再对着 2027 的接口包编一遍：用了被删接口的话会编不过。
+  # 这里再对着 2027 的接口包编一遍：用了被删接口的话会编不过。2027 的包只支持 net10，所以只编这一套（restore 也只做这一套）。
   check-revit-2027:
     runs-on: windows-latest
     steps:
@@ -204,4 +204,4 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Compile host against Revit 2027 API
-        run: dotnet build THL.Host/THL.Host.csproj -c Release -nologo -f net10.0-windows -p:RevitApiPackageVersion=2027.0.0 -p:RevitAddinsDir=${{ runner.temp }}\addins
+        run: dotnet build THL.Host/THL.Host.csproj -c Release -nologo "-p:TargetFrameworks=net10.0-windows" -p:RevitApiPackageVersion=2027.0.0 -p:RevitAddinsDir=${{ runner.temp }}\addins
