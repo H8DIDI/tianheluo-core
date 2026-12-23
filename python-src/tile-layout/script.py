@@ -106,7 +106,7 @@ def key(t):
     return (int(round(t[4])), int(round(t[5])), t[4] * t[5] - t[6] > 100.0)
 
 
-def tiles_scene(s, res, w, h, limit=4000):
+def tiles_scene(s, res, w, h, limit=3000):
     """各个面一字排开画进三维场景 s：整砖浅灰、切砖橙、窄条（不到三分之一块）红。墙面竖着画，地面平着画。"""
     X, left = 0.0, limit
     for r in res:
@@ -117,8 +117,10 @@ def tiles_scene(s, res, w, h, limit=4000):
             a, b = (X + t[0] - x0 + g, t[1] - y0 + g), (X + t[2] - x0 - g, t[3] - y0 - g)
             if r["flat"]:
                 s.box((a[0], a[1], 0.0), (b[0], b[1], 10.0), col)
+                s.box((a[0] - g, a[1] - g, -4.0), (b[0] + g, b[1] + g, -2.0), (0.35, 0.36, 0.38))     # 垫一层深色，缝才看得见
             else:
                 s.box((a[0], 0.0, a[1]), (b[0], 10.0, b[1]), col)
+                s.box((a[0] - g, 12.0, a[1] - g), (b[0] + g, 14.0, b[1] + g), (0.35, 0.36, 0.38))
         left -= len(r["tiles"])
         X += x1 - x0 + 600.0
         if left <= 0:

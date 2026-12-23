@@ -127,7 +127,7 @@ def need_full(bricks, bl, bh):
     return full + ag_pack(only_len, bl, 5.0) + other
 
 
-def bricks_scene(s, res, limit=3000):
+def bricks_scene(s, res, limit=2500):
     """各道墙一字排开画进三维场景 s：整砖灰、切砖橙、导墙深灰、顶部斜砌蓝。"""
     X, left = 0.0, limit
     for r in res:
@@ -137,6 +137,7 @@ def bricks_scene(s, res, limit=3000):
                 s.box((X + x0, 0.0, z0), (X + x1, t, z1), col)
         for x0, x1, z0, z1, full in ly["bricks"][:max(0, left)]:
             s.box((X + x0, 0.0, z0), (X + x1, t, z1), (0.80, 0.78, 0.72) if full else (0.90, 0.60, 0.25))
+            s.box((X + x0 - 8.0, 8.0, z0 - 8.0), (X + x1 + 8.0, t - 8.0, z1 + 8.0), (0.42, 0.42, 0.40))     # 灰缝，往里收一点
         left -= len(ly["bricks"])
         X += r["L"] + 1000.0
         if left <= 0:
