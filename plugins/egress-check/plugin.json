@@ -1,0 +1,15 @@
+{
+  "id": "egress-check",
+  "name": "疏散与无障碍检查",
+  "version": "0.1.0",
+  "description": "按房间面积算每层人数和所需疏散宽度，和现有的疏散门比；也能查门净宽、走道、回转空间和坡道坡度。\n人员密度、门净宽、坡度这些数都能改。",
+  "category": "模型检查与清理",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "EgressCheck.dll",
+  "entry": "KaifaTools.Commands.EgressCheckCommand",
+  "glyph": "疏",
+  "color": "#A78BFA",
+  "author": "didi",
+  "license": "MIT"
+}

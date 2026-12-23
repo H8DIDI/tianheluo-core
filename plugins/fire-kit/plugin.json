@@ -1,0 +1,15 @@
+{
+  "id": "fire-kit",
+  "name": "防火封堵与防火涂料",
+  "version": "0.1.0",
+  "description": "找出管线穿过防火墙和楼板的每一处，列出建议封堵做法；也能算钢梁钢柱的防火涂料面积和用量。\n链接模型里的墙和楼板也能查，位置可以放标记方块。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "FireKit.dll",
+  "entry": "KaifaTools.Commands.FireKitCommand",
+  "glyph": "封",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

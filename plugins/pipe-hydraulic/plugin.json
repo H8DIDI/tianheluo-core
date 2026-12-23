@@ -1,0 +1,15 @@
+{
+  "id": "pipe-hydraulic",
+  "name": "水管燃气管水力计算",
+  "version": "0.1.0",
+  "description": "点一下起点管，自动找到全部末端，逐段累加当量，算出流量、流速、阻力和建议管径，还能直接改管径。\n给水按设计秒流量，排水按充满度，燃气按低压管道摩阻公式。器具当量表能自己改。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PipeHydraulic.dll",
+  "entry": "KaifaTools.Commands.PipeHydraulicCommand",
+  "glyph": "水",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}

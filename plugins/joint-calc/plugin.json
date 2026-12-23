@@ -1,0 +1,15 @@
+{
+  "id": "joint-calc",
+  "name": "螺栓与焊缝验算",
+  "version": "0.1.0",
+  "description": "填剪力、轴力、弯矩和排布，算出受力最大的螺栓或焊缝折算应力、利用率，并检查构造要求。\n先选中钢构件，结论可以写进它们的注释；计算过程能存成文本。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "JointCalc.dll",
+  "entry": "KaifaTools.Commands.JointCalcCommand",
+  "glyph": "栓",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}
