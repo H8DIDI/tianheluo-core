@@ -55,7 +55,8 @@ public sealed class PlanPickerForm : Form
     public PlanPickerForm(IReadOnlyList<string> viewTypes, IReadOnlyList<string> levels,
         IEnumerable<string>? existingViewNames = null, PickerMemory? remembered = null)
     {
-        _k = Math.Max(1f, DeviceDpi / 96f);
+        // Revit 2024 及以前（.NET Framework）DeviceDpi 总是 96，要用绘图 DPI
+        using (Graphics g0 = CreateGraphics()) _k = Math.Max(1f, (Environment.Version.Major >= 5 ? DeviceDpi : g0.DpiX) / 96f);
         _ok.Size = new Size(S(ButtonWidth), S(36));
         _cancel.Size = new Size(S(ButtonWidth), S(36));
         ViewTypeNames = viewTypes;

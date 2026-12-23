@@ -6,7 +6,9 @@ __doc__ = ("框选水管、风管、桥架，一键按规范间距布置支吊�
            "· 并排 / 叠放的管线自动合成一组共用一个支架，按这一组的总重量（管 + 水 + 保温；风管钢板；桥架 + 电缆）和需要的宽度选角钢规格和宽度 b。\n"
            "· 按现场土建选支架类型：上方有楼板/梁 → U 型吊架（1~4 层）；下方有地面 → 落地龙门架（1~2 层），固定端自动对齐建筑完成面；"
            "单根小管 → 单根支撑；贴墙 → 水平支架 / 斜撑支架。需要先加载土建链接模型（有建筑模型时按建筑楼板完成面）。\n"
-           "· 布置用的是项目里现有的 HW- 系列族，生成后可以直接改参数；也可以在对话框里指定只用某一类。")
+           "· 每种支架都能换成你自己的族：在「支架族与参数」里载入 .rfa，把宽度、高度、型钢规格对应到族参数，旁边实时三维预览；"
+           "项目里没有支架族时，直接用内置的角钢支架生成。\n"
+           "· 生成前有三维效果预览，不满意可以返回改参数；整套参数能存成方案、导出给同事。")
 
 import math
 import os
@@ -21,9 +23,12 @@ from pyrevit import revit, DB, UI, forms
 from Autodesk.Revit.UI.Selection import ISelectionFilter
 
 # @include _shared/form_fit.py
+# @include _shared/scene3d.py
+# @include _shared/view3d.py
 # @include _shared/settings_ui.py
 # @include _shared/ws_guard.py
 # @include _shared/compat.py
+# @include _shared/family_slot.py
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -34,6 +39,7 @@ MM = 1.0 / 304.8
 RULES_DIR = os.path.join(System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments), "KaifaTools")
 RULES_PATH = os.path.join(RULES_DIR, u"支吊架规则.json")
 LOG_PATH = os.path.join(RULES_DIR, u"支吊架日志.txt")
+APP_ID = "THLHangerAuto"       # 内置支架（DirectShape）的来源标记
 TAG = u"天河落支吊架"          # 备注里的标记：重新布置 / 删除时靠它认出本插件生成的支架
 
 
@@ -90,6 +96,23 @@ DEFAULT_RULES = {
     "duct_big_span_mm": 3000.0,     # 风管长边 > 400 的最大间距
     "tray_span_mm": 2000.0,         # 桥架最大间距
     "plastic_span_factor": 0.5,     # 塑料管间距 = 钢管间距 × 这个系数
+    # ---- 构造与编号 ----
+    "round_mm": 50.0,               # 支架宽度、悬臂长按这个模数进位
+    "stand_min_b_mm": 500.0,        # 落地龙门架最小外包宽
+    "rod_on": True,                 # 单层轻载吊架用圆钢吊杆
+    "rod_max_kg": 120.0,            # 圆钢吊杆：最大承重
+    "rod_max_w_mm": 600.0,          # 圆钢吊杆：管线总宽不超过
+    "brace_arm_mm": 300.0,          # 墙边支架悬臂 ≥ 这个值加斜撑
+    "brace_kg": 80.0,               # 墙边支架承重 > 这个值加斜撑
+    "exist_mm": 250.0,              # 旁边这个距离内已有别的支吊架就跳过
+    "slope_max_pct": 20.0,          # 坡度超过这个的管线不布置
+    "plate_t_mm": 10.0,             # 内置支架的底板 / 顶板厚（0 = 不要）
+    "plate_w_mm": 150.0,            # 内置支架的底板 / 顶板边长
+    "mark_prefix": u"ZDJ-",         # 标记前缀
+    "mark_start": 1,                # 起始编号
+    "mark_digits": 3,               # 编号位数
+    "builtin_mode": "missing",      # missing 项目里缺哪种族就用内置的 / none 不用内置
+    "families": {},                 # 各种支架用哪个族、参数怎么对应（「支架族与参数」窗口维护）
 }
 
 FIELDS = [
@@ -118,7 +141,9 @@ FIELDS = [
     {"key": "span_scale_pct", "label": u"间距系数 %", "kind": "num", "min": 30, "max": 150,
      "hint": u"100 = 按规范表；想布得密一点就改小。"},
     {"key": "max_span_mm", "label": u"最大间距 mm", "kind": "num", "min": 500, "max": 12000},
-    {"key": "skip_existing", "label": u"已有支架", "kind": "bool", "bool_text": u"旁边 250 mm 内已有别的支吊架就不再布置"},
+    {"key": "skip_existing", "label": u"已有支架", "kind": "bool", "bool_text": u"旁边已有别的支吊架就不再布置"},
+    {"key": "exist_mm", "label": u"「旁边」指多少 mm 以内", "kind": "num", "min": 0, "max": 3000},
+    {"key": "slope_max_pct", "label": u"管线最大坡度 %", "kind": "num", "min": 1, "max": 60, "hint": u"比这更陡的管线跳过。"},
     {"kind": "header", "label": u"荷载与钢材"},
     {"key": "gamma", "label": u"荷载分项系数", "kind": "num", "min": 1.0, "max": 2.5},
     {"key": "steel_f", "label": u"钢材设计强度 N/mm²", "kind": "num", "min": 100, "max": 500},
@@ -140,6 +165,30 @@ FIELDS = [
     {"key": "tray_span_mm", "label": u"桥架 mm", "kind": "num", "min": 500, "max": 10000},
     {"key": "plastic_span_factor", "label": u"塑料管间距系数", "kind": "num", "min": 0.2, "max": 1.0},
     {"key": "plastic_keys", "label": u"算作塑料管（类型/管段名含）", "kind": "list"},
+    {"kind": "header", "label": u"构造与编号"},
+    {"key": "builtin_mode", "label": u"项目里缺某种支架族时", "kind": "choice",
+     "choices": [("missing", u"用内置角钢支架代替"), ("none", u"不布置，列出原因")]},
+    {"key": "round_mm", "label": u"支架宽度进位模数 mm", "kind": "num", "min": 1, "max": 500, "hint": u"算出的宽度和悬臂按它向上取整。"},
+    {"key": "stand_min_b_mm", "label": u"落地龙门架最小宽 mm", "kind": "num", "min": 100, "max": 3000},
+    {"key": "rod_on", "label": u"圆钢吊杆", "kind": "bool", "bool_text": u"单层、轻的吊架用圆钢吊杆代替角钢"},
+    {"key": "rod_max_kg", "label": u"圆钢吊杆：最大承重 kg", "kind": "num", "min": 1, "max": 2000},
+    {"key": "rod_max_w_mm", "label": u"圆钢吊杆：管线总宽不超过 mm", "kind": "num", "min": 50, "max": 3000},
+    {"key": "brace_arm_mm", "label": u"墙边支架：悬臂多长加斜撑 mm", "kind": "num", "min": 0, "max": 3000},
+    {"key": "brace_kg", "label": u"墙边支架：多重加斜撑 kg", "kind": "num", "min": 0, "max": 2000},
+    {"key": "plate_w_mm", "label": u"内置支架：底板边长 mm", "kind": "num", "min": 50, "max": 600},
+    {"key": "plate_t_mm", "label": u"内置支架：底板厚 mm", "kind": "num", "min": 0, "max": 50, "hint": u"填 0 不要底板。"},
+    {"key": "mark_prefix", "label": u"标记前缀", "kind": "text"},
+    {"key": "mark_start", "label": u"起始编号", "kind": "num", "min": 0, "max": 99999, "int": True},
+    {"key": "mark_digits", "label": u"编号位数", "kind": "num", "min": 1, "max": 6, "int": True},
+]
+
+# 只影响预览的示例管线
+DEMO_FIELDS = [
+    {"key": "d_form", "label": u"示例：支架形式", "kind": "choice", "value": "hang",
+     "choices": [("hang", u"吊架"), ("stand", u"落地龙门架"), ("wall", u"墙边支架"), ("single", u"单根支撑")]},
+    {"key": "d_dn", "label": u"水管 DN × 根数", "kind": "text", "value": u"100x3"},
+    {"key": "d_tiers", "label": u"层数 / 层高 mm", "kind": "text", "value": u"1/400"},
+    {"key": "d_free", "label": u"离地或离板 mm", "kind": "num", "value": 800, "min": 100, "max": 9000},
 ]
 
 
@@ -159,6 +208,8 @@ def load_rules():
             for k in DEFAULT_RULES:
                 if k in d:
                     r[k] = d[k]
+            if not isinstance(r["families"], dict):
+                r["families"] = {}
     except Exception:
         pass
     return r
@@ -294,9 +345,209 @@ def size_rod(total_kg, r):
 
 
 # ============================================================
+# 内置支架的零件（局部坐标 mm：X 横向、Y 沿管、Z 向上，原点是族的插入点）
+# ============================================================
+def support_parts(kind, v):
+    """v 是尺寸 dict（见 SEMS），返回 scene3d 零件表。预览和内置支架实体都用它。"""
+    bb, bt = v.get("bw") or 50.0, v.get("bt") or 5.0
+    pb, pt = v.get("pw") or 50.0, v.get("pt") or 5.0
+    w, tk = v.get("plate_w") or 150.0, v.get("plate_t", 10.0)
+    hs = [h for h in (v.get("h1"), v.get("h2"), v.get("h3"), v.get("h4")) if h]
+    out = []
+
+    def beam(x0, x1, z):            # 横担：一肢平放在上（托管），一肢朝下
+        out.append(("L", (x0, 0.0, z), (x1, 0.0, z), bb, bt, 1, -1))
+
+    def plate(x, z0, z1):
+        if tk > 0:
+            out.append(("B", (x - w / 2.0, -w / 2.0, z0), (x + w / 2.0, w / 2.0, z1)))
+    if kind == "stand":
+        x = v["b_out"] / 2.0
+        top = sum(hs)
+        for sg in (-1, 1):
+            out.append(("L", (sg * x, 0.0, tk), (sg * x, 0.0, top), pb, pt, -sg, -1))
+            plate(sg * x, 0.0, tk)
+        z = 0.0
+        for h in hs:
+            z += h
+            beam(-x, x, z)
+    elif kind in ("hang", "rod"):
+        rod = v.get("rod") if kind == "rod" else None
+        x = v["b_in"] / 2.0 + (25.0 if rod else 0.0)
+        low = -sum(hs)
+        for sg in (-1, 1):
+            if rod:
+                out.append(("R", (sg * x, bb / 2.0, low - bb - 20.0), (sg * x, bb / 2.0, -tk), rod))
+            else:
+                out.append(("L", (sg * x, 0.0, low - bb), (sg * x, 0.0, -tk), pb, pt, sg, -1))
+            plate(sg * x, -tk, 0.0)
+        z = 0.0
+        over = 30.0 if rod else pb
+        for h in hs:
+            z -= h
+            beam(-x - over, x + over, z)
+    elif kind in ("wall", "brace"):
+        arm = v["b_in"]
+        beam(tk, arm, 0.0)
+        hb = v.get("h") or 0.0
+        if tk > 0:
+            out.append(("B", (0.0, -w / 2.0, -bb - 40.0), (tk, w / 2.0, 40.0)))
+        if kind == "brace" and hb > bb:
+            if tk > 0:
+                out.append(("B", (0.0, -w / 2.0, -hb - 60.0), (tk, w / 2.0, -hb + 60.0)))
+            out.append(("L", (tk, 0.0, -hb), (arm * 0.85, 0.0, -bb), bb, bt, -1, 1))
+    elif kind == "single":
+        h, od = v["h1"], v.get("od") or 100.0
+        post = max(33.7, min(89.0, od * 0.5))
+        plate(0.0, 0.0, tk)
+        out.append(("R", (0.0, 0.0, tk), (0.0, 0.0, h - 8.0), post))
+        out.append(("B", (-od * 0.45, -60.0, h - 8.0), (od * 0.45, 60.0, h)))
+    return out
+
+
+# 插件算出来、能写进族参数的尺寸：(键, 名称, 常见参数名)
+S_B = ("b_in", u"净宽（立杆内侧）", [u"净宽", u"内宽", u"宽度", u"b", u"B", u"宽", u"横担长度", u"长度", u"L", u"Width"])
+S_BO = ("b_out", u"外包总宽", [u"总宽", u"外宽", u"外包宽"])
+S_BM = [("bw", u"横担边宽", [u"横担宽b", u"横担宽", u"横担边宽", u"型钢宽"]), ("bt", u"横担厚", [u"横担厚t", u"横担厚", u"型钢厚"])]
+S_PM = [("pw", u"立杆边宽", [u"竖杆宽b", u"竖杆宽", u"立杆宽", u"立柱宽"]), ("pt", u"立杆厚", [u"竖杆厚t", u"竖杆厚", u"立杆厚", u"立柱厚"])]
+
+
+def _s_h(k, label):
+    return ("h%d" % k, label, [u"h%d" % k, u"H%d" % k, u"高度%d" % k] + ([u"吊杆长度", u"吊杆长", u"高度", u"立杆高度", u"h", u"H", u"Height"] if k == 1 else [u"层高%d" % k]))
+
+
+def _demo_pipes(kind, tiers):
+    """预览里的参照物：示例水管，以及楼板 / 地面 / 墙。"""
+    def fn(sc, v):
+        od = v.get("od") or 114.3
+        wide = v.get("b_in") or 400.0
+        hs = [h for h in (v.get("h1"), v.get("h2"), v.get("h3"), v.get("h4")) if h][:tiers]
+        up = kind == "stand" or kind == "single"
+        zs, z = [], 0.0
+        if kind in ("wall", "brace"):
+            zs = [0.0]
+        else:
+            for h in hs:
+                z += h if up else -h
+                zs.append(z)
+        n = 1 if kind == "single" else max(1, int((wide - 60.0) // (od + 60.0)))
+        for z in zs:
+            for i in range(n):
+                x = (i - (n - 1) / 2.0) * (od + 60.0) + (wide / 2.0 if kind in ("wall", "brace") else 0.0)
+                sc.cyl((x, -500.0, z + od / 2.0), (x, 500.0, z + od / 2.0), od / 2.0, S3_PIPE, 1.0, 24)
+        w = max(wide, 300.0) / 2.0 + 250.0
+        if kind in ("wall", "brace"):
+            sc.box((-120.0, -500.0, -700.0), (-0.5, 500.0, 400.0), S3_CONC)
+        elif up:
+            sc.box((-w, -500.0, -100.0), (w, 500.0, -0.5), S3_CONC)
+        else:
+            sc.box((-w, -500.0, 0.5), (w, 500.0, 100.5), S3_CONC)
+    return fn
+
+
+def _slot(key, kind, tiers, label, sems, sample):
+    return {"key": key, "kind": kind, "tiers": tiers, "label": label, "sems": sems, "sample": sample,
+            "builtin": lambda v: support_parts(kind, v), "scene": _demo_pipes(kind, tiers)}
+
+
+def family_slots():
+    out = []
+    hv = {"b_in": 500.0, "b_out": 626.0, "h1": 800.0, "h2": 400.0, "h3": 400.0, "h4": 400.0, "bw": 50.0, "bt": 5.0, "pw": 50.0, "pt": 5.0}
+    for n in (1, 2, 3, 4):
+        hs = [_s_h(k, u"板底到最上层横担" if k == 1 else u"第 %d 层往下" % k) for k in range(1, n + 1)]
+        out.append(_slot(u"u%d" % n, "hang", n, u"U 型吊架 %d 层" % n, [S_B, S_BO] + hs + S_BM + S_PM, hv))
+    out.append(_slot(u"rod", "rod", 1, u"圆钢吊杆吊架", [S_B, S_BO, _s_h(1, u"板底到横担")] + S_BM + [("rod", u"吊杆直径", [u"吊杆直径", u"直径", u"竖杆宽b", u"d", u"D"])],
+                     dict(hv, rod=10.0)))
+    for key, n, label in ((u"gm1", 1, u"落地龙门架 1 层"), (u"gm1r", 1, u"落地龙门架 1 层（全是水管）"), (u"gm2", 2, u"落地龙门架 2 层")):
+        hs = [_s_h(k, u"地面到最下层横担" if k == 1 else u"第 %d 层往上" % k) for k in range(1, n + 1)]
+        out.append(_slot(key, "stand", n, label, [S_B, S_BO] + hs + S_BM + S_PM, hv))
+    out.append(_slot(u"single", "single", 1, u"单根支撑", [_s_h(1, u"地面到管底"), ("od", u"管外径", [u"管径", u"管外径", u"外径", u"D", u"DN"])], {"h1": 500.0, "od": 114.3}))
+    arm = ("b_in", u"悬臂长", [u"悬臂长", u"臂长", u"b", u"长度", u"L", u"Length"])
+    wv = {"b_in": 400.0, "h": 240.0, "bw": 50.0, "bt": 5.0, "od": 114.3}
+    out.append(_slot(u"wall", "wall", 1, u"墙边水平支架", [arm] + S_BM, wv))
+    out.append(_slot(u"brace", "brace", 1, u"墙边斜撑支架", [arm, ("h", u"斜撑高", [u"斜撑高", u"h", u"高度", u"H"])] + S_BM, wv))
+    return out
+
+
+def demo_scene(r):
+    """规则窗口的预览：按当前规则给一组示例水管选型，画出两榀支架。"""
+    try:
+        dn, n = [int(float(x)) for x in _u(r["d_dn"]).lower().replace(u"dn", u"").replace(u"×", u"x").replace(u"*", u"x").split(u"x")]
+        tiers, step = [int(float(x)) for x in _u(r["d_tiers"]).split(u"/")]
+    except Exception:
+        raise ValueError(u"示例写法：水管 100x3（DN100 三根），层数 2/400（两层、层高 400）。")
+    tiers, n = max(1, min(tiers, 4)), max(1, min(n, 12))
+    form = r["d_form"]
+    if form == "single":
+        n = tiers = 1
+    if form == "wall":
+        tiers = 1
+    if form == "stand" and tiers > 2:
+        raise ValueError(u"落地龙门架最多 2 层。")
+    row = _near(STEEL_PIPE, dn)
+    od = row[1]
+    idm = (od - 2 * row[2]) / 1000.0
+    kg = math.pi / 4.0 * ((od / 1000.0) ** 2 - idm ** 2) * 7850.0 + (math.pi / 4.0 * idm ** 2 * 1000.0 if r["water_fill"] else 0.0)
+    span = max(min(lookup(parse_table(r["pipe_table_bare"]), dn) * r["span_scale_pct"] / 100.0, r["max_span_mm"]), 600.0)
+    width = n * od + (n - 1) * 80.0
+    tkg = kg * n * span / 1000.0
+    total = tkg * tiers
+    b_in = round_up(width + 2 * r["clear_each_side_mm"], r["round_mm"])
+    free = float(r["d_free"])
+    v = {"b_in": b_in, "od": od, "h1": free, "plate_w": r["plate_w_mm"], "plate_t": r["plate_t_mm"]}
+    for k in range(2, tiers + 1):
+        v["h%d" % k] = float(step)
+    kind = form
+    if form == "single":
+        text = u"单根支撑，高 %.0f" % free
+    elif form == "wall":
+        arm = round_up(width + r["clear_each_side_mm"] * 2, r["round_mm"])
+        if arm > r["wall_arm_max_mm"]:
+            raise ValueError(u"悬臂 %d mm 超过「最长悬臂」%.0f，实际布置会改用别的形式。" % (arm, r["wall_arm_max_mm"]))
+        bb, bt, _o = size_beam(arm, total, 1, r)
+        v.update({"b_in": arm, "bw": bb, "bt": bt, "h": arm * 0.6})
+        kind = "brace" if arm >= r["brace_arm_mm"] or total > r["brace_kg"] else "wall"
+        text = u"%s，悬臂 %d，横担 %s" % (u"斜撑支架" if kind == "brace" else u"水平支架", arm, angle_label(bb, bt))
+    else:
+        bb, bt, _o = size_beam(b_in + 63, tkg, n, r)
+        v.update({"bw": bb, "bt": bt})
+        if form == "hang" and tiers == 1 and r["rod_on"] and total <= r["rod_max_kg"] and width <= r["rod_max_w_mm"]:
+            kind = "rod"
+            v["rod"] = size_rod(total, r)
+            text = u"圆钢吊杆 Φ%d，净宽 %d，横担 %s" % (v["rod"], b_in, angle_label(bb, bt))
+        else:
+            pb, pt = size_post(free if form == "hang" else free + step * (tiers - 1), total, r, tension=form == "hang")
+            v.update({"pw": pb, "pt": pt, "b_out": max(round_up(b_in + 2 * pb, r["round_mm"]), r["stand_min_b_mm"]) if form == "stand" else b_in + 2 * pb})
+            text = u"%s %d 层，净宽 %d，横担 %s，立杆 %s" % (u"U 型吊架" if form == "hang" else u"落地龙门架", tiers, b_in, angle_label(bb, bt), angle_label(pb, pt))
+    sc = S3Scene()
+    parts = support_parts(kind, v)
+    for y in (0.0, span):
+        s3_parts(sc, parts, S3_STEEL, 0.0, (0.0, y, 0.0))
+    z = 0.0
+    y0, y1 = -400.0, span + 400.0
+    for k in range(tiers):
+        if form in ("stand", "single"):
+            z += v["h%d" % (k + 1)]
+        elif form == "hang":
+            z -= v["h%d" % (k + 1)]
+        for i in range(n):
+            x = (i - (n - 1) / 2.0) * (od + 80.0) + (v["b_in"] / 2.0 if form == "wall" else 0.0)
+            sc.cyl((x, y0, z + od / 2.0), (x, y1, z + od / 2.0), od / 2.0, S3_PIPE, 1.0, 24)
+    sc.note = u"%s；间距 %.0f mm，每榀承重 %.0f kg。" % (text, span, total)
+    return sc
+
+
+def round_up(mm, step):
+    return int(math.ceil(mm / float(step) - 1e-9) * step)
+
+
+# ============================================================
 # 现有支架族
 # ============================================================
 class FamInfo(object):
+    cfg = None                    # 用户指定的族：fs_cfg 配置
+    builtin = False               # 内置角钢支架，没有族
+
     def __init__(self, key, kind, tiers, name):
         self.key = key
         self.kind = kind          # stand 落地龙门 / hang U型吊架 / rod 圆钢吊杆 / single 单根支撑 / wall 水平支架 / brace 水平斜撑
@@ -305,8 +556,44 @@ class FamInfo(object):
         self.symbol = None
 
 
-def find_families():
-    """在项目里按族名认现有 HW- 支架族 → {key: FamInfo}。缺的族后面按需提示。"""
+def find_families(r):
+    """各种支架用什么 → {key: FamInfo}：用户指定的族优先，其次按族名认 HW- 支架族，再缺的用内置角钢支架。"""
+    out = _hw_families()
+    hw = set(out)
+    for sl in family_slots():
+        key, kind, tiers = sl["key"], sl["kind"], sl["tiers"]
+        c = fs_cfg(r["families"].get(key))
+        fi = None
+        if c["src"] == "family":
+            sym = fs_symbol(doc, c["family"], c["type"])
+            if sym is None:
+                raise UserStop(u"「%s」指定的族「%s」不在这个项目里。请在「支架族与参数」里重新载入，或改回自动。" % (sl["label"], c["family"]))
+            fi = FamInfo(key, kind, tiers, c["family"])
+            fi.symbol, fi.cfg = sym, c
+        elif c["src"] == "builtin" or (key not in out and r["builtin_mode"] == "missing" and _fill(key, hw)):
+            fi = FamInfo(key, kind, tiers, u"内置" + sl["label"])
+            fi.builtin = True
+        if fi is not None:
+            out[key] = fi
+    return out
+
+
+class UserStop(Exception):
+    """要用户先处理的情况，提示文字就是说明。"""
+
+
+def _fill(key, hw):
+    """缺这种族时要不要用内置的补：同类已有近似的族可用时不补，避免一个项目里混两种样子。"""
+    if key == u"gm1r":
+        return False
+    if key == u"rod":
+        return u"u1" not in hw
+    if key == u"brace":
+        return u"wall" not in hw
+    return True
+
+
+def _hw_families():
     out = {}
     for f in DB.FilteredElementCollector(doc).OfClass(DB.Family):
         n = _u(f.Name)
@@ -344,23 +631,20 @@ def find_families():
 
 
 def all_support_instances():
-    """项目里所有 HW- 支吊架族实例 → [(实例, 是否本插件生成)]。"""
+    """项目里的支吊架：HW- 族、本插件放的任何族和内置支架 → [(构件, 是否本插件生成)]。"""
     res = []
     for e in DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance):
         try:
-            fam = e.Symbol.Family
-            n = _u(fam.Name)
-            if not n.startswith(u"HW-"):
-                continue
-            if not (u"支架" in n or u"吊架" in n or u"支撑" in n):
-                continue
-            if u"支墩" in n:
-                continue
             p = e.get_Parameter(DB.BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
             mine = p is not None and (p.AsString() or u"").startswith(TAG)
-            res.append((e, mine))
+            n = _u(e.Symbol.Family.Name)
+            if mine or (n.startswith(u"HW-") and u"支墩" not in n and (u"支架" in n or u"吊架" in n or u"支撑" in n)):
+                res.append((e, mine))
         except Exception:
             pass
+    for e in DB.FilteredElementCollector(doc).OfClass(DB.DirectShape):
+        if e.ApplicationId == APP_ID:
+            res.append((e, True))
     return res
 
 
@@ -442,8 +726,8 @@ def read_member(e, r):
     L = dxy.GetLength()
     if L < 0.05:
         return None, u"竖向管线"
-    if abs(b.Z - a.Z) / L > 0.2:
-        return None, u"坡度太大（>20%）"
+    if abs(b.Z - a.Z) / L > r["slope_max_pct"] / 100.0:
+        return None, u"坡度太大（>%g%%）" % r["slope_max_pct"]
     m = Member()
     m.e, m.id, m.a, m.b = e, thl_eid(e.Id), a, b
     m.dir = dxy.Normalize()
@@ -794,10 +1078,6 @@ class Plan(object):
     pass
 
 
-def _round50(mm):
-    return int(math.ceil(mm / 50.0 - 1e-9) * 50)
-
-
 def level_for(z):
     lv = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level), key=lambda l: l.Elevation)
     cand = [l for l in lv if l.Elevation <= z + 0.01]
@@ -840,14 +1120,14 @@ def choose(st, ctx, fams, r):
             raise SizeFail(u"管线旁 %.0f mm 内没有墙" % r["wall_reach_mm"])
         # 悬臂长：从墙面到最远一侧管外壁 + 净空
         arm = (st.smax - wall[1]) * FT if wall[2] > 0 else (wall[1] - st.smin) * FT
-        arm = _round50(arm + clear_side)
+        arm = round_up(arm + clear_side, r["round_mm"])
         arm = abs(arm)
         if arm > r["wall_arm_max_mm"]:
             raise SizeFail(u"悬臂 %d mm 超过 %.0f" % (arm, r["wall_arm_max_mm"]))
         if st.total_kg > r["wall_load_max_kg"]:
             raise SizeFail(u"墙边支架承重 %.0f kg 超过 %.0f kg" % (st.total_kg, r["wall_load_max_kg"]))
         bb, bt, over = size_beam(arm, st.total_kg, 1, r)
-        use_brace = arm >= 300 or st.total_kg > 80
+        use_brace = arm >= r["brace_arm_mm"] or st.total_kg > r["brace_kg"]
         key = u"brace" if use_brace else u"wall"
         if key not in fams:
             key = u"wall" if u"wall" in fams else None
@@ -866,6 +1146,7 @@ def choose(st, ctx, fams, r):
         p.hs = [arm * 0.6 if key == u"brace" else 0.0]
         p.desc = u"墙边%s 悬臂%d" % (u"斜撑支架" if key == u"brace" else u"水平支架", arm)
         p.over = over
+        p.raw = {"b_in": arm, "h": arm * 0.6 if key == u"brace" else 0.0, "bw": bb, "bt": bt}
         return p
 
     def mk_single():
@@ -896,6 +1177,7 @@ def choose(st, ctx, fams, r):
         p.od_mm = m.od
         p.desc = u"单根支撑 管径%.0f 高%.0f" % (m.od, free)
         p.over = False
+        p.raw = {"h1": free, "od": m.od}
         return p
 
     def mk_stand():
@@ -912,12 +1194,12 @@ def choose(st, ctx, fams, r):
         if key not in fams:
             raise SizeFail(u"项目里没有族「%s」" % key)
         post_w = 63
-        b_clear = _round50(need_clear)
+        b_clear = round_up(need_clear, r["round_mm"])
         span = b_clear + post_w
         bb, bt, over = size_beam(span, st.max_tier_kg, st.n_max, r)
         # 重新按角钢宽度算 b（龙门架的 b 是外包总宽）
         pb, pt = size_post(st.top_z * 0 + (st.tier_top[-1] - stand_z) * FT, st.total_kg, r)
-        b_out = max(_round50(b_clear + 2 * pb), 500)
+        b_out = int(max(round_up(b_clear + 2 * pb, r["round_mm"]), r["stand_min_b_mm"]))
         hs = [free - 5.0]
         for k in range(1, ntier):
             hs.append((st.tier_top[k] - st.tier_top[k - 1]) * FT)
@@ -933,6 +1215,9 @@ def choose(st, ctx, fams, r):
         p.hs = hs
         p.desc = u"落地龙门架%d层 b=%d 高%.0f" % (ntier, b_out, sum(hs) + 5.0)
         p.over = over
+        p.raw = {"b_in": b_out - 2 * pb, "b_out": b_out, "bw": bb, "bt": bt, "pw": pb, "pt": pt}
+        for k, h in enumerate(hs):
+            p.raw["h%d" % (k + 1)] = h + (5.0 if k == 0 else 0.0)
         return p
 
     def mk_hang():
@@ -949,7 +1234,7 @@ def choose(st, ctx, fams, r):
             raise SizeFail(u"%d 层管线，U 型吊架最多 4 层" % ntier)
         if key not in fams:
             raise SizeFail(u"项目里没有族 U型吊架_%d层" % ntier)
-        b_clear = _round50(need_clear)
+        b_clear = round_up(need_clear, r["round_mm"])
         span = b_clear + 63
         bb, bt, over = size_beam(span, st.max_tier_kg, st.n_max, r)
         pb, pt = size_post(drop, st.total_kg, r, tension=True)
@@ -968,14 +1253,18 @@ def choose(st, ctx, fams, r):
         p.hs = hs
         p.desc = u"U型吊架%d层 b=%d 吊高%.0f" % (ntier, b_clear, drop)
         p.over = over
+        p.raw = {"b_in": b_clear, "b_out": b_clear + 2 * pb, "bw": bb, "bt": bt, "pw": pb, "pt": pt}
+        for k, h in enumerate(hs):
+            p.raw["h%d" % (k + 1)] = h + (5.0 if k == 0 else 0.0)
         # 圆钢吊杆版：单层、较轻时用
-        if ntier == 1 and u"rod" in fams and st.total_kg <= 120 and st.width_mm <= 600:
+        if r["rod_on"] and ntier == 1 and u"rod" in fams and st.total_kg <= r["rod_max_kg"] and st.width_mm <= r["rod_max_w_mm"]:
             d = size_rod(st.total_kg, r)
             q = Plan()
             q.__dict__.update(p.__dict__)
             q.fam = fams[u"rod"]
             q.rod = d
             q.post = None
+            q.raw = dict(p.raw, rod=d)
             q.desc = u"圆钢吊杆吊架 b=%d Φ%d 吊高%.0f" % (b_clear, d, drop)
             return q
         return p
@@ -1027,7 +1316,36 @@ def _setp(inst, name, mm=None, text=None):
         return False
 
 
+def plan_angle(g, p):
+    return math.atan2(g.X.Y, g.X.X) + (math.pi if p.rot_flip else 0.0)
+
+
+def plan_vals(p, r):
+    return dict(p.raw, plate_w=r["plate_w_mm"], plate_t=r["plate_t_mm"])
+
+
 def place(st, p, r, tag_ids, serial):
+    """放一个支架。返回 (构件, 没写成的族参数名)。"""
+    g = st.g
+    bad = []
+    if p.fam.builtin:
+        inst = fs_direct(doc, support_parts(p.fam.kind, plan_vals(p, r)), plan_angle(g, p), g.world(st.u, p.pos_s, p.z0), p.desc, APP_ID)
+    elif p.fam.cfg is not None:
+        pt = g.world(st.u, p.pos_s, p.z0)
+        inst, bad = fs_place(doc, p.fam.symbol, pt, plan_angle(g, p), level_for(pt.Z), p.fam.cfg, p.raw)
+    else:
+        inst = place_hw(st, p)
+    mk = inst.get_Parameter(DB.BuiltInParameter.ALL_MODEL_MARK)
+    if mk is not None and not mk.IsReadOnly:
+        mk.Set(u"%s%s" % (r["mark_prefix"], (u"%d" % (serial + int(r["mark_start"]) - 1)).zfill(int(r["mark_digits"]))))
+    cm = inst.get_Parameter(DB.BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
+    if cm is not None and not cm.IsReadOnly:
+        cm.Set(u"%s|%s|%s" % (TAG, p.desc, u",".join(u"%d" % i for i in tag_ids[:8])))
+    return inst, bad
+
+
+def place_hw(st, p):
+    """项目自带的 HW- 族：参数名和换算是固定的。"""
     g = st.g
     if p.fam.symbol is not None and not p.fam.symbol.IsActive:
         p.fam.symbol.Activate()
@@ -1035,7 +1353,7 @@ def place(st, p, r, tag_ids, serial):
     lv = level_for(pt.Z)
     # 基于标高的族：NewFamilyInstance 的 Z 是「相对标高的偏移」，不是绝对标高（实测：直接给绝对值会抬高一个标高）
     inst = doc.Create.NewFamilyInstance(DB.XYZ(pt.X, pt.Y, pt.Z - lv.Elevation), p.fam.symbol, lv, DB.Structure.StructuralType.NonStructural)
-    ang = math.atan2(g.X.Y, g.X.X) + (math.pi if p.rot_flip else 0.0)
+    ang = plan_angle(g, p)
     if abs(ang) > 1e-9:
         axis = DB.Line.CreateBound(pt, DB.XYZ(pt.X, pt.Y, pt.Z + 1.0))
         DB.ElementTransformUtils.RotateElement(doc, inst.Id, axis, ang)
@@ -1079,12 +1397,6 @@ def place(st, p, r, tag_ids, serial):
     if p.rod:
         _setp(inst, u"竖杆规格", text=u"Φ%d圆钢" % p.rod)
     _setp(inst, u"HW-支吊架尺寸", text=p.desc)
-    mk = inst.get_Parameter(DB.BuiltInParameter.ALL_MODEL_MARK)
-    if mk is not None and not mk.IsReadOnly:
-        mk.Set(u"ZDJ-%03d" % serial)
-    cm = inst.get_Parameter(DB.BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
-    if cm is not None and not cm.IsReadOnly:
-        cm.Set(u"%s|%s|%s" % (TAG, p.desc, u",".join(u"%d" % i for i in tag_ids[:8])))
     return inst
 
 
@@ -1113,7 +1425,7 @@ def _tx(name):
 
 def plan_all(elems, r, rep_progress=None):
     """只读：读管线 → 分组 → 站位 → 探测土建 → 选型。返回 dict。"""
-    fams = find_families()
+    fams = find_families(r)
     ms, skipped = read_members(elems, r)
     groups = [Group(g) for g in group_members(ms, r)] if ms else []
     pr = Probe()
@@ -1136,7 +1448,7 @@ def plan_all(elems, r, rep_progress=None):
             st.span_mm = span
             if existing:
                 c = g.world(st.u, st.sc, 0)
-                if any(abs(c.X - x) < 250 * MM and abs(c.Y - y) < 250 * MM and st.bot_z - 3.0 < z < st.top_z + 3.0 for x, y, z in existing):
+                if any(abs(c.X - x) < r["exist_mm"] * MM and abs(c.Y - y) < r["exist_mm"] * MM and st.bot_z - 3.0 < z < st.top_z + 3.0 for x, y, z in existing):
                     nexist += 1
                     continue
             if not pr.ok:
@@ -1170,7 +1482,7 @@ def existing_mine_for(ids):
 
 
 def execute(pl, r, old):
-    stats = {'made': 0, 'deleted': 0, 'fail': 0, 'errors': []}
+    stats = {'made': 0, 'deleted': 0, 'fail': 0, 'errors': [], 'bad': {}}
     t = _tx(TITLE)
     t.Start()
     try:
@@ -1185,7 +1497,10 @@ def execute(pl, r, old):
             sub = DB.SubTransaction(doc)
             sub.Start()
             try:
-                place(st, p, r, [m.id for m in st.active], k + 1)
+                _e, bad = place(st, p, r, [m.id for m in st.active], k + 1)
+                for n in bad:
+                    stats['bad'].setdefault((p.fam.name, n), 0)
+                    stats['bad'][(p.fam.name, n)] += 1
                 sub.Commit()
                 stats['made'] += 1
             except Exception as ex:
@@ -1256,6 +1571,37 @@ def summarize(pl, r):
     return lines
 
 
+MAX_PREVIEW = 400           # 预览最多画这么多个支架，再多转起来会卡
+
+
+def layout_scene(pl, r):
+    """整片布置的三维示意：管线 + 每个支架（按算出的尺寸画，用自己的族时外形以族为准）。"""
+    sc = S3Scene()
+    plans = pl['plans'][:MAX_PREVIEW]
+    p0 = plans[0][0].g.world(plans[0][0].u, plans[0][0].sc, 0)
+    z0 = min(st.bot_z for st, p in plans)
+
+    def mm(x, y, z):
+        return ((x - p0.X) * FT, (y - p0.Y) * FT, (z - z0) * FT)
+    show = set(m.id for st, p in plans for m in st.active)
+    for m in pl['members']:
+        if m.id not in show:
+            continue
+        a, b = mm(m.a.X, m.a.Y, m.a.Z), mm(m.b.X, m.b.Y, m.b.Z)
+        if m.kind == u"pipe":
+            sc.cyl(a, b, m.w * FT / 2.0, S3_PIPE, 1.0, 12)
+        else:
+            sc.bar(a, b, m.w * FT, m.h * FT, S3_DUCT if m.kind == u"duct" else S3_TRAY)
+    for st, p in plans:
+        w = st.g.world(st.u, p.pos_s, p.z0)
+        s3_parts(sc, support_parts(p.fam.kind, plan_vals(p, r)), S3_WARN if p.over else S3_STEEL, plan_angle(st.g, p), mm(w.X, w.Y, w.Z), 8)
+    if len(pl['plans']) > MAX_PREVIEW:
+        sc.note = u"只画了前 %d 个支架" % MAX_PREVIEW
+    elif any(p.over for st, p in plans):
+        sc.note = u"红色：横担超过优先规格"
+    return sc
+
+
 def write_log(pl):
     try:
         if not os.path.isdir(RULES_DIR):
@@ -1318,7 +1664,7 @@ def main_dialog(n_sel, r):
     f.FormBorderStyle = W.FormBorderStyle.FixedDialog
     f.MaximizeBox = False
     f.MinimizeBox = False
-    f.ClientSize = D.Size(500, 330)
+    f.ClientSize = D.Size(500, 372)
     st = {'act': None}
 
     def lab(text, x, y, w=460, h=22):
@@ -1369,40 +1715,43 @@ def main_dialog(n_sel, r):
     ts.Size = D.Size(100, 26)
     f.Controls.Add(ts)
     lab(u"100 = 按规范表间距，想密一点改小", 240, 180, 250, 22)
-    lab(u"先预览数量和类型，确认后才生成；整次可 Ctrl+Z 撤销。\n荷载只做简化估算，不含抗震支吊架，重要部位请复核。", 20, 224, 460, 40)
+    lab(u"先看三维预览和数量，确认后才生成；整次可 Ctrl+Z 撤销。\n荷载只做简化估算，不含抗震支吊架，重要部位请复核。", 20, 224, 460, 40)
 
     def ok(s, e):
         try:
-            st['fin'] = float(tb.Text)
-            st['scale'] = float(ts.Text)
+            float(tb.Text), float(ts.Text)
         except Exception:
             forms.alert(u"完成面补偿、间距系数要填数字。", title=TITLE)
             return
-        st['mode'] = modes[cb.SelectedIndex][0]
-        st['prefer'] = prefs[cp.SelectedIndex][0]
         st['act'] = 'run'
         f.Close()
     b_ok = W.Button()
     b_ok.Text = u"预览并布置"
-    b_ok.Location = D.Point(20, 280)
+    b_ok.Location = D.Point(20, 322)
     b_ok.Size = D.Size(130, 34)
     b_ok.Click += ok
     f.Controls.Add(b_ok)
     b_del = W.Button()
     b_del.Text = u"删除已布置的"
-    b_del.Location = D.Point(160, 280)
+    b_del.Location = D.Point(160, 322)
     b_del.Size = D.Size(110, 34)
     b_del.Click += lambda s, e: (st.__setitem__('act', 'delete'), f.Close())
     f.Controls.Add(b_del)
     b_set = W.Button()
     b_set.Text = u"规则设置…"
-    b_set.Location = D.Point(280, 280)
+    b_set.Location = D.Point(280, 322)
     b_set.Size = D.Size(100, 34)
     b_set.Click += lambda s, e: (st.__setitem__('act', 'settings'), f.Close())
     f.Controls.Add(b_set)
+    b_fam = W.Button()
+    b_fam.Text = u"支架族与参数…（载入自己的族，三维预览）"
+    b_fam.Location = D.Point(20, 276)
+    b_fam.Size = D.Size(460, 34)
+    b_fam.Click += lambda s, e: (st.__setitem__('act', 'families'), f.Close())
+    f.Controls.Add(b_fam)
     b_x = W.Button()
     b_x.Text = u"取消"
-    b_x.Location = D.Point(390, 280)
+    b_x.Location = D.Point(390, 322)
     b_x.Size = D.Size(90, 34)
     b_x.Click += lambda s, e: f.Close()
     f.Controls.Add(b_x)
@@ -1410,14 +1759,20 @@ def main_dialog(n_sel, r):
     ff_fit(f)
     f.ShowDialog()
     out = dict(r)
-    if st['act'] == 'run':
-        out["mode"], out["prefer"], out["finish_add_mm"], out["span_scale_pct"] = st['mode'], st['prefer'], st['fin'], st['scale']
+    if st['act'] in ('run', 'settings', 'families'):      # 去别的窗口前，主界面上改过的也带过去
+        out["mode"], out["prefer"] = modes[cb.SelectedIndex][0], prefs[cp.SelectedIndex][0]
+        for key, t in (("finish_add_mm", tb), ("span_scale_pct", ts)):
+            try:
+                out[key] = float(t.Text)
+            except ValueError:
+                pass
     return st['act'], out
 
 
 def settings_dialog(r):
     while True:
-        v = su_fields_dialog(TITLE + u" — 规则", u"这里是选型、间距、荷载的全部规则。改好点「保存」。", FIELDS, r, DEFAULT_RULES, width=720, height=700)
+        v = su_fields_dialog(TITLE + u" — 规则", u"这里是选型、间距、荷载的全部规则。改好点「保存」。", FIELDS, r, DEFAULT_RULES,
+                             width=720, height=700, preview=demo_scene, preview_fields=DEMO_FIELDS, scheme=u"支吊架布置")
         if v is None:
             return r
         try:
@@ -1431,6 +1786,17 @@ def settings_dialog(r):
         out = dict(r)
         out.update(v)
         return out
+
+
+def families_dialog(r):
+    v = fs_dialog(doc, TITLE + u" — 支架族与参数", family_slots(), r["families"],
+                  u"左边选一种支架，中间选用哪个族、把算出的尺寸写到族的哪个参数，右边看效果。族要按「X 轴 = 横跨管线、Y 轴 = 沿管线」建，"
+                  u"插入点：吊架在板底中心，落地架在地面中心，墙边支架在墙面。方向或位置不同的用转角、偏移调。")
+    if v is None:
+        return r
+    out = dict(r)
+    out["families"] = dict((k, c) for k, c in v.items() if c["src"] != "auto")
+    return out
 
 
 def delete_flow(elems):
@@ -1462,15 +1828,18 @@ def layout_flow(elems, r):
         return
     if old:
         lines.append(u"这些管线上本插件以前布置的 %d 个支吊架会先删除再重新生成。" % len(old))
-    lines.append(u"\n确认后开始生成？")
-    if not forms.alert(u"\n".join(lines), title=TITLE + u" — 预览（还没改模型）", yes=True, no=True):
-        return
+    act = v3_confirm(TITLE + u" — 预览（还没改模型）", lines, layout_scene(pl, r))
+    if act != u"ok":
+        return act
     stats = execute(pl, r, old_ok)
     write_log(pl)
     rep = [u"完成：生成支吊架 %d 个，删除旧的 %d 个。" % (stats['made'], stats['deleted'])]
     if stats['fail']:
         rep.append(u"失败 %d 个：" % stats['fail'])
         rep.extend(u"  · " + x for x in stats['errors'])
+    if stats['bad']:
+        rep.append(u"族参数没写成（公式控制、只读或名字不对），请在「支架族与参数」里检查：")
+        rep.extend(u"  · %s 的「%s」%d 处" % (fn, n, c) for (fn, n), c in sorted(stats['bad'].items()))
     rep.append(u"明细：%s" % LOG_PATH)
     forms.alert(u"\n".join(rep), title=TITLE)
 
@@ -1491,15 +1860,25 @@ def main():
                     elems = e2
                 continue
             if act == 'settings':
-                r = settings_dialog(r)
+                r = settings_dialog(r2)
+                save_rules(r)
+                continue
+            if act == 'families':
+                r = families_dialog(r2)
                 save_rules(r)
                 continue
             if act == 'delete':
                 delete_flow(elems)
                 return
             if act == 'run':
-                save_rules(r2)
-                layout_flow(elems, r2)
+                r = r2
+                save_rules(r)
+                try:
+                    if layout_flow(elems, r) == u"back":
+                        continue
+                except UserStop as ex:
+                    forms.alert(_u(ex), title=TITLE)
+                    continue
                 return
             return
     except Exception as ex:
