@@ -1,0 +1,15 @@
+{
+  "id": "ppt-export",
+  "name": "视图导出 PPT",
+  "version": "0.1.0",
+  "description": "勾选视图和图纸，直接生成 PPT，每页放一张、两张或四张，带标题和比例。\n不需要装 PowerPoint 也能生成。",
+  "category": "图纸与导出",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PptExport.dll",
+  "entry": "KaifaTools.Commands.PptExportCommand",
+  "glyph": "演",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

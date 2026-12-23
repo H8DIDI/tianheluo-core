@@ -1,0 +1,15 @@
+{
+  "id": "ui-kit",
+  "name": "功能区整理",
+  "version": "0.1.0",
+  "description": "把用不到的选项卡和面板藏起来，存成方案，换专业时点一下切换。\n不改 Revit 的安装文件，重开就恢复原样。",
+  "category": "工位小工具",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "UiKit.dll",
+  "entry": "KaifaTools.Commands.UiKitCommand",
+  "glyph": "整",
+  "color": "#F472B6",
+  "author": "didi",
+  "license": "MIT"
+}

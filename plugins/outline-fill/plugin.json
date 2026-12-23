@@ -1,0 +1,15 @@
+{
+  "id": "outline-fill",
+  "name": "构件轮廓填充",
+  "version": "0.1.0",
+  "description": "选中构件，沿它在当前视图里的外形生成填充区域或轮廓线。\n平面、立面、剖面都能用。",
+  "category": "标注与标记",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "OutlineFill.dll",
+  "entry": "KaifaTools.Commands.OutlineFillCommand",
+  "glyph": "廓",
+  "color": "#E879F9",
+  "author": "didi",
+  "license": "MIT"
+}

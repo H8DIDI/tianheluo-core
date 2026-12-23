@@ -1,0 +1,15 @@
+{
+  "id": "anno-clash",
+  "name": "标注压叠检查",
+  "version": "0.1.0",
+  "description": "找出图上互相压住的文字、标记和尺寸数字，按压得深浅排好，双击定位。\n一次能查全部图纸。",
+  "category": "标注与标记",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "AnnoClash.dll",
+  "entry": "KaifaTools.Commands.AnnoClashCommand",
+  "glyph": "压",
+  "color": "#E879F9",
+  "author": "didi",
+  "license": "MIT"
+}

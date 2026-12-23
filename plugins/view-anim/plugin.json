@@ -1,0 +1,15 @@
+{
+  "id": "view-anim",
+  "name": "剖切与环绕动画",
+  "version": "0.1.0",
+  "description": "按当前三维视图做四种动画：剖切推进、绕一圈、从下往上长、飞到另一个视角。\n逐帧存成图片，可另存 GIF，模型不会改动。",
+  "category": "视图与显示",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ViewAnim.dll",
+  "entry": "KaifaTools.Commands.ViewAnimCommand",
+  "glyph": "动",
+  "color": "#38BDF8",
+  "author": "didi",
+  "license": "MIT"
+}

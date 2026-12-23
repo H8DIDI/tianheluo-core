@@ -1,0 +1,15 @@
+{
+  "id": "ai-kit",
+  "name": "AI 出图与文字",
+  "version": "0.1.0",
+  "description": "接你自己的 AI 账号，把视图变成效果图、翻译图面文字、写设计说明初稿、看图提问。\n接口兼容 OpenAI 格式的服务商都能用。",
+  "category": "图纸与导出",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "AiKit.dll",
+  "entry": "KaifaTools.Commands.AiKitCommand",
+  "glyph": "智",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

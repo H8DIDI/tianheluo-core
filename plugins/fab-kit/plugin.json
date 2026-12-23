@@ -1,0 +1,15 @@
+{
+  "id": "fab-kit",
+  "name": "加工件编号清单",
+  "version": "0.1.0",
+  "description": "形状一样的构件给同一个件号，每件再给流水号，出加工清单和重量。\n镜像件自动分开。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "FabKit.dll",
+  "entry": "KaifaTools.Commands.FabKitCommand",
+  "glyph": "件",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}
