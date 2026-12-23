@@ -238,7 +238,7 @@ def su_fields_dialog(title, intro, fields, values, defaults=None, extra_buttons=
         groups, cur = [], None
         for fld in fields:
             if fld.get(u"kind") == u"header":
-                cur = (fld[u"label"], [])
+                cur = (fld[u"label"], [fld] if u"（" in fld[u"label"] else [])      # 左边不显示括号，说明放到右边第一行
                 groups.append(cur)
             else:
                 if cur is None:
@@ -251,7 +251,7 @@ def su_fields_dialog(title, intro, fields, values, defaults=None, extra_buttons=
         nav.DrawMode = _SUW.DrawMode.OwnerDrawFixed
         nav.ItemHeight = int(30 * k)
         for name, _ in groups:
-            nav.Items.Add(name)
+            nav.Items.Add(name.split(u"（")[0])      # 左边窄，括号里的说明在右边看
 
         def draw_nav(s, e):
             if e.Index < 0:
@@ -394,6 +394,7 @@ def su_fields_dialog(title, intro, fields, values, defaults=None, extra_buttons=
         for fld in demo:
             values.setdefault(fld[u"key"], fld.get(u"value"))
         dp = _SUW.Panel()
+        dp.Size = _SUD.Size(pv_w, 100)      # 先定宽再放控件，不然右锚点会把输入框撑出去
         dh = min(add_fields(dp, demo, 130, pv_w), 190) if demo else 0
         dp.Location = _SUD.Point(px, H - 54 - dh)
         dp.Size = _SUD.Size(pv_w, dh)
