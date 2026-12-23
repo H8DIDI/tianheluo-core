@@ -112,3 +112,60 @@ if want('sprinkler'):
     _s = S3Scene()
     scene_of(_s, _n, options(vals, kinds))
     snap('sprinkler-confirm', lambda: v3_confirm(TITLE + '：预览（还没改模型）', summary(_n, options(vals, kinds)), _s))
+
+# ---- 梁板墙配筋、马凳、支墩 ----
+if want('modeling'):
+    WF, SD = W, D
+    doc = None
+
+    def no_frame(*a):
+        raise Exception('离线没有构件')
+    beam_frame = slab_frame = wall_frame = no_frame
+    plugin_part('rebar-bsw', 'import math', '# ============================================================\n# Revit')
+    plugin_part('rebar-bsw', 'DEF = {', 'def _store(')
+    plugin_part('rebar-bsw', 'def to_spec', 'def ask(')
+    for k in ('beam', 'slab', 'wall'):
+        v = dict(DEF[k], **({'top': '6C25 4/2', 'bot': '4C25', 'waist': 'G4C12', 'tie': 'C6@400', 'stirrup': 'C8@100/200(4)', 'anchor': 500, 'bend': 300} if k == 'beam' else {}))
+        snap('rebar-' + k, lambda: su_fields_dialog('梁板墙批量配筋', '选中的构件都用这一套参数。', FIELDS[k], v, DEF[k], width=760, height=640, preview=show_of(k, None)))
+    plugin_part('slab-chairs', 'import math', '# ============================================================\n# Revit')
+    plugin_part('slab-chairs', 'CFG = "', 'def loops_mm')
+    loops_mm = no_frame
+    snap('chairs', lambda: su_fields_dialog('楼板马凳筋布置', '选了 3 块楼板，预览的是第一块。', FIELDS, DEFAULTS, DEFAULTS, width=760, height=700, preview=show_of(None)))
+    plugin_part('pipe-support', 'DEFAULT_RULES = {', 'def _idv(')
+    plugin_part('pipe-support', 'def parse_table', 'def rules_dialog')
+
+    def _pier(v):
+        s = S3Scene()
+        pier_scene(s, v)
+        return s
+    snap('pipe-support', lambda: su_fields_dialog('一键布置管道支墩', '支墩、垫层和间距规则。', FIELDS, DEFAULT_RULES, DEFAULT_RULES, width=760, height=700, preview=_pier, preview_fields=PV_FIELDS))
+
+# ---- 坡道、排砖、铺贴的三维确认 ----
+if want('arch'):
+    import math
+    WF, SD = W, D
+    frag('arch_geo')
+    R0 = lambda a, b, c, d: [(a, b), (c, b), (c, d), (a, d)]
+    plugin_part('car-ramp', 'DEFAULTS = {', '# ============================================================\n# Revit')
+    _p = [('L', (0.0, 0.0), (10000.0, 0.0)), ('A', (10000.0, 9000.0), 9000.0, -math.pi / 2, math.pi / 2), ('L', (19000.0, 9000.0), (19000.0, 20000.0))]
+    _pf = profile(spans(_p)[-1][1], 0.0, -5000.0, 3600.0, 3600.0)
+    _s = S3Scene()
+    ramp_scene(_s, sections(_p, _pf, dict(DEFAULTS, **{'超高': 4.0})), report(_p, _pf, dict(DEFAULTS))[0], 1000.0)
+    snap('ramp', lambda: v3_confirm('汽车坡道：三维预览（还没改模型）', ['长 35.1 m，高差 5 m'], _s))
+    plugin_part('brick-layout', 'DEFAULTS = {', '# ============================================================\n# Revit')
+    _r = layout([R0(0, 0, 6000, 3000), R0(1900, 0, 2900, 2100), R0(3900, 900, 5100, 2400)], dict(DEFAULTS))
+    _b = S3Scene()
+    bricks_scene(_b, [{'t': 200.0, 'lay': _r, 'L': 6000.0}])
+    snap('brick', lambda: v3_confirm('砌体排砖：三维预览', ['1 道墙'], _b, '画排砖图'))
+    plugin_part('tile-layout', 'MODES = ', '# ============================================================\n# Revit')
+    _t = layout([R0(100, 50, 5300, 3250), R0(700, 650, 1300, 1250)], dict(DEFAULTS))[0]
+    _c = S3Scene()
+    tiles_scene(_c, [{'loops': [R0(100, 50, 5300, 3250)], 'tiles': _t, 'flat': True}], 600, 600)
+    snap('tile', lambda: v3_confirm('墙地砖铺贴：三维预览', ['1 个面'], _c, '画排版图'))
+    AR_FT = 304.8
+    plugin_part('infill-frame', 'PART_COLORS = {', 'class MainForm')
+    _xyz = type(str('P'), (), {})
+    _o, _w = _xyz(), _xyz()
+    _o.X, _o.Y, _w.X, _w.Y = 10.0, 5.0, 1.0, 0.0
+    _d = {'o': _o, 'u': _w, 'zb': 0.0, 'H': 4500.0, 't': 200.0, 'x0': 0.0, 'x1': 8000.0, 'voids': []}
+    snap('infill', lambda: v3_confirm('二次结构：三维预览（还没改模型）', ['1 道墙'], jobs_scene([(_d, [('GZ', 0, 200, 0, 4500), ('GZ', 4000, 4200, 0, 4500), ('GZ', 7800, 8000, 0, 4500), ('QL', 200, 4000, 2100, 2220), ('QL', 4200, 7800, 2100, 2220)])])))

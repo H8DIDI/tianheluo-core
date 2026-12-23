@@ -106,6 +106,29 @@ def key(t):
     return (int(round(t[4])), int(round(t[5])), t[4] * t[5] - t[6] > 100.0)
 
 
+def tiles_scene(s, res, w, h, limit=3000):
+    """各个面一字排开画进三维场景 s：整砖浅灰、切砖橙、窄条（不到三分之一块）红。墙面竖着画，地面平着画。"""
+    X, left = 0.0, limit
+    for r in res:
+        x0, y0, x1, y1 = ag_bbox(r["loops"][0])
+        for t in r["tiles"][:max(0, left)]:
+            col = (0.84, 0.85, 0.86) if t[7] else ((0.88, 0.32, 0.28) if min(t[4] / w, t[5] / h) < 1.0 / 3.0 - 1e-6 else (0.90, 0.62, 0.25))
+            g = min(min(w, h) * 0.01, (t[2] - t[0]) * 0.2, (t[3] - t[1]) * 0.2)          # 每边缩一点，看得出一块一块
+            a, b = (X + t[0] - x0 + g, t[1] - y0 + g), (X + t[2] - x0 - g, t[3] - y0 - g)
+            if r["flat"]:
+                s.box((a[0], a[1], 0.0), (b[0], b[1], 10.0), col)
+                s.box((a[0] - g, a[1] - g, -4.0), (b[0] + g, b[1] + g, -2.0), (0.35, 0.36, 0.38))     # 垫一层深色，缝才看得见
+            else:
+                s.box((a[0], 0.0, a[1]), (b[0], 10.0, b[1]), col)
+                s.box((a[0] - g, 12.0, a[1] - g), (b[0] + g, 14.0, b[1] + g), (0.35, 0.36, 0.38))
+        left -= len(r["tiles"])
+        X += x1 - x0 + 600.0
+        if left <= 0:
+            break
+    s.view = "iso" if res[0]["flat"] else "front"
+    s.note = "橙：切砖，红：窄条（不到三分之一块）；异形砖按外框画，砖缝画宽了" + ("（砖太多，只画前 %d 块）" % limit if left < 0 else "")
+
+
 def need_full(tiles, w, h):
     """折合整砖：只切一个方向的矩形砖按余料再用估算，两个方向都切或异形的每块算一整砖。"""
     n, by_w, by_h = 0, [], []
@@ -137,6 +160,8 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/scene3d.py
+# @include _shared/view3d.py
 # @include _shared/ui_kit.py
 # @include _shared/xlsx_lite.py
 # @include _shared/arch_rvt.py
@@ -251,8 +276,8 @@ def note(r, cfg):
     return "\n".join(s)
 
 
-def main():
-    faces, bad = pick_faces()
+def main(picked=None):
+    faces, bad = picked or pick_faces()
     if not faces:
         if bad:
             forms.alert("选中的不是墙、楼板、天花板或屋顶上的平面，没法排版。", title=TITLE)
@@ -295,7 +320,14 @@ def main():
     if errs or bad:
         intro += "\n跳过：" + "；".join(errs[:3] + (["%d 个不是平面" % bad] if bad else []))
     if not ui_preview(TITLE + " · 预览", intro, [("面", 200), ("净面积 m²", 90), ("整砖", 70), ("切砖", 70), ("切砖规格", 80), ("最窄处 mm", 90), ("折合整砖", 80), ("损耗", 70)],
-                      rows, "画排版图"):
+                      rows, "看三维效果"):
+        return
+    sc = S3Scene()
+    tiles_scene(sc, res, w, h)
+    a = v3_confirm(TITLE + " · 三维预览", [intro, ""] + [note(r, cfg) + "\n" for r in res], sc, "画排版图")
+    if a == "back":
+        return main((faces, bad))
+    if a != "ok":
         return
     k = float(cfg["比例"])
     v = None

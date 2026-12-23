@@ -73,18 +73,51 @@ def chair_points(outer, holes, step_x, step_y, edge, hole_edge, stagger=True):
     return pts
 
 
-def chair_size(thick, cover_top, cover_bot, top_d1, top_d2, bot_d1, bot_d2, bar_d, on_bottom_bars=True):
-    """返回 dict(height, shelf, foot, cut, kg)；高度不足时抛 ValueError。"""
+def chair_size(thick, cover_top, cover_bot, top_d1, top_d2, bot_d1, bot_d2, bar_d, on_bottom_bars=True, shelf=0.0, foot=0.0):
+    """返回 dict(height, shelf, foot, cut, kg)；高度不足时抛 ValueError。shelf、foot 填 0 按直径算。"""
     h = thick - cover_top - top_d1 - top_d2 - cover_bot
     if on_bottom_bars:
         h -= bot_d1 + bot_d2
     if h < 35.0:
         raise ValueError("马凳高度只有 {:.0f} mm，板太薄或钢筋太粗".format(h))
-    shelf = max(200.0, bar_d * 20.0)
-    foot = max(180.0, bar_d * 15.0)
+    shelf = shelf or max(200.0, bar_d * 20.0)
+    foot = foot or max(180.0, bar_d * 15.0)
     cut = shelf + 2.0 * h + 2.0 * foot
     kg = cut / 1000.0 * 0.00617 * bar_d * bar_d
     return dict(height=round(h, 1), shelf=round(shelf, 1), foot=round(foot, 1), cut=round(cut, 1), kg=round(kg, 3))
+
+
+def chairs_scene(s, outer, holes, thick, cfg, limit=400):
+    """一块板的马凳画进三维场景 s，坐标平移到板角。返回 (尺寸, 点数)。"""
+    size = size_of(thick, cfg)
+    pts = chair_points(outer, holes, cfg['sx'], cfg['sy'], cfg['edge'], cfg['hole'], cfg['stagger'])
+    if not pts:
+        raise ValueError("按这些间距和边距，这块板里一个马凳也放不下")
+    ox, oy = min(p[0] for p in outer), min(p[1] for p in outer)
+    flat = [(x - ox, y - oy) for x, y in outer]
+    for lp, col in [(flat, (0.55, 0.60, 0.68))] + [([(x - ox, y - oy) for x, y in h], (0.88, 0.32, 0.28)) for h in holes]:
+        for i in range(len(lp)):                        # 板边和洞边画一圈细框
+            a, b = lp[i - 1], lp[i]
+            if a != b:
+                for z in (0.0, thick):
+                    s.bar((a[0], a[1], z), (b[0], b[1], z), 12.0, 12.0, col)
+    z0 = cfg['cb'] + (cfg['bot'][0] + cfg['bot'][1] if cfg.get('onbars', True) else 0.0) + cfg['bar'] / 2.0
+    z1, r = z0 + size['height'] - cfg['bar'], cfg['bar'] / 2.0
+    col, h, ft = (0.88, 0.56, 0.18), size['shelf'] / 2.0, size['foot'] / 2.0
+    for x, y, a in pts[:limit]:
+        u, v = ((0.0, 1.0), (1.0, 0.0)) if a else ((1.0, 0.0), (0.0, 1.0))
+        P = lambda p, q, z: (x - ox + u[0] * p + v[0] * q, y - oy + u[1] * p + v[1] * q, z)
+        s.cyl(P(-h, 0, z1), P(h, 0, z1), r, col, 1.0, 6)
+        for e in (-h, h):
+            s.cyl(P(e, 0, z0), P(e, 0, z1), r, col, 1.0, 6)
+            s.cyl(P(e, -ft, z0), P(e, ft, z0), r, col, 1.0, 6)
+    s.note = "这块板 %d 个，高 %.0f mm，单个下料 %.0f mm、%.3f kg%s" % (len(pts), size['height'], size['cut'], size['kg'], "，只画了前 %d 个" % limit if len(pts) > limit else "")
+    return size, len(pts)
+
+
+def size_of(thick, cfg):
+    return chair_size(thick, cfg['ct'], cfg['cb'], cfg['top'][0], cfg['top'][1], cfg['bot'][0], cfg['bot'][1], cfg['bar'],
+                      cfg.get('onbars', True), cfg.get('shelf', 0.0), cfg.get('foot', 0.0))
 
 
 # ============================================================
@@ -94,29 +127,70 @@ import io
 import csv
 import clr
 clr.AddReference('RevitAPI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
 from pyrevit import revit, DB, forms
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/scene3d.py
+# @include _shared/view3d.py
+# @include _shared/settings_ui.py
+# @include _shared/arch_geo.py
+# @include _shared/arch_rvt.py
 
 TITLE = "楼板马凳筋布置"
 FT = 304.8
-DEFAULTS = "间距X=1000, 间距Y=1000, 板边距=250, 洞口边距=250, 上保护层=15, 下保护层=15, 上层筋=12+12, 下层筋=12+12, 马凳筋直径=12, 梅花形=是"
+CFG = "马凳筋布置设置"
+DEFAULTS = {"sx": 1000.0, "sy": 1000.0, "edge": 250.0, "hole": 250.0, "stagger": True, "ct": 15.0, "cb": 15.0, "t1": 12.0, "t2": 12.0,
+            "b1": 12.0, "b2": 12.0, "bar": 12.0, "onbars": True, "shelf": 0.0, "foot": 0.0}
+FIELDS = [
+    {"kind": "header", "label": "布置（mm）"},
+    {"key": "sx", "label": "X 方向间距", "kind": "num", "min": 100, "max": 5000},
+    {"key": "sy", "label": "Y 方向间距", "kind": "num", "min": 100, "max": 5000},
+    {"key": "edge", "label": "离板边", "kind": "num", "min": 0, "max": 5000},
+    {"key": "hole", "label": "离洞口边", "kind": "num", "min": 0, "max": 5000},
+    {"key": "stagger", "label": "梅花形", "kind": "bool", "bool_text": "隔行错开半个间距"},
+    {"kind": "header", "label": "板的保护层和钢筋（mm）"},
+    {"key": "ct", "label": "上保护层", "kind": "num", "min": 0, "max": 200},
+    {"key": "cb", "label": "下保护层", "kind": "num", "min": 0, "max": 200},
+    {"key": "t1", "label": "上层主筋直径", "kind": "num", "min": 0, "max": 50},
+    {"key": "t2", "label": "上层分布筋直径", "kind": "num", "min": 0, "max": 50},
+    {"key": "b1", "label": "下层主筋直径", "kind": "num", "min": 0, "max": 50},
+    {"key": "b2", "label": "下层分布筋直径", "kind": "num", "min": 0, "max": 50},
+    {"kind": "header", "label": "马凳（mm）"},
+    {"key": "bar", "label": "马凳筋直径", "kind": "num", "min": 4, "max": 50},
+    {"key": "onbars", "label": "放在哪", "kind": "bool", "bool_text": "放在下层钢筋上（不勾 = 直接放在垫块高度上）"},
+    {"key": "shelf", "label": "上横筋长", "kind": "num", "min": 0, "max": 2000, "hint": "0 = 自动：20 倍直径，不小于 200"},
+    {"key": "foot", "label": "底脚长", "kind": "num", "min": 0, "max": 2000, "hint": "0 = 自动：15 倍直径，不小于 180"},
+]
 
 
-def parse_settings(s):
-    d = {}
-    for part in s.replace("，", ",").split(","):
-        if "=" in part:
-            k, v = part.split("=", 1)
-            d[k.strip()] = v.strip()
-    def num(k):
-        return float(d[k])
-    def pair(k):
-        a, b = d[k].split("+")
-        return float(a), float(b)
-    return dict(sx=num("间距X"), sy=num("间距Y"), edge=num("板边距"), hole=num("洞口边距"), ct=num("上保护层"),
-                cb=num("下保护层"), top=pair("上层筋"), bot=pair("下层筋"), bar=num("马凳筋直径"),
-                stagger=d.get("梅花形", "是") in ("是", "Y", "y", "1", "true"))
+def to_cfg(v):
+    d = dict(v)
+    d["top"], d["bot"] = (v["t1"], v["t2"]), (v["b1"], v["b2"])
+    return d
+
+
+def thick_of(f):
+    tp = f.get_Parameter(DB.BuiltInParameter.FLOOR_ATTR_THICKNESS_PARAM)
+    return tp.AsDouble() * FT if tp else 0.0
+
+
+def show_of(floor):
+    outer, holes, thick = [(0.0, 0.0), (5000.0, 0.0), (5000.0, 4000.0), (0.0, 4000.0)], [], 150.0
+    try:
+        o, h, _z = loops_mm(floor)
+        if o:
+            outer, holes, thick = o, h, thick_of(floor)
+    except Exception:
+        pass
+
+    def show(v):
+        s = S3Scene()
+        chairs_scene(s, outer, holes, thick, to_cfg(v))
+        return s
+    return show
 
 
 def loops_mm(floor):
@@ -149,20 +223,18 @@ def main():
     if not floors:
         forms.alert("请先选中一块或多块楼板。", title=TITLE)
         return
-    s = forms.ask_for_string(default=DEFAULTS, prompt="参数（毫米；上层筋 = 主筋直径+分布筋直径）：", title=TITLE)
-    if not s:
+    val = ar_load(CFG, DEFAULTS)
+    val = su_fields_dialog(TITLE, "选了 %d 块楼板，预览的是第一块。点「保存」计算全部楼板。" % len(floors), FIELDS, val, DEFAULTS, width=760, height=700,
+                           preview=show_of(floors[0]))
+    if val is None:
         return
-    try:
-        cfg = parse_settings(s)
-    except Exception as ex:
-        forms.alert("参数格式不对：{}\n请按默认格式填写。".format(ex), title=TITLE)
-        return
+    ar_save(CFG, val)
+    cfg = to_cfg(val)
     results, errs = [], []
     for f in floors:
-        tp = f.get_Parameter(DB.BuiltInParameter.FLOOR_ATTR_THICKNESS_PARAM)
-        thick = tp.AsDouble() * FT if tp else 0.0
+        thick = thick_of(f)
         try:
-            size = chair_size(thick, cfg['ct'], cfg['cb'], cfg['top'][0], cfg['top'][1], cfg['bot'][0], cfg['bot'][1], cfg['bar'])
+            size = size_of(thick, cfg)
         except ValueError as ex:
             errs.append("楼板 {}：{}".format(thl_eid(f.Id), ex))
             continue
