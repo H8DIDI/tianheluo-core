@@ -74,3 +74,41 @@ if want('rkform'):
     snap('rkform', lambda: rk_form('方案测试', '按位置给构件编号。', FS), _use)
     if got.get('val') != {'pre': 'B1-', 'step': '5', 'dir': '从右到左', 'skip': True} or got.get('other'):
         fails.append('rkform：选用方案后的值不对 %s' % got.get('val'))
+
+# ---- 喷淋 CAD 翻模 ----
+if want('sprinkler'):
+    WF, SD = W, D
+    import re
+    frag('ui_kit')
+    natural_key = lambda s: s
+    plugin_part('sprinkler-cad', 'DEFAULTS = {', '# ============================================================\n# Revit')
+    plugin_part('sprinkler-cad', 'TITLE = ', '# ---------------- 读 CAD')
+    plugin_part('sprinkler-cad', '# ---------------- 图层窗口', 'def type_items')
+    plugin_part('sprinkler-cad', 'def fields_for', '# ---------------- 生成')
+    snap('sprinkler-layers', lambda: layers_dialog({'W-喷淋-喷头': (320, 0, 0), 'W-喷淋-支管': (0, 1240, 0), 'W-喷淋-主管': (0, 86, 0), 'A-WALL': (12, 3200, 40), 'AXIS': (0, 64, 32)}, {'*main': ['W-喷淋-主管']}, ''))
+    gs, ps = [], [(0, -2000, 0, 12000, True)]
+    for i in range(5):
+        for sgn in (-1, 1):
+            cur = 0
+            for k in range(4):
+                x, y = sgn * 3600 * (k + 0.5), i * 3000
+                ps.append((cur, y, x - sgn * 125, y, False))
+                cur = x + sgn * 125
+                gs.append([('C', x, y, 125.0)] + ([('L', x - 125, y, x + 125, y)] if i % 2 else []))
+    dat = {'groups': gs, 'loose': [], 'pipes': ps}
+    kinds = head_kinds(recognize(dat, [], DEFAULTS)['heads'])
+    vals = dict(DEFAULTS, ptype='镀锌钢管', stype='喷淋', zp=3300.0, drop=25, pipes='all', h0='喷头：下垂型 DN15', z0=2800.0, h1='喷头：直立型 DN15', z1=3600.0)
+
+    def _show(x):
+        s = S3Scene()
+        n = recognize(dat, [], x)
+        scene_of(s, n, options(x, kinds))
+        s.note = '喷头 %d 个，管 %d 段' % (len(n['at']), len(n['segs']))
+        return s
+    hs = [(NO, NO), ('喷头：下垂型 DN15',) * 2, ('喷头：直立型 DN15',) * 2]
+    snap('sprinkler-params', lambda: su_fields_dialog(TITLE, '没有选 DXF，管径按带几个喷头查表。', fields_for(kinds, hs, [('镀锌钢管', 0)], [('喷淋', 0)]), vals, vals,
+                                                      extra_buttons=[('载入喷头族…', None)], width=760, height=720, preview=_show))
+    _n = recognize(dat, [], DEFAULTS)
+    _s = S3Scene()
+    scene_of(_s, _n, options(vals, kinds))
+    snap('sprinkler-confirm', lambda: v3_confirm(TITLE + '：预览（还没改模型）', summary(_n, options(vals, kinds)), _s))

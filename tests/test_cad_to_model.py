@@ -15,6 +15,7 @@ def check(name, cond, extra=""):
 
 text = (SRC / "cad-to-model" / "script.py").read_text(encoding="utf-8")
 ns = {"__name__": "pure"}
+text = re.sub(r"^# @include (_shared/dxf_text\.py)$", lambda m: (SRC / m.group(1)).read_text(encoding="utf-8"), text, flags=re.M)
 exec(compile(text[:SPLIT.search(text).start()], "cad-to-model", "exec"), ns)
 CFG = dict(ns["DEFAULTS"])
 
