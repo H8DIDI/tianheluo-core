@@ -660,6 +660,7 @@ import System.Drawing as SD
 # @include _shared/compat.py
 # @include _shared/form_fit.py
 # @include _shared/ui_kit.py
+# @include _shared/arch_geo.py
 # @include _shared/arch_rvt.py
 # @include _shared/scene3d.py
 # @include _shared/view3d.py
