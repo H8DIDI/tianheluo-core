@@ -9,6 +9,7 @@
 import clr as _ff_clr
 _ff_clr.AddReference('System.Windows.Forms')
 _ff_clr.AddReference('System.Drawing')
+import System as _ff_sys
 import System.Windows.Forms as _FFW
 import System.Drawing as _FFD
 
@@ -32,12 +33,15 @@ def _ff_walk(parent):
 
 
 def _ff_dpi(f):
-    try:
-        d = float(f.DeviceDpi)
-        if d > 0:
-            return d
-    except Exception:
-        pass
+    # Revit 2024 及以前（.NET Framework）里 DeviceDpi 总是 96，字却按屏幕缩放变大了，要用绘图 DPI；
+    # Revit 2025 起（.NET 8）DeviceDpi 才准，每个屏幕可以不同
+    if _ff_sys.Environment.Version.Major >= 5:
+        try:
+            d = float(f.DeviceDpi)
+            if d > 0:
+                return d
+        except Exception:
+            pass
     g = f.CreateGraphics()
     try:
         return float(g.DpiX)

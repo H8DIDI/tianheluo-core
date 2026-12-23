@@ -12,7 +12,7 @@ internal static class DpiFit
 {
     public static void Apply(Form form)
     {
-        float k = form.DeviceDpi / 96f;
+        float k = Scale(form);
         if (k < 1.01f) return;
         form.AutoScaleMode = AutoScaleMode.None;
         Size min = form.MinimumSize;
@@ -23,6 +23,14 @@ internal static class DpiFit
         if (!min.IsEmpty)
             form.MinimumSize = new Size(Math.Min((int)(min.Width * k), wa.Width), Math.Min((int)(min.Height * k), wa.Height));
         form.Size = new Size(Math.Min(form.Width, wa.Width), Math.Min(form.Height, wa.Height));
+    }
+
+    /// <summary>窗口所在屏幕的缩放。Revit 2024 及以前（.NET Framework）DeviceDpi 总是 96，字却按屏幕缩放变大了，要用绘图 DPI。</summary>
+    public static float Scale(Control c)
+    {
+        if (System.Environment.Version.Major >= 5) return c.DeviceDpi / 96f;
+        using Graphics g = c.CreateGraphics();
+        return g.DpiX / 96f;
     }
 
     // .NET 不会跟着放大的：表格列宽、行高、表头高度，列表视图的列宽
