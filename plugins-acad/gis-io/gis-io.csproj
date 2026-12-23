@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlGisIo</AssemblyName><RootNamespace>Thl.Acad.GisIo</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+    <Compile Include="..\_tool\link\*.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitJson.cs" Link="link\KitJson.cs" />
+  </ItemGroup>
+</Project>

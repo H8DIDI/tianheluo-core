@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlUnfold</AssemblyName><RootNamespace>Thl.Acad.Unfold</RootNamespace></PropertyGroup>
+  <ItemGroup><Compile Include="..\_tool\*.cs" /></ItemGroup>
+</Project>

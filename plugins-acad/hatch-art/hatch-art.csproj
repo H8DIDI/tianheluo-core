@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ThlHatchArt</AssemblyName><RootNamespace>Thl.Acad.HatchArt</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_tool\*.cs" />
+    <Compile Include="..\_tool\link\*.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitData.cs" Link="link\KitData.cs" />
+    <Compile Include="..\..\plugins\pattern-maker\PatternMath.cs" Link="link\PatternMath.cs" />
+  </ItemGroup>
+</Project>
