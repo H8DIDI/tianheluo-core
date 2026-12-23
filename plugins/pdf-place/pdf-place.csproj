@@ -9,5 +9,6 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Compile Include="..\_shared\Kit\*.cs" LinkBase="Kit" />
+    <Reference Include="Microsoft.CSharp" Condition="$(TargetFramework.StartsWith('net4'))" />
   </ItemGroup>
 </Project>
