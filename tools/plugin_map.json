@@ -457,6 +457,7 @@
     "batch-upgrade": {"group": "模型检查与清理", "status": "beta"},
     "dim-split-merge": {"group": "标注与标记", "status": "beta"},
     "sprinkler-layout": {"group": "机电管线", "status": "beta"},
+    "sprinkler-cad": {"group": "机电管线", "status": "beta"},
     "link-batch": {"group": "协同与对接", "status": "beta"},
     "model-export": {"group": "图纸与导出", "status": "beta"},
     "param-swap": {"group": "参数与族", "status": "beta"},
