@@ -16,7 +16,8 @@ public class StairQuickCommand : KitCommand
         var ts = c.Types<StairsType>().ToList(); if (ts.Count == 0) throw new KitException("项目里没有楼梯类型。");
         var a = new Ask(Title, "填完后在平面里点两下：先点楼梯间的一个角（起步这一侧的内墙角），再点梯段往前走的方向。楼梯放在前进方向的左侧或右侧。", "stair-quick")
             .Choice("kind", "形式", new[] { "双跑平行楼梯", "单跑直楼梯" }).Choice("t", "楼梯类型", ts.Select(K.TypeName).ToList()).Choice("b", "从标高", nm, i0).Choice("u", "到标高", nm, i0 + 1).Bool("each", "中间每层各建一部（不勾就只建一部通到顶）", true)
-            .Num("w", "梯段宽 mm", 1200, 300).Num("well", "梯井宽 mm（双跑）", 100, 0).Num("land", "休息平台深 mm（双跑）", 1200, 300).Num("start", "第一级离点选的墙角 mm", 1200, 0).Num("tread", "踏面宽 mm", 280, 100).Num("rise", "踢面最高 mm", 165, 50, 300).Choice("side", "楼梯在前进方向的", new[] { "右侧", "左侧" }).Bool("rail", "带栏杆", true);
+            .Num("w", "梯段宽 mm", 1200, 300).Num("well", "梯井宽 mm（双跑）", 100, 0).Num("land", "休息平台深 mm（双跑）", 1200, 300).Num("start", "第一级离点选的墙角 mm", 1200, 0).Num("tread", "踏面宽 mm", 280, 100).Num("rise", "踢面最高 mm", 165, 50, 300).Choice("side", "楼梯在前进方向的", new[] { "右侧", "左侧" }).Bool("rail", "带栏杆", true)
+            .Preview(x => StairPreview.Make(x.I("kind") == 0, (lv[x.B("each") ? Math.Min(x.I("b") + 1, lv.Count - 1) : x.I("u")].ProjectElevation - lv[x.I("b")].ProjectElevation) * K.Mm, x.N("w"), x.N("well"), x.N("land"), x.N("start"), x.N("tread"), x.N("rise"), x.I("side") == 0, x.B("rail")));
         if (!a.Show()) return; int b = a.I("b"), u = a.I("u"); if (u <= b) throw new KitException("终点标高要高于起点标高。"); bool two = a.I("kind") == 0;
         XYZ o = c.PickPoint("点楼梯间起步一侧的墙角").Flat(), q = c.PickPoint("点前进方向上的一点").Flat(); if (o.DistanceTo(q) < 0.1) throw new KitException("两点太近。");
         XYZ f = (q - o).Normalize(), s = a.I("side") == 0 ? f.Left().Negate() : f.Left(); double w = K.Ft(a.N("w")), well = K.Ft(a.N("well")), td = K.Ft(a.N("tread")), land = K.Ft(a.N("land")); XYZ p0 = o + f * K.Ft(a.N("start"));

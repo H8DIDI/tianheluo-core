@@ -4,7 +4,7 @@ name: ui-shots
 # 改了 python-src/_shared 或 tests/AdvUiShots 时跑；截图在 artifact 里。
 on:
   pull_request:
-    paths: ["python-src/_shared/**", "python-src/hanger-auto/**", "tests/AdvUiShots/**", ".github/workflows/ui-shots.yml"]
+    paths: ["python-src/_shared/**", "python-src/hanger-auto/**", "tests/AdvUiShots/**", "plugins/_shared/Kit/**", "plugins/*/*Preview.cs", "tests/KitPreviewShots/**", ".github/workflows/ui-shots.yml"]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,12 @@ jobs:
         run: |
           echo {"runtimeOptions":{"rollForward":"Major","frameworks":[{"name":"Microsoft.NETCore.App","version":"8.0.0"},{"name":"Microsoft.WindowsDesktop.App","version":"8.0.0"}],"configProperties":{"Microsoft.NETCore.DotNetHostPolicy.SetAppPaths":true}}}> ipy\net8.0\ipy.runtimeconfig.json
           dotnet ipy\net8.0\ipy.dll -X:FullFrames tests\AdvUiShots\shots.py "%CD%" "%CD%\shots8"
+      - name: C# parameter window and 3D previews
+        if: success() || failure()
+        shell: cmd
+        run: |
+          dotnet build tests\KitPreviewShots -c Release -v:q -nologo || exit /b 1
+          tests\KitPreviewShots\bin\Release\net48\KitPreviewShots.exe "%CD%\shotsKit"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:

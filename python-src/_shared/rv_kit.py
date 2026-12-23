@@ -426,6 +426,134 @@ def rk_yes(msg, title):
     return forms.alert(msg, title=title, yes=True, no=True, ok=False)
 
 
+def _rk_plan_path(title):
+    from System import Environment
+    docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+    name = ''.join('_' if ch in '\\/:*?"<>|· ' else ch for ch in title).strip('_') or 'plugin'
+    return _rk_os.path.join(docs, 'KaifaTools', '参数方案', name + '.json')
+
+
+def _rk_plan_load(path):
+    try:
+        with _rk_io.open(path, 'r', encoding='utf-8') as fp:
+            d = _rk_json.load(fp)
+        return dict((k, v) for k, v in d.items() if isinstance(v, dict))
+    except Exception:
+        return {}
+
+
+def _rk_plan_save(path, data):
+    folder = _rk_os.path.dirname(path)
+    if folder and not _rk_os.path.isdir(folder):
+        _rk_os.makedirs(folder)
+    with _rk_io.open(path, 'w', encoding='utf-8') as fp:
+        fp.write('%s' % _rk_json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def _rk_plans(f, title, ctl, x, y):
+    """设置窗左下角的「参数方案」按钮：存、选用、删除、导入、导出，还能还原成打开时的值。"""
+    path = _rk_plan_path(title)
+
+    def read():
+        return dict((k, bool(c.Checked) if kind == 'check' else c.Text) for k, (kind, c) in ctl.items())
+
+    def fill(d):
+        miss = []
+        for k, (kind, c) in ctl.items():
+            if k not in d:
+                continue
+            if kind == 'check':
+                c.Checked = bool(d[k])
+            elif kind == 'combo':
+                i = [('%s' % z) for z in c.Items]
+                if ('%s' % d[k]) in i:
+                    c.SelectedIndex = i.index('%s' % d[k])
+                else:
+                    miss.append('%s' % d[k])
+            else:
+                c.Text = '%s' % d[k]
+        if miss:
+            WF.MessageBox.Show(f, '当前项目里没有这些选项，保持原样：\n' + '\n'.join(miss[:8]), title)
+
+    def store(d):
+        try:
+            _rk_plan_save(path, d)
+        except Exception as ex:
+            WF.MessageBox.Show(f, '方案没存成：%s' % ex, title)
+
+    def save(*_a):
+        r = rk_form(title, '给这套参数起个名字，同名的会覆盖。', [('n', '方案名称', 'text', '')], '保存')
+        n = (r or {}).get('n', '').strip()
+        if n:
+            d = _rk_plan_load(path)
+            d[n] = read()
+            store(d)
+
+    def drop(n):
+        if WF.MessageBox.Show(f, '删除方案「%s」？窗口里现在的参数不变。' % n, title, WF.MessageBoxButtons.YesNo) == WF.DialogResult.Yes:
+            d = _rk_plan_load(path)
+            d.pop(n, None)
+            store(d)
+
+    def bring(*_a):
+        dlg = WF.OpenFileDialog()
+        dlg.Title = '导入参数方案'
+        dlg.Filter = '参数方案 (*.json)|*.json'
+        if dlg.ShowDialog(f) != WF.DialogResult.OK:
+            return
+        got = dict((n, v) for n, v in _rk_plan_load(dlg.FileName).items() if set(ctl) & set(v))
+        if not got:
+            WF.MessageBox.Show(f, '这个文件里没有本窗口的参数方案。', title)
+            return
+        d = _rk_plan_load(path)
+        d.update(got)
+        store(d)
+
+    def send(*_a):
+        dlg = WF.SaveFileDialog()
+        dlg.Title = '导出全部参数方案'
+        dlg.Filter = '参数方案 (*.json)|*.json'
+        dlg.FileName = _rk_os.path.basename(path)
+        if dlg.ShowDialog(f) == WF.DialogResult.OK:
+            try:
+                _rk_plan_save(dlg.FileName, _rk_plan_load(path))
+            except Exception as ex:
+                WF.MessageBox.Show(f, '没导出成：%s' % ex, title)
+
+    first = read()
+    b = ui_btn(f, '参数方案 ▾', x, y, 104, 30)
+    m = WF.ContextMenuStrip()
+
+    def item(owner, text, fn, on=True):
+        it = WF.ToolStripMenuItem(text)
+        it.Enabled = on
+        if fn is not None:
+            it.Click += lambda *_a: fn()
+        owner.Add(it)
+        return it
+
+    def pop(*_a):
+        m.Items.Clear()
+        plans = _rk_plan_load(path)
+        names = sorted(n for n in plans if set(ctl) & set(plans[n]))
+        for n in names:
+            item(m.Items, n, lambda n=n: fill(plans[n]))
+        if names:
+            m.Items.Add(WF.ToolStripSeparator())
+        item(m.Items, '把现在的参数存为方案…', save)
+        if names:
+            sub = item(m.Items, '删除方案', None)
+            for n in names:
+                item(sub.DropDownItems, n, lambda n=n: drop(n))
+        item(m.Items, '导入…', bring)
+        item(m.Items, '导出全部…', send, bool(plans))
+        m.Items.Add(WF.ToolStripSeparator())
+        item(m.Items, '还原成打开时的值', lambda: fill(first))
+        m.Show(b, SD.Point(0, b.Height))
+    b.Click += pop
+    return m
+
+
 def rk_form(title, intro, fields, ok='确定'):
     """简单设置窗。fields: [(键, 标签, 类型, 初值, 候选)]，类型 text / combo（只能选）/ edit（可选可填）/ check / memo（多行）。
     返回 {键: 值}（文字或布尔），取消返回 None。"""
@@ -477,6 +605,8 @@ def rk_form(title, intro, fields, ok='确定'):
     q = ui_btn(f, '取消', 416, y + 8, 110, 30)
     q.DialogResult = WF.DialogResult.Cancel
     f.CancelButton = q
+    if len(ctl) >= 3:
+        _rk_plans(f, title, ctl, 14, y + 8)
     if not any(k == 'memo' for k, _ in ctl.values()):
         f.AcceptButton = b
     f.ClientSize = SD.Size(540, y + 50)
