@@ -1,0 +1,15 @@
+{
+  "id": "sun-study",
+  "name": "日照时数与阴影",
+  "version": "0.1.0",
+  "description": "算每扇外窗大寒日或冬至日能晒几小时，把场地按日照时数着色，或者画出各时刻的影子轮廓。\n周边建筑可以是体量、常规模型或链接模型，都会当遮挡物。",
+  "category": "场地与道路",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SunStudy.dll",
+  "entry": "KaifaTools.Commands.SunStudyCommand",
+  "glyph": "日",
+  "color": "#F59E0B",
+  "author": "didi",
+  "license": "MIT"
+}

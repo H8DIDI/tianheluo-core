@@ -1,0 +1,15 @@
+{
+  "id": "elec-calc",
+  "name": "回路负荷与电缆选型",
+  "version": "0.1.0",
+  "description": "读模型里的电力回路，算计算电流、断路器、电缆截面和电压降，能把电缆规格写回回路参数。\n同时看载流量、电压降和末端接地故障灵敏度，告诉你截面是由哪一条定的。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ElecCalc.dll",
+  "entry": "KaifaTools.Commands.ElecCalcCommand",
+  "glyph": "缆",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}
