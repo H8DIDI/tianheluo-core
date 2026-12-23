@@ -176,11 +176,20 @@ KIND_TEXT = {"elbow": "修剪/延伸后加弯头", "tee": "支管接到主管中
 # Revit
 # ============================================================
 import clr
+clr.AddReference('RevitAPI')
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
 import System
 from System.Collections.Generic import List
-from pyrevit import revit, DB, forms
+from pyrevit import revit, DB, UI, forms
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "管线自动连接"
 FT = 304.8
@@ -375,13 +384,12 @@ def main():
     if len(mep) < 2:
         forms.alert("请先选中至少两根直的管道 / 风管 / 桥架 / 线管（软管、弧形管不处理），再运行。", title=TITLE)
         return
-    s = forms.ask_for_string(default="3000", prompt="多根时自动配对：端头离另一根管多远以内才连（mm）：", title=TITLE)
-    if s is None:
+    c = rk_ask("pipe-connect", TITLE, "已选 %d 根管线。两根时直接连，多根时自动配对。" % len(mep), [
+        ("gap", "多远以内才配对（毫米）", "text", "3000"), ("tol", "轴线允许错开（毫米）", "text", "10"),
+        ("end", "端头范围（毫米）", "text", "300")], {"gap": (1, 100000), "tol": (0.1, 500), "end": (0, 10000)}, "下一步")
+    if c is None:
         return
-    try:
-        max_gap = float(s) / FT
-    except Exception:
-        max_gap = 3000 / FT
+    max_gap = c["gap"] / FT
     byid = dict((thl_eid(e.Id), e) for e in mep)
     items = []
     for e in mep:
@@ -394,7 +402,7 @@ def main():
     if not pairs:
         forms.alert("没有找到能配对的管线：每根管的空端头离别的管都超过 {:.0f} mm，或端头都已经接了东西。".format(max_gap * FT), title=TITLE)
         return
-    tol, end_tol = 10.0 / FT, 300.0 / FT
+    tol, end_tol = c["tol"] / FT, c["end"] / FT
     jobs = []
     for ia, ib in pairs:
         a, b = byid[ia], byid[ib]

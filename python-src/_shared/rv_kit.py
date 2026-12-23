@@ -629,6 +629,33 @@ def rk_num(s, name, lo=None, hi=None):
     return v
 
 
+def rk_ask(name, title, intro, fields, nums=None, ok='确定', fresh=()):
+    """rk_form 加上记住上次的值和数字校验。name 是设置文件名；nums {键: (最小, 最大)}，这些键返回数字，
+    填错时提示并回到窗口，已填的不丢；fresh 里的键每次都用初值，不沿用上次的。取消返回 None。"""
+    nums = nums or {}
+    old = rk_load(name, {})
+    fields = [list(x) for x in fields]
+    for x in fields:
+        if x[0] in old and x[0] not in fresh and (x[2] != 'combo' or old[x[0]] in ['%s' % q for q in x[4]]):
+            x[3] = old[x[0]]
+    while True:
+        v = rk_form(title, intro, fields, ok)
+        if v is None:
+            return None
+        out = dict(v)
+        for x in fields:
+            x[3] = v[x[0]]
+            if x[0] in nums and out is not None:
+                n = rk_num(v[x[0]], x[1], *nums[x[0]])
+                if n is None:
+                    out = None
+                else:
+                    out[x[0]] = n
+        if out is not None:
+            rk_save(name, v)
+            return out
+
+
 def rk_table(title, intro, headers, rows, actions, checked=False, size=(980, 620)):
     """带搜索的勾选表。rows: [(单元格列表, 对象)]；actions: 按钮文字列表。
     点表头排序；双击一行 = 只对这一行执行第一个按钮。返回 (按钮文字, [勾选的对象])，关窗返回 (None, [])。

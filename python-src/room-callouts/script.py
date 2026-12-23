@@ -27,11 +27,21 @@ def unique_name(base, taken):
 # ============================================================
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "房间放大平面批量建"
+NO_TPL = "（不套样板）"
 
 
 def room_label(r):
@@ -57,23 +67,15 @@ def main():
         if not picked:
             return
         rooms = [r for r in allr if room_label(r) in picked]
-    s = forms.ask_for_string(default="500", prompt="四周外扩（毫米）", title=TITLE)
-    try:
-        off = float(s) / 304.8
-    except Exception:
-        return
-    s = forms.ask_for_string(default="50", prompt="放大平面比例 1:", title=TITLE)
-    try:
-        scale = int(s)
-    except Exception:
-        return
     tpls = [v for v in DB.FilteredElementCollector(doc).OfClass(DB.ViewPlan) if v.IsTemplate]
-    tpl = None
-    if tpls:
-        tn = forms.SelectFromList.show(["（不套样板）"] + sorted(v.Name for v in tpls), title="套用视图样板", button_name="生成")
-        if not tn:
-            return
-        tpl = ([v for v in tpls if v.Name == tn] or [None])[0]
+    c = rk_ask("room-callouts", TITLE, "给 %d 个房间各建一张放大平面。视图名里的 {房间} 会换成编号和名称。" % len(rooms), [
+        ("off", "四周外扩（毫米）", "text", "500"), ("scale", "比例 1:", "edit", "50", ["10", "20", "25", "30", "50", "100"]),
+        ("tpl", "视图样板", "combo", NO_TPL, [NO_TPL] + sorted(v.Name for v in tpls)),
+        ("name", "视图名", "text", "{房间}-放大平面")], {"off": (0, 100000), "scale": (1, 10000)}, "生成")
+    if c is None:
+        return
+    off, scale = c["off"] / RK_FT, int(c["scale"])
+    tpl = ([v for v in tpls if v.Name == c["tpl"]] or [None])[0]
     taken = set(v.Name for v in DB.FilteredElementCollector(doc).OfClass(DB.View))
     z = plan.GenLevel.Elevation if plan.GenLevel is not None else 0.0
     made, bad = 0, []
@@ -90,7 +92,7 @@ def main():
                 bad.append(room_label(r))
                 continue
             try:
-                v.Name = unique_name("{}-放大平面".format(room_label(r)), taken)
+                v.Name = unique_name(rk_view_name((c["name"].strip() or "{房间}-放大平面").replace("{房间}", room_label(r))), taken)
                 v.Scale = scale
                 if tpl is not None:
                     v.ViewTemplateId = tpl.Id

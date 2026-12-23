@@ -191,13 +191,23 @@ import io
 import os
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, UI, forms
+import System
+import System.Windows.Forms as WF
+import System.Drawing as SD
 from System.Collections.Generic import List
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/ui_kit.py
+# @include _shared/rv_kit.py
 
 TITLE = "测量点生成地形"
 FT_M = 0.3048
+PLACES = ["按项目共享坐标落位（测量坐标原样对上）", "平移到项目原点附近（只保留相对位置）"]
 
 
 def read_text(path):
@@ -288,20 +298,16 @@ def main():
             s = set(outl)
             pts = [p for p in pts if p[0] not in s]
             dropped += ["%s 高程离群" % n for n in outl]
-    cell_s = forms.ask_for_string(default="0", prompt="共 %d 个点。按多大的格子抽稀（米，0 = 不抽稀，点上万时建议 2~5）：" % len(pts), title=TITLE)
-    if cell_s is None:
-        return
-    try:
-        cell = float(cell_s)
-    except ValueError:
-        forms.alert("格子大小要填数字。", title=TITLE)
+    c = rk_ask("survey-topo", TITLE, "共 %d 个点。项目还没设共享坐标时，落位选「平移到项目原点附近」，否则地形会离原点几千公里。" % len(pts), [
+        ("cell", "抽稀格子（米，0 = 不抽）", "edit", "0", ["0", "1", "2", "5", "10"]), ("place", "怎么放进模型", "combo", PLACES[0], PLACES),
+        ("dz", "高程统一加（米，可负）", "text", "0")], {"cell": (0, 10000), "dz": (-10000, 10000)}, "下一步", ("dz",))
+    if c is None:
         return
     before = len(pts)
-    pts = thin_grid(pts, cell)
-    place = forms.CommandSwitchWindow.show(["按项目共享坐标落位（测量坐标原样对上）", "平移到项目原点附近（只保留相对位置）"],
-                                           message="怎么放进模型？\n项目还没设共享坐标时，选第二项，否则地形会离原点几千公里。")
-    if not place:
-        return
+    pts = thin_grid(pts, c["cell"])
+    if c["dz"]:
+        pts = [(p[0], p[1], p[2], p[3] + c["dz"]) for p in pts]
+    place = c["place"]
     e0, e1, n0, n1, z0, z1 = bounds(pts)
     if place.startswith("按项目"):
         inv = doc.ActiveProjectLocation.GetTotalTransform()     # 共享 → 内部
