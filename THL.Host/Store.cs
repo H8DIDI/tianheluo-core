@@ -183,7 +183,7 @@ public static class Store
 #endif
     }
     /// <summary>进程里已加载的 RevitAPI 的主版本号（Revit 在加载外部应用之前就加载了它）；不在 Revit 里返回 0。
-    /// 按名字找而不是 typeof(…)：Store.cs 也被单元测试和 AutoCAD 宿主编译，那里没有 RevitAPI 引用。</summary>
+    /// 按名字找而不是 typeof(…)：Store.cs 也被单元测试编译，那里没有 RevitAPI 引用。</summary>
     static int RevitApiMajor()
     {
         foreach (var a in AppDomain.CurrentDomain.GetAssemblies())

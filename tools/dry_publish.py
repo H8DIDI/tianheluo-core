@@ -1,6 +1,6 @@
 """上架演练：用一把临时私钥，把 auto_publish.json 里的插件发布到网站仓库的副本，跑完 check_site。
 不碰线上，不需要真正的签名密钥。用法：python tools/dry_publish.py <tianheluo-web 目录>
-三类插件（Python、C#、AutoCAD）都走一遍，版本没变的会跳过。
+两类插件（Python、C#）都走一遍，版本没变的会跳过。
 （需要 pip install cryptography markdown 和 .NET SDK 8）"""
 import os, pathlib, shutil, subprocess, sys, tempfile
 
@@ -20,15 +20,14 @@ def main(web):
     os.environ["THL_SITE_DIR"] = str(site)
     sys.path.insert(0, str(ROOT / "tools"))
     os.chdir(ROOT)
-    import thl_sign, ci_publish_python, ci_publish_dotnet, ci_publish_acad
+    import thl_sign, ci_publish_python, ci_publish_dotnet
     kid = thl_sign.kid_of(thl_sign.load_private().public_key())
     try:
-        for c in (ci_publish_python, ci_publish_dotnet, ci_publish_acad):
+        for c in (ci_publish_python, ci_publish_dotnet):
             c.host_kid = lambda *a, **k: kid      # 临时钥匙冒充宿主公钥，只为走通流程
             c.main()
     finally:
-        for d in ("dist_auto", "dist_auto_acad"):
-            shutil.rmtree(ROOT / d, ignore_errors=True)
+        shutil.rmtree(ROOT / "dist_auto", ignore_errors=True)
     r = subprocess.run([sys.executable, "-W", "ignore", "tools/check_site.py"], cwd=site)
     print("网站副本：" + str(site))
     sys.exit(r.returncode)
