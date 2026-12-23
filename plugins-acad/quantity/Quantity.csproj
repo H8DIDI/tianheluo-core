@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- 长度面积统计：按图层、管径等汇总长度和面积，标注面积，数字求和。 -->
-  <PropertyGroup><AssemblyName>ThlQuantity</AssemblyName><RootNamespace>Thl.Acad.Qty</RootNamespace></PropertyGroup>
-</Project>

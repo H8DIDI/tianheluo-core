@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- 编号与坐标：自动编号、坐标标注、表格导点、桩号标注。和「井信息提取」配套。 -->
-  <PropertyGroup><AssemblyName>ThlPointMark</AssemblyName><RootNamespace>Thl.Acad.Points</RootNamespace></PropertyGroup>
-</Project>

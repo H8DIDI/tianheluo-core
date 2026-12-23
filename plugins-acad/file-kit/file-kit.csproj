@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AssemblyName>ThlFileKit</AssemblyName><RootNamespace>Thl.Acad.FileKit</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
-  <ItemGroup>
-    <Compile Include="..\_tool\*.cs" />
-  </ItemGroup>
-</Project>

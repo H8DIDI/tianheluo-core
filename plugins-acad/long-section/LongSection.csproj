@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- 管道纵断面：照 Excel 里的井号、桩号、标高、管径画纵断面图，不做水力计算。 -->
-  <PropertyGroup><AssemblyName>ThlLongSection</AssemblyName><RootNamespace>Thl.Acad.LongSec</RootNamespace></PropertyGroup>
-</Project>

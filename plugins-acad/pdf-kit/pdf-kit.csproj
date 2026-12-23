@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AssemblyName>ThlPdfKit</AssemblyName><RootNamespace>Thl.Acad.PdfKit</RootNamespace><NoWarn>$(NoWarn);CS8632;NU1701</NoWarn><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
-  <ItemGroup>
-    <Compile Include="..\_tool\*.cs" />
-    <PackageReference Include="PDFsharp" Version="1.50.5147" />
-  </ItemGroup>
-</Project>

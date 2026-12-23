@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- 图框批量打印：识别图里的图框，逐个打成 PDF 或送打印机；也能按图框拆成单个 DWG。原图不改。 -->
-  <PropertyGroup><AssemblyName>ThlFramePlot</AssemblyName><RootNamespace>Thl.Acad.Frames</RootNamespace></PropertyGroup>
-</Project>

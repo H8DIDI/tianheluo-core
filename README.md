@@ -110,7 +110,6 @@ Start from the [example plugins](https://github.com/H8DIDI/tianheluo-web/tree/ma
 | Self-update and rollback | [`Update.cs`](THL.Host/Update.cs), [`apply-update.ps1`](THL.Host/apply-update.ps1) |
 | MCP server | [`THL.Host/Mcp/`](THL.Host/Mcp) |
 | Revit 2018 to 2024 build (.NET Framework 4.7.2) | [`THL.Host2020/`](THL.Host2020) |
-| AutoCAD host, early version | [`THL.Acad/`](THL.Acad), [`plugins-acad/`](plugins-acad) |
 | Website and store front end | [tianheluo-web](https://github.com/H8DIDI/tianheluo-web) |
 
 <details>
@@ -125,7 +124,7 @@ dotnet build THL.Host/THL.Host.csproj -c Release           # Revit 2025-2026
 python tools/make_installer.py                             # dist/THL-Host.zip
 ```
 
-The [Chinese README](README.zh-CN.md) covers the setup program, the full plugin build and AutoCAD.
+The [Chinese README](README.zh-CN.md) covers the setup program and the full plugin build.
 
 </details>
 

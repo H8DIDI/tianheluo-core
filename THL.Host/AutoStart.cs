@@ -1,4 +1,3 @@
-#if !THL_ACAD
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
@@ -91,4 +90,3 @@ internal static class AutoStart
         App.Log($"随启动：{id} 出错，已关掉它的随启动：{why}");
     }
 }
-#endif

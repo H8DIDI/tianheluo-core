@@ -10,11 +10,7 @@ namespace THL.Host;
 /// <summary>插件中心：搜索 / 运行 / 安装 / 更新 / 停用 / 卸载。纯代码构建的深色窗口。</summary>
 public sealed class LauncherWindow : Window
 {
-#if THL_ACAD
-    const string AppName = "AutoCAD";
-#else
     const string AppName = "Revit";
-#endif
     /// <summary>用户选择「运行」的插件；窗口关闭后由 OpenLauncher 执行。</summary>
     public Installed? RunTarget { get; private set; }
     /// <summary>连点 Logo 5 次：关窗后由 OpenLauncher 启动彩蛋（需要 Revit API 上下文）。</summary>
@@ -83,9 +79,7 @@ public sealed class LauncherWindow : Window
         var topRow = new DockPanel();
         DockPanel.SetDock(logo, Dock.Left);
         topRow.Children.Add(logo); topRow.Children.Add(searchGrid);
-#if !THL_ACAD
         AttachEgg(logo);
-#endif
         top.Child = topRow;
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
 
@@ -263,7 +257,6 @@ public sealed class LauncherWindow : Window
         sortBtn.Click += (_, _) => ShowSortDialog();
         DockPanel.SetDock(sortBtn, Dock.Right);
         head.Children.Add(sortBtn);
-#if !THL_ACAD
         int over = all.Count(p => p.Enabled) - Store.MaxSlots;
         if (over > 0)
         {
@@ -275,7 +268,6 @@ public sealed class LauncherWindow : Window
             DockPanel.SetDock(tip, Dock.Left);
             head.Children.Add(tip);
         }
-#endif
         _list.Children.Add(head);
 
         AddRows(items, p =>
@@ -283,11 +275,7 @@ public sealed class LauncherWindow : Window
             var pid = p.Manifest.Id;
             var run = MakeButton("运行", true); run.IsEnabled = p.Enabled; run.Click += (_, _) => Run(p);
             var toggle = MakeButton(p.Enabled ? "停用" : "启用", false);
-#if THL_ACAD
-            toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。"); App.SyncRibbon(); Render(); };
-#else
             toggle.Click += (_, _) => { Store.SetEnabled(p.Manifest.Id, !p.Enabled); Flash("已" + (p.Enabled ? "停用" : "启用") + "「" + p.Manifest.Name + "」。关闭插件中心后功能区按钮跟着更新。"); Render(); };
-#endif
             var del = MakeButton("卸载", false);
             del.Click += (_, _) =>
             {
@@ -459,11 +447,7 @@ public sealed class LauncherWindow : Window
             {
                 var meta = new Dictionary<string, string>
                 {
-#if THL_ACAD
-                    ["product"] = "acad-host",
-#else
                     ["product"] = "revit-host",
-#endif
                     ["version"] = HostUpdater.Current.ToString(),
                 };
                 await Store.SendFeedbackAsync(em, m, meta);
@@ -743,7 +727,6 @@ public sealed class LauncherWindow : Window
 
     void Flash(string text) => _status.Text = text;
 
-#if !THL_ACAD
     // ---------- 彩蛋：连点 Logo 5 次进入「像素空战」（同时是跨版本 API 自检） ----------
     const int EggClicks = 5;
     int _eggCount;
@@ -782,7 +765,6 @@ public sealed class LauncherWindow : Window
         };
         Closed += (_, _) => bubble.IsOpen = false;
     }
-#endif
 
     // ---------- 控件工厂 ----------
     void StyleTab(Button b, string text)

@@ -46,9 +46,7 @@ public static class HostUpdater
 {
     public static Version Current => Norm(typeof(HostUpdater).Assembly.GetName().Version ?? new Version(0, 0, 0));
     /// <summary>当前宿主是哪套编译：Revit 2026.5+ 是 net10，Revit 2025 和 2026.0~2026.4 是 net8，2018~2024 是 net472。</summary>
-#if THL_ACAD
-    public static string Build => "acad"; // AutoCAD 宿主：一个更新包同时含 net48 和 net8 两套
-#elif NETFRAMEWORK
+#if NETFRAMEWORK
     public static string Build => "net472"; // Revit 2018 ~ 2024 宿主（一套编译通用）
 #else
     public static string Build => Environment.Version.Major >= 10 ? "net10" : "net8";
@@ -58,13 +56,8 @@ public static class HostUpdater
     static string PendingPath => Path.Combine(UpdatesDir, "pending.json");
     /// <summary>宿主 DLL 所在目录（…\Addins\2026\THL）。</summary>
     public static string HostDir => Path.GetDirectoryName(typeof(HostUpdater).Assembly.Location)!;
-#if THL_ACAD
-    /// <summary>AutoCAD：THL.bundle 目录（DLL 在 THL.bundle\Contents\net8 或 net48）。</summary>
-    public static string TargetDir => Directory.GetParent(HostDir)!.Parent!.FullName;
-#else
     /// <summary>.addin 所在目录（…\Addins\2026）。</summary>
     public static string TargetDir => Directory.GetParent(HostDir)!.FullName;
-#endif
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -120,17 +113,9 @@ public static class HostUpdater
                     e.ExtractToFile(dest, true);
                 }
             }
-#if THL_ACAD
-            // AutoCAD 更新包 = 整个 THL.bundle 的内容：PackageContents.xml + Contents\net48\ + Contents\net8\
-            var dll = Path.Combine(staging, "Contents", AcadInfo.Fx, "THL.Acad.dll");
-            if (!File.Exists(dll) || !File.Exists(Path.Combine(staging, "PackageContents.xml"))
-                || !File.Exists(Path.Combine(staging, "Contents", "net48", "THL.Acad.dll")) || !File.Exists(Path.Combine(staging, "Contents", "net8", "THL.Acad.dll")))
-                throw new InvalidDataException("更新包内容不完整（缺少 PackageContents.xml 或 net48/net8 的 THL.Acad.dll）");
-#else
             var dll = Path.Combine(staging, "THL", "THL.Host.dll");
             if (!File.Exists(dll) || !File.Exists(Path.Combine(staging, "THL.addin")))
                 throw new InvalidDataException("更新包内容不完整（缺少 THL.Host.dll 或 THL.addin）");
-#endif
             var asmVer = Norm(AssemblyName.GetAssemblyName(dll).Version ?? new Version(0, 0, 0));
             if (asmVer != Norm(Version.Parse(rel.Version)))
                 throw new InvalidDataException($"更新包里的程序版本（{asmVer}）与 host.json 声明（{rel.Version}）不一致");
@@ -139,11 +124,7 @@ public static class HostUpdater
 
         var pending = new PendingUpdate { Version = rel.Version, Build = Build, Staging = staging, Created = DateTime.UtcNow.ToString("o") };
         File.WriteAllText(PendingPath, JsonSerializer.Serialize(pending, Json));
-#if THL_ACAD
-        progress?.Invoke($"v{rel.Version} 已下载，关闭 AutoCAD 后自动安装。");
-#else
         progress?.Invoke($"v{rel.Version} 已下载，关闭 Revit 后自动安装。");
-#endif
         return pending;
     }
 
@@ -222,18 +203,10 @@ public static class HostUpdater
     {
         try
         {
-#if THL_ACAD
-            // 备份在 THL.bundle 旁边：…\ApplicationPlugins\THL.bundle.old-<时间>
-            foreach (var d in Directory.GetDirectories(Path.GetDirectoryName(targetDir)!, Path.GetFileName(targetDir) + ".old-*").OrderByDescending(x => x, StringComparer.Ordinal))
-            {
-                var dll = Path.Combine(d, "Contents", AcadInfo.Fx, "THL.Acad.dll");
-                if (!File.Exists(dll) || !File.Exists(Path.Combine(d, "PackageContents.xml"))) continue;
-#else
             foreach (var d in Directory.GetDirectories(targetDir, "THL.old-*").OrderByDescending(x => x, StringComparer.Ordinal))
             {
                 var dll = Path.Combine(d, "THL.Host.dll");
                 if (!File.Exists(dll) || !File.Exists(Path.Combine(d, "THL.addin"))) continue;
-#endif
                 Version v;
                 try { v = Norm(AssemblyName.GetAssemblyName(dll).Version ?? new Version(0, 0, 0)); } catch { continue; }
                 if (v < Current) return (d, v.ToString(3));
@@ -262,11 +235,7 @@ public static class HostUpdater
         foreach (var f in Directory.GetFiles(backupDir, "*", SearchOption.AllDirectories))
         {
             var rel = f.Substring(backupDir.TrimEnd(Path.DirectorySeparatorChar).Length + 1);
-#if THL_ACAD
-            var dest = Path.Combine(staging, rel);
-#else
             var dest = rel == "THL.addin" ? Path.Combine(staging, rel) : Path.Combine(staging, "THL", rel);
-#endif
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Copy(f, dest, true);
         }

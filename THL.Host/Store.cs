@@ -13,14 +13,7 @@ public sealed class Manifest
     [JsonPropertyName("version")] public string Version { get; set; } = "0.0.0";
     [JsonPropertyName("description")] public string Description { get; set; } = "";
     [JsonPropertyName("category")] public string Category { get; set; } = "";
-#if THL_ACAD
-    /// <summary>AutoCAD 宿主：支持的 AutoCAD 版本（"2018+"、"2025-2026"），写在 plugin.json 的 acad 字段。没写 = 不是 AutoCAD 插件。</summary>
-    [JsonPropertyName("acad")] public string Revit { get; set; } = "";
-    /// <summary>在应用级运行（CommandFlags.Session）：插件要打开、切换或关闭图纸时写 true。改当前图时插件要自己 LockDocument。</summary>
-    [JsonPropertyName("session")] public bool Session { get; set; }
-#else
     [JsonPropertyName("revit")] public string Revit { get; set; } = "2026";
-#endif
     /// <summary>插件所需的宿主接口版本（缺省 1）。高于宿主支持的版本时拒绝安装/运行，而不是悄悄出错。</summary>
     [JsonPropertyName("hostApi")] public int HostApi { get; set; } = 1;
     /// <summary>主 DLL 文件名（在插件目录内）</summary>
@@ -49,12 +42,7 @@ public sealed class Installed
     public Manifest Manifest { get; init; } = new();
     public string Dir { get; init; } = "";
     public bool Enabled { get; set; } = true;
-#if THL_ACAD
-    /// <summary>AutoCAD 插件包里按运行时分两份：net48\（2018~2024）、net8\（2025+）。</summary>
-    public string DllPath => Path.Combine(Dir, AcadInfo.Fx, Manifest.Dll);
-#else
     public string DllPath => Path.Combine(Dir, Manifest.Dll);
-#endif
     public string MainFile => Manifest.IsPython ? Manifest.Script : Manifest.Dll;
 }
 
@@ -81,11 +69,7 @@ public sealed class CatalogItem
     [JsonPropertyName("author")] public string Author { get; set; } = "";
     public bool IsCommunity => string.Equals(Tier, "community", StringComparison.OrdinalIgnoreCase);
     /// <summary>支持的 Revit 版本，写法同 plugin.json 的 revit（"2020"、"2020,2026"、"2020-2026"、"2024+"）。缺省按 2026。</summary>
-#if THL_ACAD
-    [JsonPropertyName("acad")] public string Revit { get; set; } = "";
-#else
     [JsonPropertyName("revit")] public string Revit { get; set; } = "2026";
-#endif
     /// <summary>一句话看懂：【动作】对象 → 结果（网站 content/plugins/&lt;id&gt;.json 写的，清单里带下来）。</summary>
     [JsonPropertyName("pitch")] public Pitch? Pitch { get; set; }
     /// <summary>改名前的旧名字：搜旧名也能搜到。</summary>
@@ -151,12 +135,7 @@ public static class Store
         var env = Environment.GetEnvironmentVariable("THL_HOME");
         if (!string.IsNullOrEmpty(env)) return env!;
         var baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo");
-#if THL_ACAD
-        // AutoCAD 宿主：独立的数据目录（AutoCAD 插件和 Revit 插件互不相通）
-        return Path.Combine(baseDir, "AutoCAD");
-#else
         return HostRevitYear == 2026 ? baseDir : Path.Combine(baseDir, "Revit" + HostRevitYear);
-#endif
     }
     public static string PluginsDir => Path.Combine(Root, "plugins");
     static string ConfigPath => Path.Combine(Root, "config.json");
@@ -165,16 +144,11 @@ public static class Store
 
     public sealed class Config
     {
-#if THL_ACAD
-        [JsonPropertyName("catalogUrl")] public string CatalogUrl { get; set; } = "https://tianheluo.com/pluginsacad.json";
-        [JsonPropertyName("hostUpdateUrl")] public string HostUpdateUrl { get; set; } = "https://tianheluo.com/hostacad.json";
-#else
         // 商店清单按运行时分两份：.NET Framework（Revit 2018~2024）一份，.NET 8/10（Revit 2025、2026）一份；
         // 清单里每个插件写了适用的 Revit 年份，宿主再按当前年份过滤，所以同一份清单可以给多个年份用。
         [JsonPropertyName("catalogUrl")] public string CatalogUrl { get; set; } = DefaultCatalogUrl;
         /// <summary>宿主最新版本信息（可改成本地路径或内网地址，便于离线/测试）。</summary>
         [JsonPropertyName("hostUpdateUrl")] public string HostUpdateUrl { get; set; } = DefaultHostUpdateUrl;
-#endif
         [JsonPropertyName("disabled")] public List<string> Disabled { get; set; } = new();
         /// <summary>用户打开了「随 Revit 启动」的插件 id；出错被关掉的记在 startupErrors（id → 原因）。</summary>
         [JsonPropertyName("startup")] public List<string> Startup { get; set; } = new();
@@ -188,22 +162,11 @@ public static class Store
     /// <summary>服务端 API 根地址（去掉结尾斜杠）。</summary>
     public static string ApiBase => LoadConfig().ApiBase.TrimEnd('/');
 
-#if THL_ACAD
-    // AutoCAD 的按钮是动态建的，没有槽位上限（排版见 THL.Acad/RibbonPlan.cs）
-    public const int DirectSlots = int.MaxValue;
-    public const int MaxSlots = int.MaxValue;
-#else
     /// <summary>功能区「直接显示」的按钮数；其余的进「更多 ▾」下拉。</summary>
     public const int DirectSlots = 18;
     /// <summary>功能区可达（直显 + 下拉）的插件总数，等于预置的 SlotNN 类数量。超出的只能在插件中心运行。</summary>
     public const int MaxSlots = 40;
-#endif
 
-#if THL_ACAD
-    /// <summary>AutoCAD 宿主：当前 AutoCAD 年份（运行时取）。</summary>
-    public static int HostRevitYear => AcadInfo.Year;
-    public const string HostAppName = "AutoCAD";
-#else
     /// <summary>这个宿主跑在哪个 Revit 年份上（运行时取：RevitAPI.dll 的主版本号 18~26 → 2018~2026）。
     /// net472 一套编译用于 2018~2024，net8 用于 2025 和 2026.0~2026.4，net10 用于 2026.5+，所以年份不能写死。
     /// 不在 Revit 里（单元测试）时取环境变量 THL_REVIT_YEAR，再没有就按编译默认（net472=2020，其余=2026）。</summary>
@@ -220,7 +183,7 @@ public static class Store
 #endif
     }
     /// <summary>进程里已加载的 RevitAPI 的主版本号（Revit 在加载外部应用之前就加载了它）；不在 Revit 里返回 0。
-    /// 按名字找而不是 typeof(…)：Store.cs 也被单元测试和 AutoCAD 宿主编译，那里没有 RevitAPI 引用。</summary>
+    /// 按名字找而不是 typeof(…)：Store.cs 也被单元测试编译，那里没有 RevitAPI 引用。</summary>
     static int RevitApiMajor()
     {
         foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
@@ -235,17 +198,12 @@ public static class Store
     public static bool IsFrameworkYear => HostRevitYear <= 2024;
     public static string DefaultCatalogUrl => IsFrameworkYear ? "https://tianheluo.com/plugins2020.json" : "https://tianheluo.com/plugins.json";
     public static string DefaultHostUpdateUrl => IsFrameworkYear ? "https://tianheluo.com/host2020.json" : "https://tianheluo.com/host.json";
-#endif
 
     /// <summary>版本说明（"2020"、"2020,2026"、"2020-2026"、"2024+"）是否包含当前宿主的 Revit 版本。空 = 只算 2026。</summary>
     public static bool SupportsRevit(string? spec, int year = 0)
     {
         if (year == 0) year = HostRevitYear;
-#if THL_ACAD
-        if (string.IsNullOrWhiteSpace(spec)) return false;   // 没写 acad 字段 = 不是 AutoCAD 插件
-#else
         if (string.IsNullOrWhiteSpace(spec)) spec = "2026";
-#endif
         foreach (var raw in spec!.Split(new[] { ',', ';', ' ', '、', '，' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var t = raw.Trim();
@@ -488,13 +446,7 @@ public static class Store
         Manifest m;
         using (var s = mfEntry.Open()) m = JsonSerializer.Deserialize<Manifest>(s, Json) ?? throw new InvalidDataException("plugin.json 无法解析");
         if (!ValidId(m.Id)) throw new InvalidDataException("插件 id 只能包含字母、数字、- 和 _");
-#if THL_ACAD
-        if (!SupportsRevit(m.Revit)) throw new InvalidDataException(string.IsNullOrWhiteSpace(m.Revit)
-            ? $"「{m.Name}」不是 AutoCAD 插件（Revit 插件请在 Revit 的天河落插件中心安装）。"
-            : $"「{m.Name}」不支持 AutoCAD {HostRevitYear}（适用版本：{m.Revit}）。");
-#else
         if (!SupportsRevit(m.Revit)) throw new InvalidDataException($"「{m.Name}」不支持 Revit {HostRevitYear}（适用版本：{m.Revit}）。");
-#endif
         if (m.HostApi > HostApiVersion) throw new InvalidDataException($"「{m.Name}」需要更新的宿主（插件接口 v{m.HostApi}，当前宿主支持 v{HostApiVersion}）。请先在插件中心更新宿主。");
         if (m.IsPython) { if (string.IsNullOrWhiteSpace(m.Script)) throw new InvalidDataException("plugin.json 缺少 script"); }
         else if (string.IsNullOrWhiteSpace(m.Dll) || string.IsNullOrWhiteSpace(m.Entry)) throw new InvalidDataException("plugin.json 缺少 dll 或 entry");
@@ -516,11 +468,7 @@ public static class Store
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 e.ExtractToFile(dest, overwrite: true);
             }
-#if THL_ACAD
-            var main = Path.Combine(AcadInfo.Fx, m.Dll);
-#else
             var main = m.IsPython ? m.Script : m.Dll;
-#endif
             if (!File.Exists(Path.Combine(staging, main))) throw new InvalidDataException("插件包里找不到 " + main);
 
             // 热更新：宿主每次运行都是从内存加载 DLL，所以磁盘文件可以直接替换

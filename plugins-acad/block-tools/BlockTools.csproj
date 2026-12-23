@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- 图块批量处理：属性和 Excel 互导、替换、统计、改名、改基点。 -->
-  <PropertyGroup><AssemblyName>ThlBlockTools</AssemblyName><RootNamespace>Thl.Acad.Blocks</RootNamespace></PropertyGroup>
-</Project>

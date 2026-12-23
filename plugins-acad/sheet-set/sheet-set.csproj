@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AssemblyName>ThlSheetSet</AssemblyName><RootNamespace>Thl.Acad.SheetSet</RootNamespace><NoWarn>$(NoWarn);CS8632</NoWarn></PropertyGroup>
-  <ItemGroup>
-    <Compile Include="..\_tool\*.cs" />
-  </ItemGroup>
-  <ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">
-    <Reference Include="Microsoft.CSharp" />
-  </ItemGroup>
-</Project>
