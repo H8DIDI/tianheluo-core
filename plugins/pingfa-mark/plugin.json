@@ -1,0 +1,15 @@
+{
+  "id": "pingfa-mark",
+  "name": "平法标注",
+  "version": "0.1.0",
+  "description": "把构件参数里的编号、截面、配筋按平法格式写到平面上，模板可以自己改，没填的行自动不写。\n还能检查钢筋写法对不对、配筋率是不是离谱。",
+  "category": "标注与标记",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PingfaMark.dll",
+  "entry": "KaifaTools.Commands.PingfaMarkCommand",
+  "glyph": "筋",
+  "color": "#E879F9",
+  "author": "didi",
+  "license": "MIT"
+}

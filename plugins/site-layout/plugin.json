@@ -1,0 +1,15 @@
+{
+  "id": "site-layout",
+  "name": "施工场地布置",
+  "version": "0.1.0",
+  "description": "画条线就生成围挡或临时道路，点两下就放好活动房、加工棚、堆场、大门、洗车台。\n每种都能调尺寸，有三维预览，放完能统计数量。",
+  "category": "场地与道路",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SiteLayout.dll",
+  "entry": "KaifaTools.Commands.SiteLayoutCommand",
+  "glyph": "场",
+  "color": "#F59E0B",
+  "author": "didi",
+  "license": "MIT"
+}

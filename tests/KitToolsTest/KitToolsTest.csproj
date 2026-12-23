@@ -44,5 +44,19 @@
     <Compile Include="..\..\plugins\room-acoustic\AcousticMath.cs" Link="AcousticMath.cs" />
     <Compile Include="..\..\plugins\wall-thermal\ThermalMath.cs" Link="ThermalMath.cs" />
     <Compile Include="..\..\plugins\fire-kit\FireMath.cs" Link="FireMath.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitBar.cs" Link="KitBar.cs" />
+    <Compile Include="..\..\plugins\_shared\Kit\KitScene.cs" Link="KitScene.cs" />
+    <Compile Include="..\..\plugins\scaffold\ScaffoldMath.cs" Link="ScaffoldMath.cs" />
+    <Compile Include="..\..\plugins\form-shore\ShoreMath.cs" Link="ShoreMath.cs" />
+    <Compile Include="..\..\plugins\tower-crane\CraneMath.cs" Link="CraneMath.cs" />
+    <Compile Include="..\..\plugins\site-layout\SiteMath.cs" Link="SiteMath.cs" />
+    <Compile Include="..\..\plugins\form-panel\PanelMath.cs" Link="PanelMath.cs" />
+    <Compile Include="..\..\plugins\precast-split\SplitMath.cs" Link="SplitMath.cs" />
+    <Compile Include="..\..\plugins\precast-rate\RateMath.cs" Link="RateMath.cs" />
+    <Compile Include="..\..\plugins\panel-nest\NestMath.cs" Link="NestMath.cs" />
+    <Compile Include="..\..\plugins\truck-load\LoadMath.cs" Link="truck-load_LoadMath.cs" />
+    <Compile Include="..\..\plugins\pingfa-mark\PingfaMath.cs" Link="PingfaMath.cs" />
+    <Compile Include="..\..\plugins\sim-4d\SimMath.cs" Link="SimMath.cs" />
+    <Compile Include="..\..\plugins\quota-price\PriceMath.cs" Link="PriceMath.cs" />
   </ItemGroup>
 </Project>

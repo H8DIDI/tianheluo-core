@@ -1,0 +1,15 @@
+{
+  "id": "truck-load",
+  "name": "构件装车",
+  "version": "0.1.0",
+  "description": "选中要运的构件，自动分到几辆车，控制载重、限高和层数，画出每一层怎么码。\n可以按安装顺序装，先装的构件放在外面。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "TruckLoad.dll",
+  "entry": "KaifaTools.Commands.TruckLoadCommand",
+  "glyph": "车",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

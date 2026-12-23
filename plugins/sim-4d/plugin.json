@@ -1,0 +1,15 @@
+{
+  "id": "sim-4d",
+  "name": "施工进度模拟",
+  "version": "0.1.0",
+  "description": "读一张进度表，把任务和构件对上，按日期一张张出图，生成双击就能播放的网页。\n没开始的隐藏，正在做的橙色，做完的恢复原样。模型不会被改动。",
+  "category": "图纸与导出",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "Sim4D.dll",
+  "entry": "KaifaTools.Commands.Sim4DCommand",
+  "glyph": "时",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

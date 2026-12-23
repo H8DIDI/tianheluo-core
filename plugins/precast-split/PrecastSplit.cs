@@ -1,0 +1,30 @@
+using Autodesk.Revit.DB;
+using KaifaTools.Kit;
+using KaifaTools.PrecastSplit;
+
+namespace KaifaTools.Commands;
+
+/// <summary>楼板拆叠合板、墙拆预制墙板：按宽度、接缝、重量拆，编号出清单。</summary>
+public class PrecastSplitCommand : KitCommand
+{
+    protected override string Title => "预制构件拆分"; private const string Tag = "THL预制"; private const string Note = "只做几何拆分和重量控制，配筋、吊点、接缝要由装配式专业设计。";
+    private sealed class Pc { public Element E = null!; public Solid S = null!; public double L, W, T, Kg; public string No = ""; public bool Ok; }
+
+    internal override void Run(Ctx c)
+    {
+        var d = c.Doc; int m = Menu.Show(Title, Note + "\n原来的楼板和墙不动，另外生成预制件体块。", "楼板拆成叠合板底板", "墙拆成预制墙板", "删除生成过的预制件"); if (m < 0) return; if (m == 2) { int k = 0; c.Tx(Title, () => k = K.DeleteMarked(d, Tag)); c.Done($"删了 {k} 个。"); return; }
+        var es = c.SelectedOrPick(e => m == 0 ? e is Floor : e is Wall { Location: LocationCurve { Curve: Line }, WallType: { Kind: WallKind.Basic } }, m == 0 ? "楼板" : "直墙"); var a = new Ask(Title, $"{es.Count} 个构件。" + Note, "precast-" + m); if (m == 0) a.Choice("dir", "预制板跨度方向", new[] { "沿短边（常用）", "沿长边" }).Num("t", "预制底板厚 mm", 60, 40, 300);
+        a.Num("max", "最大宽 mm", m == 0 ? 2400 : 4000, 300, 12000, "受运输限宽约束，一般不超过 2400–3000（平放）").Num("min", "最小宽 mm", m == 0 ? 1200 : 1200, 100, 6000).Num("gap", m == 0 ? "板缝或后浇带宽 mm" : "后浇段宽 mm", m == 0 ? 300 : 400, 0, 2000, m == 0 ? "密拼填 0，整体式接缝不宜小于 200" : "").Num("edge", m == 0 ? "板边让开 mm" : "墙端让开 mm", 0, 0, 2000).Bool("even", "各块等宽", true).Num("mod", "宽度模数 mm（0 = 不取整）", 50, 0, 500).Num("den", "密度 kg/m³", 2500, 500, 3500).Num("kg", "单件最大重量 t", 5, 0.1, 50).Text("pre", "编号前缀", m == 0 ? "DBS" : "YWQ", true);
+        a.Preview(x => { var s = new Scene(); double len = 8000, dep = m == 0 ? 4200 : 2800, t = m == 0 ? x.N("t") : 200; int i = 0; foreach (var (p, q) in SplitMath.Cut(len - 2 * x.N("edge"), x.N("max"), x.N("min"), x.N("gap"), x.B("even"), x.N("mod"))) { double e = x.N("edge"); int col = i++ % 2 == 0 ? Scene.Concrete : Scene.Rebar2; if (m == 0) s.Box(col, p + e, 0, 0, q + e, dep, t); else s.Box(col, p + e, 0, 0, q + e, t, dep); } s.Note = $"示意：8 m 长拆成 {i} 块。"; return s; }); if (!a.Show()) return; if (a.N("min") > a.N("max")) throw new KitException("最小宽不能大于最大宽。");
+        var ps = new List<Pc>(); var bad = new List<string>(); foreach (var e in es)
+        {
+            var so = K.Solids(e, null, ViewDetailLevel.Coarse); if (so.Count == 0) { bad.Add(K.Label(e) + "：没有实体"); continue; } XYZ u; if (e is Wall w) u = ((Line)((LocationCurve)w.Location).Curve).Direction; else { var es2 = so.SelectMany(s => s.Edges.Cast<Edge>()).Select(x => x.AsCurve()).OfType<Line>().Where(l => Math.Abs(l.Direction.Z) < 0.01).OrderByDescending(l => l.Length).ToList(); if (es2.Count == 0) { bad.Add(K.Label(e) + "：没有直边"); continue; } u = es2[0].Direction.Flat().Normalize(); }
+            XYZ v = u.Left(); var pts = so.SelectMany(s => s.Edges.Cast<Edge>()).SelectMany(x => x.Tessellate()).ToList(); if (e is Floor) { double du = pts.Max(p => p.DotProduct(u)) - pts.Min(p => p.DotProduct(u)), dv = pts.Max(p => p.DotProduct(v)) - pts.Min(p => p.DotProduct(v)); bool cutU = du >= dv == (a.I("dir") == 0); if (!cutU) { XYZ t = u; u = v; v = t.Negate(); } }      // 跨度沿短边时，沿长边方向拆块
+            double u0 = pts.Min(p => p.DotProduct(u)), u1 = pts.Max(p => p.DotProduct(u)), v0 = pts.Min(p => p.DotProduct(v)) - 1, v1 = pts.Max(p => p.DotProduct(v)) + 1, z0 = pts.Min(p => p.Z), z1 = pts.Max(p => p.Z), eg = K.Ft(a.N("edge")); double hgt = m == 0 ? Math.Min(K.Ft(a.N("t")), z1 - z0) : z1 - z0 + 2, zb = m == 0 ? z0 : z0 - 1; if ((u1 - u0 - 2 * eg) * K.Mm < 100) { bad.Add(K.Label(e) + "：太短"); continue; }
+            foreach (var (x, y) in SplitMath.Cut((u1 - u0 - 2 * eg) * K.Mm, a.N("max"), a.N("min"), a.N("gap"), a.B("even"), a.N("mod"))) { XYZ P(double s, double t) => u * s + v * t + XYZ.BasisZ * zb; double s0 = u0 + eg + K.Ft(x), s1 = u0 + eg + K.Ft(y); var box = K.Prism(new[] { P(s0, v0), P(s1, v0), P(s1, v1), P(s0, v1) }, XYZ.BasisZ, hgt); foreach (var s in so) { Solid r; try { r = BooleanOperationsUtils.ExecuteBooleanOperation(s, box, BooleanOperationsType.Intersect); } catch (Autodesk.Revit.Exceptions.ApplicationException) { bad.Add(K.Label(e) + "：有一块切不开"); continue; } foreach (var g in r is { Volume: > 0.001 } ? SolidUtils.SplitVolumes(r) : new List<Solid>()) { var q = g.Edges.Cast<Edge>().SelectMany(k => k.Tessellate()).ToList(); double lu = (q.Max(k => k.DotProduct(u)) - q.Min(k => k.DotProduct(u))) * K.Mm, lv = (q.Max(k => k.DotProduct(v)) - q.Min(k => k.DotProduct(v))) * K.Mm, lz = (q.Max(k => k.Z) - q.Min(k => k.Z)) * K.Mm; double kg = g.Volume * U.M3 * a.N("den"); ps.Add(new Pc { E = e, S = g, W = lu, L = m == 0 ? lv : lz, T = m == 0 ? lz : lv, Kg = kg, Ok = kg <= a.N("kg") * 1000 }); } } }
+        }
+        if (ps.Count == 0) throw new KitException("没有拆出构件。\n" + string.Join("\n", bad.Take(5))); int no = 0; foreach (var g in ps.GroupBy(p => (Math.Round(p.L / 5), Math.Round(p.W / 5), Math.Round(p.T), Math.Round(p.Kg / 5)))) { no++; foreach (var p in g) p.No = $"{a.S("pre")}-{no}"; } var heads = new[] { "编号", "长或高 mm", "宽 mm", "厚 mm", "件数", "单重 t", "合计 t", "重量" };
+        var gs = ps.GroupBy(p => p.No).ToList(); var rows = gs.Select(g => { var p = g.First(); return new object[] { g.Key, Math.Round(p.L), Math.Round(p.W), Math.Round(p.T), g.Count(), Math.Round(p.Kg / 1000, 2), Math.Round(g.Sum(x => x.Kg) / 1000, 2), p.Ok ? "合适" : "超重" }; }).ToList(); if (Sheet.Pick(Title, $"拆成 {ps.Count} 件、{gs.Count} 种，共 {ps.Sum(p => p.Kg) / 1000:0.0} t，{ps.Count(p => !p.Ok)} 件超重。尺寸和体积都一样的编成同一个号，镜像件请人工区分。" + (bad.Count > 0 ? "\n没处理：" + string.Join("；", bad.Take(3)) : "") + "\n" + Note, heads, rows, "生成") is null) return;
+        c.Tx(Title, () => { foreach (var p in ps) { var s = K.Shape(d, new GeometryObject[] { p.S }, p.No, Tag + "|" + p.No + "|" + p.E.Id.V()); s.Mark(p.No); s.Set(BuiltInParameter.ALL_MODEL_MARK, p.No); } }); c.Done($"生成了 {ps.Count} 件，编号写在「注释」和「标记」里。原来的{(m == 0 ? "楼板" : "墙")}没有动。", bad); if (c.SaveFile("Excel|*.xlsx", "预制构件清单.xlsx") is { } f) Xlsx.Write(f, ("预制构件", heads, rows));
+    }
+}
