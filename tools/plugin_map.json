@@ -580,6 +580,7 @@
     "egress-check": {"group": "模型检查与清理", "status": "beta"},
     "room-acoustic": {"group": "模型检查与清理", "status": "beta"},
     "fire-kit": {"group": "工程量统计", "status": "beta"},
+    "mep-optimize": {"group": "机电管线", "status": "beta"},
     "scaffold": {"group": "结构与钢筋", "status": "beta"},
     "form-shore": {"group": "结构与钢筋", "status": "beta"},
     "tower-crane": {"group": "场地与道路", "status": "beta"},
