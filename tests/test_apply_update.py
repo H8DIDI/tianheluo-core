@@ -1,10 +1,10 @@
 """apply-update.ps1 的测试：用真实更新包内容，验证 成功替换 / 自检失败回滚 / 文件被占用 / 内容不完整 / 等待超时。
-用法：python tests/test_apply_update.py"""
+用法：python tests/test_apply_update.py [更新包 zip]   （不给就用本机网站目录里的 net10 包；CI 里三套包各跑一遍）"""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "THL.Host" / "apply-update.ps1"
-REAL_ZIP = next((pathlib.Path(r"C:\KAIFA\tianheluo-web\dl\host")).glob("THL-Host-net10_*.zip"))
+REAL_ZIP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else next((pathlib.Path(r"C:\KAIFA\tianheluo-web\dl\host")).glob("THL-Host-net10_*.zip"))
 VERSION = REAL_ZIP.stem.split("_")[-1]          # 例如 0.2.0
 fail = 0
 
