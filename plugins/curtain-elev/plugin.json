@@ -1,0 +1,15 @@
+{
+  "id": "curtain-elev",
+  "name": "幕墙立面与嵌板编号",
+  "version": "0.1.0",
+  "description": "选中幕墙，每面自动建正立面，尺寸一样的嵌板编同一个号，出嵌板表。\n网格尺寸也一起标上。",
+  "category": "图纸与导出",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "CurtainElev.dll",
+  "entry": "KaifaTools.Commands.CurtainElevCommand",
+  "glyph": "幕",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

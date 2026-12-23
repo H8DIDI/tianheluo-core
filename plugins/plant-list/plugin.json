@@ -1,0 +1,15 @@
+{
+  "id": "plant-list",
+  "name": "苗木表",
+  "version": "0.1.0",
+  "description": "数清乔灌木的棵数和地被面积，自动编号，画成表放图上，也能导出 Excel。\n胸径、高度、冠幅从族参数里读。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "PlantList.dll",
+  "entry": "KaifaTools.Commands.PlantListCommand",
+  "glyph": "苗",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

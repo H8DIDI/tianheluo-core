@@ -1,0 +1,15 @@
+{
+  "id": "lowvolt-diagram",
+  "name": "弱电系统图与点位表",
+  "version": "0.1.0",
+  "description": "数出每层的网络、广播、监控、门禁、火警等末端，自动画成竖向系统图，并出点位表。\n包括链接模型里的设备。",
+  "category": "图纸与导出",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "LowvoltDiagram.dll",
+  "entry": "KaifaTools.Commands.LowvoltDiagramCommand",
+  "glyph": "弱",
+  "color": "#06B6D4",
+  "author": "didi",
+  "license": "MIT"
+}

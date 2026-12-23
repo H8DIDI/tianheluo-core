@@ -1,0 +1,15 @@
+{
+  "id": "sel-to-family",
+  "name": "选中内容做成族",
+  "version": "0.1.0",
+  "description": "把选中的构件、内建模型、体量或导入的 CAD 实体合成一个族，可以顺手把原构件换掉。\n只选线时做成详图项目族。",
+  "category": "参数与族",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "SelToFamily.dll",
+  "entry": "KaifaTools.Commands.SelToFamilyCommand",
+  "glyph": "族",
+  "color": "#FB923C",
+  "author": "didi",
+  "license": "MIT"
+}

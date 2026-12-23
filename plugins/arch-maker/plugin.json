@@ -1,0 +1,15 @@
+{
+  "id": "arch-maker",
+  "name": "拱券分块",
+  "version": "0.1.0",
+  "description": "选拱形、填跨度和块数，生成每一块拱石，出尺寸和体积表。\n进深加长就是券洞，可以错缝。",
+  "category": "结构与钢筋",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ArchMaker.dll",
+  "entry": "KaifaTools.Commands.ArchMakerCommand",
+  "glyph": "券",
+  "color": "#10B981",
+  "author": "didi",
+  "license": "MIT"
+}

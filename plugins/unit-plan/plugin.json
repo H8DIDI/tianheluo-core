@@ -1,0 +1,15 @@
+{
+  "id": "unit-plan",
+  "name": "户型汇总与户型图",
+  "version": "0.1.0",
+  "description": "给房间填上户号，自动算每户几室几厅、套内面积、公摊和得房率，还能批量裁出户型平面。\n一层多户、多层都能一次做完。",
+  "category": "工程量统计",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "UnitPlan.dll",
+  "entry": "KaifaTools.Commands.UnitPlanCommand",
+  "glyph": "户",
+  "color": "#EAB308",
+  "author": "didi",
+  "license": "MIT"
+}

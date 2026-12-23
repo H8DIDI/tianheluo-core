@@ -1,0 +1,15 @@
+{
+  "id": "door-win-maker",
+  "name": "门窗族生成",
+  "version": "0.1.0",
+  "description": "选样式、填尺寸表，一次生成一批门族或窗族，窗的分格和开启方式自己定。\n尺寸表里一行一个编号，右边三维预览。",
+  "category": "参数与族",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "DoorWinMaker.dll",
+  "entry": "KaifaTools.Commands.DoorWinMakerCommand",
+  "glyph": "门",
+  "color": "#FB923C",
+  "author": "didi",
+  "license": "MIT"
+}
