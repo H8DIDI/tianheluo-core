@@ -113,7 +113,8 @@ def tiles_scene(s, res, w, h, limit=4000):
         x0, y0, x1, y1 = ag_bbox(r["loops"][0])
         for t in r["tiles"][:max(0, left)]:
             col = (0.84, 0.85, 0.86) if t[7] else ((0.88, 0.32, 0.28) if min(t[4] / w, t[5] / h) < 1.0 / 3.0 - 1e-6 else (0.90, 0.62, 0.25))
-            a, b = (X + t[0] - x0, t[1] - y0), (X + t[2] - x0, t[3] - y0)
+            g = min(min(w, h) * 0.01, (t[2] - t[0]) * 0.2, (t[3] - t[1]) * 0.2)          # 每边缩一点，看得出一块一块
+            a, b = (X + t[0] - x0 + g, t[1] - y0 + g), (X + t[2] - x0 - g, t[3] - y0 - g)
             if r["flat"]:
                 s.box((a[0], a[1], 0.0), (b[0], b[1], 10.0), col)
             else:
@@ -123,7 +124,7 @@ def tiles_scene(s, res, w, h, limit=4000):
         if left <= 0:
             break
     s.view = "iso" if res[0]["flat"] else "front"
-    s.note = "橙：切砖，红：窄条（不到三分之一块）；异形砖按外框画" + ("（砖太多，只画前 %d 块）" % limit if left < 0 else "")
+    s.note = "橙：切砖，红：窄条（不到三分之一块）；异形砖按外框画，砖缝画宽了" + ("（砖太多，只画前 %d 块）" % limit if left < 0 else "")
 
 
 def need_full(tiles, w, h):
