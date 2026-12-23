@@ -31,6 +31,9 @@
     <Compile Include="..\..\plugins\geo-import\GeoData.cs" Link="GeoData.cs" />
     <Compile Include="..\..\plugins\cloud-tools\CloudMath.cs" Link="CloudMath.cs" />
     <Compile Include="..\..\plugins\topo-fit\GradeMath.cs" Link="GradeMath.cs" />
+<<<<<<< HEAD
+    <Compile Include="..\..\plugins\mep-optimize\OptMath.cs" Link="OptMath.cs" />
+=======
     <Compile Include="..\..\plugins\pipe-hydraulic\PipeMath.cs" Link="PipeMath.cs" />
     <Compile Include="..\..\plugins\duct-size\DuctMath.cs" Link="DuctMath.cs" />
     <Compile Include="..\..\plugins\hvac-load\LoadMath.cs" Link="LoadMath.cs" />
@@ -44,5 +47,6 @@
     <Compile Include="..\..\plugins\room-acoustic\AcousticMath.cs" Link="AcousticMath.cs" />
     <Compile Include="..\..\plugins\wall-thermal\ThermalMath.cs" Link="ThermalMath.cs" />
     <Compile Include="..\..\plugins\fire-kit\FireMath.cs" Link="FireMath.cs" />
+>>>>>>> origin/main
   </ItemGroup>
 </Project>

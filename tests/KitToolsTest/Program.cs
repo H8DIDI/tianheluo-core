@@ -14,6 +14,7 @@ using KaifaTools.InsulBatch;
 using KaifaTools.Kit;
 using KaifaTools.LineBuild;
 using KaifaTools.MepIso;
+using KaifaTools.MepOptimize;
 using KaifaTools.PanelSld;
 using KaifaTools.PatternMaker;
 using KaifaTools.PitEarth;
@@ -163,7 +164,58 @@ Check("踢面数", StairMath.Risers(3000, 165, true) == 20 && StairMath.Risers(3
     Check("地层体积", tr.Count == 1 && Near(StrataMath.Volume(sp, tr, i => lv[i][0] - lv[i][1]), 100) && Near(StrataMath.Volume(sp, tr, i => lv[i][1] - lv[i][2]), 100) && StrataMath.Border(tr).Count == 3); var gp = StrataMath.Points(hs, 5); Check("往外扩一圈", gp.Count == 6 && gp.Skip(3).All(x => x.P.X < 0 || x.P.Y < 0 || x.P.X + x.P.Y > 10));
     threw = false; try { StrataMath.Order(StrataMath.Read(Csv.Parse("A,0,0,10,a,2\r\nA,,,,b,5\r\nB,1,0,10,b,2\r\nB,,,,a,5\r\n"), true, bad)); } catch (KitException) { threw = true; } Check("层序矛盾给出提示", threw);
 }
+<<<<<<< HEAD
+// ───────────── 管综自动优化 ─────────────
+{
+    int id = 0; Run R(int cat, double x, double y, double dx, double dy, double l, double z, double w, double h, string sys = "", double z1 = double.NaN) => new Run { Id = ++id, Name = "管" + id, Cat = cat, Sys = sys, A = new P2(x, y), U = new P2(dx, dy), L = l, Z0 = z, Z1 = double.IsNaN(z1) ? z : z1, W = w, H = h, Round = cat == 0 };
+    Stat Beam(double x, double y, double w, double d, double z0, double z1) => new Stat { Id = ++id, Name = "梁", Hull = new[] { new P2(x, y), new P2(x + w, y), new P2(x + w, y + d), new P2(x, y + d) }, Z0 = z0, Z1 = z1, Structure = true };
+    Plan Go(List<Run> r, List<Stat>? s = null, Opt? o = null) => new Solver(r, s ?? new List<Stat>(), o ?? new Opt()).Go();
+    var none = new List<Stat>();
+
+    // 水管垂直穿风管：水管让
+    var a = new List<Run> { R(1, 0, 0, 1, 0, 10000, 3000, 800, 400), R(0, 5000, -5000, 0, 1, 10000, 3000, 100, 100, "给水") }; var p = Go(a);
+    Check("管综：一处相碰", p.HardBefore == 1 && p.HardAfter == 0 && p.GapAfter == 0, $"{p.HardBefore}/{p.HardAfter}/{p.GapAfter}"); Check("管综：水管让风管", p.Hops[0].Count == 0 && p.Hops[1].Count == 1);
+    var h = p.Hops[1][0]; Check("管综：抬压高度刚好留够净距", Near(Math.Abs(h.D), 200 + 50 + 50), h.D); Check("管综：平段盖过风管宽", h.X0 <= 5000 - 400 - 50 && h.X1 >= 5000 + 400 + 50, h.X0 + "~" + h.X1); Check("管综：45 度斜段", Near(h.R, Math.Abs(h.D)));
+    var pt = Solver.Points(a[1], p.Hops[1]); Check("管综：六个折点", pt.Count == 6 && Near(pt[0].X, 0) && Near(pt[5].X, 10000) && Near(pt[2].Z, 3000 + h.D));
+    p = Go(a, null, new Opt { Order = "水管,风管", Prefer = 3 }); Check("管综：次序可以反过来", p.Hops[0].Count == 1 && p.Hops[1].Count == 0 && p.Hops[0][0].D > 0);
+    p = Go(a, null, new Opt { Prefer = 2 }); Check("管综：尽量往下", p.Hops[1][0].D < 0); p = Go(a, null, new Opt { Prefer = 2, Clear = 2800 }); Check("管综：净高不够就往上", p.Hops[1][0].D > 0);
+    p = Go(a, null, new Opt { Prefer = 4, Clear = 2800, Reverse = false }); Check("管综：做不到要说原因", p.Fail[1].Contains("净高") && p.HardAfter == 1, p.Fail[1]);
+    p = Go(a, null, new Opt { Angle = 90 }); Check("管综：90 度没有斜段", p.Hops[1][0].R == 0 && p.HardAfter == 0 && p.GapAfter == 0, p.GapAfter);
+    p = Go(a, null, new Opt { Move = new HashSet<int>() }); Check("管综：都不许动", p.Hops.All(x => x.Count == 0) && p.HardAfter == 1);
+
+    // 重力管不动；梁挡着上面时往下
+    a = new List<Run> { R(0, 0, 0, 1, 0, 10000, 3000, 160, 160, "污水", 2900), R(1, 5000, -5000, 0, 1, 10000, 2950, 500, 250) }; p = Go(a); Check("管综：重力管不动，风管让", p.Hops[0].Count == 0 && p.Hops[1].Count == 1 && p.GapAfter == 0);
+    p = Go(a, new List<Stat> { Beam(4000, -300, 2000, 600, 3100, 5000) }, new Opt { Prefer = 1 }); Check("管综：上面有梁改走下面", p.Hops[1].Count == 1 && p.Hops[1][0].D < 0 && p.GapAfter == 0, p.GapAfter);
+
+    // 连着三根风管，水管一次翻过去，不做三个弯
+    a = new List<Run> { R(0, 0, 0, 1, 0, 20000, 3000, 100, 100, "给水") }; for (int i = 0; i < 3; i++) a.Add(R(1, 8000 + i * 1200, -5000, 0, 1, 10000, 3000, 600, 300)); p = Go(a); Check("管综：相邻几处并成一处", p.Hops[0].Count == 1 && p.HardBefore == 3 && p.GapAfter == 0 && p.Hops[0][0].Who.Count == 3, p.Hops[0].Count);
+    a = new List<Run> { R(0, 0, 0, 1, 0, 60000, 3000, 100, 100, "给水"), R(1, 10000, -5000, 0, 1, 10000, 3000, 600, 300), R(1, 50000, -5000, 0, 1, 10000, 3000, 600, 300) }; p = Go(a); Check("管综：离得远分开翻", p.Hops[0].Count == 2 && p.GapAfter == 0, p.Hops[0].Count);
+    // 支管、端头太近
+    a = new List<Run> { R(1, 0, 0, 1, 0, 10000, 3000, 800, 400), R(0, 500, -5000, 0, 1, 10000, 3000, 100, 100, "给水") }; a[1].Keep.Add(5000); p = Go(a, null, new Opt { Reverse = false }); Check("管综：有支管不翻", p.Fail[1].Contains("支管"), p.Fail[1]); a[1].Keep.Clear(); a[1].L = 5300; p = Go(a, null, new Opt { Reverse = false }); Check("管综：端头太近", p.Fail[1].Contains("两端"), p.Fail[1]);
+    // 弱管翻不开时强管让
+    a = new List<Run> { R(1, 0, 0, 1, 0, 10000, 3000, 800, 400), R(0, 5000, -5000, 0, 1, 5300, 3000, 100, 100, "给水") }; p = Go(a); Check("管综：弱的让不开，换强的让", p.HardAfter == 0 && p.Hops[0].Count == 1 && p.Fail[1] == "", p.Fail[1]);
+    // 直接相连的不算
+    a = new List<Run> { R(0, 0, 0, 1, 0, 5000, 3000, 100, 100), R(0, 5000, 0, 0, 1, 5000, 3000, 100, 100) }; a[0].Near.Add(1); a[1].Near.Add(0); Check("管综：相连的不算碰", Go(a).HardBefore == 0);
+    // 没选中的是障碍；斜交
+    a = new List<Run> { R(1, 0, 0, 1, 0, 10000, 3000, 800, 400), R(0, 2000, -3000, Math.Sqrt(0.5), Math.Sqrt(0.5), 9000, 3000, 100, 100, "给水") }; a[1].Locked = true; p = Go(a); Check("管综：没选中的不动", p.Hops[1].Count == 0 && p.Hops[0].Count == 1 && p.GapAfter == 0); a[1].Locked = false; p = Go(a); Check("管综：斜交", p.Hops[1].Count == 1 && p.GapAfter == 0);
+    // 保温算进净距
+    a = new List<Run> { R(1, 0, 0, 1, 0, 10000, 3000, 800, 400), R(0, 5000, -5000, 0, 1, 10000, 3300, 100, 100, "给水") }; Check("管综：净距刚好够", Go(a).GapBefore == 0); a[1].Ins = 30; p = Go(a); Check("管综：保温占净距", p.GapBefore == 1 && p.GapAfter == 0 && p.HardBefore == 0); Check("管综：可以不算保温", Go(a, null, new Opt { UseIns = false }).GapBefore == 0);
+    Check("管综：次序写错要提示", Throws(() => Go(a, null, new Opt { Order = "消防" })));
+
+    // 随机一大批：结果自己核对一遍，翻弯都在管长以内，不会越改越糟
+    var rnd = new Random(7); bool better = true, inside = true; long ms = 0; int left = 0, all = 0;
+    for (int t = 0; t < 30; t++)
+    {
+        a = new List<Run>(); int n = t < 28 ? 24 : 300; double S = t < 28 ? 20000 : 90000; for (int i = 0; i < n; i++) { bool v = i % 2 == 0; int c = rnd.Next(4); double w = c == 1 ? 200 + 100 * rnd.Next(7) : c == 2 ? 100 * rnd.Next(1, 7) : 25 * rnd.Next(1, 9), hh = c == 1 ? 120 + 40 * rnd.Next(8) : c == 2 ? 100 : w, o = rnd.NextDouble() * S; a.Add(R(c, v ? o : 0, v ? 0 : o, v ? 0 : 1, v ? 1 : 0, S, 2900 + 100 * rnd.Next(6), w, hh, rnd.Next(4) == 0 ? "废水" : "给水")); }
+        var bs = Enumerable.Range(0, 4).Select(i => Beam(i * S / 4, 0, 300, S, 3500, 4000)).ToList(); var sw = System.Diagnostics.Stopwatch.StartNew(); p = Go(a, bs); ms = Math.Max(ms, sw.ElapsedMilliseconds); if (t < 28) { all += p.HardBefore; left += p.HardAfter; } else Console.WriteLine($"     300 根密集：{p.HardBefore} 处剩 {p.HardAfter} 处");
+        if (p.HardAfter > p.HardBefore || p.Fail.All(x => x == "") && p.GapAfter > 0) better = false; for (int i = 0; i < n; i++) { double last = 0; foreach (var q in p.Hops[i]) { if (q.X0 - q.R < last || q.X1 + q.R > a[i].L || q.X1 < q.X0) inside = false; last = q.X1 + q.R; } }
+    }
+    Check("管综：随机 30 组不会更糟", better); Check("管综：翻弯不重叠不出界", inside); Check("管综：300 根 5 秒内", ms < 5000, ms); Check("管综：大多数能避开", left * 3 < all, $"{left}/{all}"); Console.WriteLine($"     随机 30 组：{all} 处剩 {left} 处，最慢 {ms} ms");
+}
+
+=======
 fail += CalcTests.Run();
+>>>>>>> origin/main
 Console.WriteLine(fail == 0 ? "全部通过" : $"{fail} 项失败"); return fail;
 
 namespace KaifaTools.Kit { internal sealed class KitException : Exception { public KitException(string m) : base(m) { } } }

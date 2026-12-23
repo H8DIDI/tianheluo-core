@@ -1,0 +1,15 @@
+{
+  "id": "mep-optimize",
+  "name": "管综自动优化",
+  "version": "0.1.0",
+  "description": "框选一片水管、风管、桥架和线管，按让位规则自动算出谁让谁、往上翻还是往下翻，三维里看过效果，勾选后写回模型。\n梁、板、柱、设备和链接模型里的构件都当障碍。让位次序、净距、角度、净高都能调，整套参数能存成方案。",
+  "category": "机电管线",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "MepOptimize.dll",
+  "entry": "KaifaTools.Commands.MepOptimizeCommand",
+  "glyph": "优",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}
