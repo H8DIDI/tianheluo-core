@@ -8,6 +8,8 @@
 net8 DLL 引用的在 2025 也在；有缺的这个插件就不上架，打印缺什么。
 带独立求解进程的插件（duct-route 的 worker/，.NET 8 程序 + 本机库，和 Revit 版本无关）：worker/ 沿用线上包里的那份。
 plugin.json 的 version 不比两份清单里的线上版本新，就跳过（不重复上架）。
+plugin_map.json 里标了 "closed": true 的插件不公开源码：清单里不写源码链接和许可证、写上 closed，包里不带 .pdb，
+编译出错时日志里不打印细节（上架的日志是公开的）。插件目录里的 LICENSE*、NOTICE* 会一起打进包，用来保留第三方署名。
 
 环境变量：THL_SITE_DIR 网站仓库目录（必需）；THL_SIGN_KEY 签名私钥 PEM 文件路径（见 thl_sign.py）。
 用法：python tools/ci_publish_dotnet.py [--dry-run]"""
@@ -35,14 +37,28 @@ FLAVORS = (
 )
 
 
+class BuildError(Exception):
+    """这一个插件编不过：跳过它，不影响其他插件上架。"""
+
+
+def is_closed(pid):
+    return bool(PMAP.get(pid, {}).get("closed"))
+
+
+def notices(d):
+    """插件目录里的第三方许可和署名文件。"""
+    return sorted(f for f in d.iterdir() if f.is_file() and f.name.upper().startswith(("LICENSE", "NOTICE")))
+
+
 def build(d, check_year):
     cmd = ["dotnet", "build", "-c", "Release", "-v:q", "-nologo", "-p:EnableWindowsTargeting=true"]
     if check_year:
         cmd.append(f"-p:RevitCheck={check_year}")
     r = subprocess.run(cmd, cwd=d, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
-        print(r.stdout[-3000:])
-        raise SystemExit(f"{d.name}: 编译失败")
+        if not is_closed(d.name):
+            print(r.stdout[-3000:])
+        raise BuildError("编译失败")
 
 
 def live_worker(pid):
@@ -66,8 +82,10 @@ def pack(d, m, dll, revit, out_dir, worker):
         detzip.writestr(z, "plugin.json", json.dumps(mf, ensure_ascii=False, indent=2))
         detzip.write(z, dll, m["dll"])
         pdb = dll.with_suffix(".pdb")
-        if pdb.exists():
+        if pdb.exists() and not is_closed(m["id"]):
             detzip.write(z, pdb, pdb.name)
+        for f in notices(d):
+            detzip.write(z, f, f.name)
         for name, data in worker:
             detzip.writestr(z, name, data)
     thl_sign.sign_thlp(pkg)
@@ -81,14 +99,15 @@ def entry(mf, pkg, r2020):
     pid, size = mf["id"], pkg.stat().st_size
     maturity = PMAP.get(pid, {}).get("status", "beta")
     first = [l.strip() for l in mf.get("description", mf["name"]).splitlines() if l.strip()][0]
+    closed = is_closed(pid)
     return {
         "id": pid, "name": mf["name"], "en": pid, "category": PMAP.get(pid, {}).get("group", mf.get("category", "")),
         "summary": first, "description": mf.get("description", ""), "version": mf["version"], "revit": mf["revit"],
         "size": f"{max(1, round(size / 1024))} KB", "status": maturity,
         "sha256": hashlib.sha256(pkg.read_bytes()).hexdigest(), "hostApi": mf.get("hostApi", 1), "date": TODAY,
         "maturity": maturity, "glyph": mf.get("glyph", ""), "color": mf.get("color", ""), "tier": mf.get("tier", "official"),
-        "author": mf.get("author", ""), "license": mf.get("license", ""),
-        "source": f"https://github.com/H8DIDI/tianheluo-core/tree/main/plugins/{pid}",
+        "author": mf.get("author", ""), "license": "" if closed else mf.get("license", ""),
+        **({"closed": True} if closed else {"source": f"https://github.com/H8DIDI/tianheluo-core/tree/main/plugins/{pid}"}),
         "download": f"/api/dl/r2020-{pid}" if r2020 else f"/api/dl/{pid}",
         "file": f"/dl/r2020/{pkg.name}" if r2020 else f"/dl/{pkg.name}",
     }
@@ -122,7 +141,12 @@ def main():
         built = []
         ok = True
         for sub, cat, revit, check_year, out_sub, years in FLAVORS:
-            build(d, check_year)
+            try:
+                build(d, check_year)
+            except BuildError as ex:
+                print(f"::error::C# 插件 {pid} 没上架：{ex}")
+                ok = False
+                break
             dll = d.joinpath(*out_sub) / m["dll"]
             for y in years:
                 if y == (check_year or 2026):
@@ -133,7 +157,7 @@ def main():
                     ok = False
             built.append((sub, cat, revit, dll))
         if not ok:
-            failed.append(f"{pid}（二进制核对没过）")
+            failed.append(f"{pid}（编译或接口核对没过）")
             continue
         if dry:
             published.append(f"{pid} {m['version']}")
