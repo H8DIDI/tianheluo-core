@@ -1351,5 +1351,24 @@ check("ESRI 格网", ns["is_asc"](asc) and not ns["is_asc"]("1,2,3") and len(ap)
 check("格网隔行取点", len(ns["parse_asc"](asc, 2)[0]) == 2 and ns["asc_step"](1000, 1000) == 8 and ns["asc_step"](10, 10) == 1)
 check("格网不完整报错", raises(lambda: ns["parse_asc"](asc[:-6])))
 
+# 改名顺序（互换名字要先借临时名）
+ns = load("family-rename")
+ps = ns["plan_steps"]
+st = ps([(1, "F", "A", "B"), (2, "F", "B", "A"), (3, "F", "C", "C")])
+fin = {}
+for i, n in st:
+    fin[i] = n
+check("rename 互换名字能完成", fin == {1: "B", 2: "A"} and len(st) == 3, st)
+seq = {1: "A", 2: "B", 3: "C"}
+okseq = True
+for i, n in st:
+    if any(j != i and v.lower() == n.lower() for j, v in seq.items()):
+        okseq = False
+    seq[i] = n
+check("rename 每一步都不撞名", okseq, st)
+st = ps([(1, "F", "A", "B"), (2, "F", "B", "C")])
+check("rename 链式先让开", st == [(2, "C"), (1, "B")], st)
+check("rename 不同族不冲突", ps([(1, "F1", "A", "B"), (2, "F2", "B", "X")]) == [(1, "B"), (2, "X")])
+
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)

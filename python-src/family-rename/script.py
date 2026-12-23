@@ -79,6 +79,44 @@ def check_plan(rows):
     return fam_changes, typ_new, errors
 
 
+def plan_steps(items):
+    """items=[(id, 范围, 现名, 新名)]，范围内名字不能重复（类型按族、族按类别）。
+    返回依次执行的改名步骤 [(id, 名字)]：先改不冲突的；互换名字（A↔B）这种转圈的，先借一个临时名让开。"""
+    occupied = {}
+    cur = {}
+    for i, scope, old, new in items:
+        occupied[(scope, old.lower())] = i
+        cur[i] = old
+    pending = [(i, scope, new) for i, scope, old, new in items if new != old]
+    steps = []
+    guard = 0
+    while pending and guard < 10000:
+        guard += 1
+        moved = False
+        for it in list(pending):
+            i, scope, new = it
+            holder = occupied.get((scope, new.lower()))
+            if holder is None or holder == i:
+                occupied.pop((scope, cur[i].lower()), None)
+                occupied[(scope, new.lower())] = i
+                cur[i] = new
+                steps.append((i, new))
+                pending.remove(it)
+                moved = True
+        if not moved:
+            i, scope, new = pending[0]
+            n = 1
+            tmp = "{}~{}".format(cur[i], n)
+            while (scope, tmp.lower()) in occupied:
+                n += 1
+                tmp = "{}~{}".format(cur[i], n)
+            occupied.pop((scope, cur[i].lower()), None)
+            occupied[(scope, tmp.lower())] = i
+            cur[i] = tmp
+            steps.append((i, tmp))
+    return steps
+
+
 HEAD = ["类别", "族名", "类型名", "新族名", "新类型名", "族ID", "类型ID"]
 
 
@@ -136,20 +174,45 @@ def apply(doc, fam_changes, typ_changes):
     if total == 0:
         forms.alert("没有需要改的名字。", title=TITLE)
         return
-    ok, bad = 0, []
+    fam_items, typ_items = [], []
+    for fid, nf in fam_changes.items():
+        f = doc.GetElement(thl_make_eid(fid))
+        cat = thl_eid(f.FamilyCategory.Id) if f.FamilyCategory else 0
+        fam_items.append((fid, cat, f.Name, nf))
+    for fid, f in [(thl_eid(f.Id), f) for f in DB.FilteredElementCollector(doc).OfClass(DB.Family)]:
+        if fid not in fam_changes:
+            cat = thl_eid(f.FamilyCategory.Id) if f.FamilyCategory else 0
+            fam_items.append((fid, cat, f.Name, f.Name))
+    fams_touched = set()
+    for tid, nt in typ_changes.items():
+        t = doc.GetElement(thl_make_eid(tid))
+        fams_touched.add(thl_eid(t.Family.Id))
+        typ_items.append((tid, thl_eid(t.Family.Id), revit.query.get_name(t), nt))
+    for fid in fams_touched:
+        for sid in doc.GetElement(thl_make_eid(fid)).GetFamilySymbolIds():
+            if thl_eid(sid) not in typ_changes:
+                t = doc.GetElement(sid)
+                typ_items.append((thl_eid(sid), fid, revit.query.get_name(t), revit.query.get_name(t)))
+    target = dict(list(fam_changes.items()) + list(typ_changes.items()))
+    kind = dict([(k, "族") for k in fam_changes] + [(k, "类型") for k in typ_changes])
+    old = dict([(i, o) for i, _, o, _ in fam_items + typ_items])
+    ok, bad, failed = 0, [], set()
     with revit.Transaction(TITLE):
-        for fid, nf in fam_changes.items():
+        for i, name in plan_steps(fam_items) + plan_steps(typ_items):
+            if i in failed:
+                continue
+            e = doc.GetElement(thl_make_eid(i))
             try:
-                doc.GetElement(thl_make_eid(fid)).Name = nf
-                ok += 1
+                e.Name = name
+                if name == target.get(i):
+                    ok += 1
             except Exception as ex:
-                bad.append("族 {} → {}：{}".format(fid, nf, ex))
-        for tid, nt in typ_changes.items():
-            try:
-                doc.GetElement(thl_make_eid(tid)).Name = nt
-                ok += 1
-            except Exception as ex:
-                bad.append("类型 {} → {}：{}".format(tid, nt, ex))
+                failed.add(i)
+                bad.append("{} {} → {}：{}".format(kind.get(i, ""), old.get(i, i), target.get(i, name), ex))
+                try:
+                    e.Name = old[i]     # 借过临时名的，失败时改回原名
+                except Exception:
+                    pass
     msg = "完成：改名 {} 处。".format(ok)
     if bad:
         msg += "\n失败 {} 处：\n".format(len(bad)) + "\n".join(bad[:10])
