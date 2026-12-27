@@ -1,5 +1,5 @@
 ﻿; 天河落 THL 安装程序（Inno Setup 6）。
-; 逻辑与旧的 WinForms 安装程序一致：检查 Revit 是否在运行 → 识别装了哪些 Revit（2018~2026）→
+; 逻辑与旧的 WinForms 安装程序一致：检查 Revit 是否在运行 → 识别装了哪些 Revit（2018~2027）→
 ; 把对应版本的宿主复制到 %APPDATA%\Autodesk\Revit\Addins\<年份> → 在「应用和功能」里登记卸载项。
 ; 构建：python tools/stage_inno_payload.py && iscc /DAppVersion=0.2.9 setup\inno\THL-Setup.iss   → dist\THL-Setup.exe
 ;
@@ -9,6 +9,7 @@
 ;   Revit 正占着旧的宿主 DLL 时，安装程序用 Windows 自带的 Restart Manager 请 Revit 关闭；不想关就加 /NOCLOSEAPPLICATIONS。
 ;   不写 /YEARS 时，静默安装会装到检测到的所有 Revit。
 ;   /MINOR=5：强制把 2025/2026 当成 .5 及以上（.NET 10）；不写则看 Revit 自己的 runtimeconfig 与版本号。
+;   Revit 2027 起只有 .NET 10，直接装 net10 那套。
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -52,7 +53,7 @@ Name: "chs"; MessagesFile: "compiler:Default.isl,Chinese.isl"
 
 [Files]
 Source: "thl.ico"; DestDir: "{app}"; Flags: ignoreversion
-; ---- Revit 2018 ~ 2024：.NET Framework 版（net472）；Revit 2025 / 2026：.NET 8（.0~.4）或 .NET 10（.5 起） ----
+; ---- Revit 2018 ~ 2024：.NET Framework 版（net472）；Revit 2025 / 2026：.NET 8（.0~.4）或 .NET 10（.5 起）；Revit 2027：.NET 10 ----
 Source: "payload\builds\net472\THL\*"; DestDir: "{code:AddinsDir|2018}\THL"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: Want('2018', 'net472')
 Source: "payload\builds\net472\THL.addin"; DestDir: "{code:AddinsDir|2018}"; Flags: ignoreversion; Check: Want('2018', 'net472')
 Source: "payload\builds\net472\THL\*"; DestDir: "{code:AddinsDir|2019}\THL"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: Want('2019', 'net472')
@@ -75,6 +76,8 @@ Source: "payload\builds\net8\THL\*"; DestDir: "{code:AddinsDir|2026}\THL"; Flags
 Source: "payload\builds\net8\THL.addin"; DestDir: "{code:AddinsDir|2026}"; Flags: ignoreversion; Check: Want('2026', 'net8')
 Source: "payload\builds\net10\THL\*"; DestDir: "{code:AddinsDir|2026}\THL"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: Want('2026', 'net10')
 Source: "payload\builds\net10\THL.addin"; DestDir: "{code:AddinsDir|2026}"; Flags: ignoreversion; Check: Want('2026', 'net10')
+Source: "payload\builds\net10\THL\*"; DestDir: "{code:AddinsDir|2027}\THL"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: Want('2027', 'net10')
+Source: "payload\builds\net10\THL.addin"; DestDir: "{code:AddinsDir|2027}"; Flags: ignoreversion; Check: Want('2027', 'net10')
 
 [InstallDelete]
 ; 先清掉旧的 THL 目录，避免残留旧版本文件
@@ -87,6 +90,7 @@ Type: filesandordirs; Name: "{code:AddinsDir|2023}\THL"; Check: WantYear('2023')
 Type: filesandordirs; Name: "{code:AddinsDir|2024}\THL"; Check: WantYear('2024')
 Type: filesandordirs; Name: "{code:AddinsDir|2025}\THL"; Check: WantYear('2025')
 Type: filesandordirs; Name: "{code:AddinsDir|2026}\THL"; Check: WantYear('2026')
+Type: filesandordirs; Name: "{code:AddinsDir|2027}\THL"; Check: WantYear('2027')
 ; AI 端口已并进宿主：删掉以前单独装的「天河落 AI 端口」（THL.Mcp），避免两个端口抢同一个实例登记
 Type: files; Name: "{code:AddinsDir|2018}\THL.Mcp.addin"; Check: WantYear('2018')
 Type: filesandordirs; Name: "{code:AddinsDir|2018}\THL.Mcp"; Check: WantYear('2018')
@@ -118,6 +122,7 @@ Type: filesandordirs; Name: "{code:AddinsDir|2023}\THL"
 Type: filesandordirs; Name: "{code:AddinsDir|2024}\THL"
 Type: filesandordirs; Name: "{code:AddinsDir|2025}\THL"
 Type: filesandordirs; Name: "{code:AddinsDir|2026}\THL"
+Type: filesandordirs; Name: "{code:AddinsDir|2027}\THL"
 Type: files; Name: "{code:AddinsDir|2018}\THL.addin"
 Type: files; Name: "{code:AddinsDir|2019}\THL.addin"
 Type: files; Name: "{code:AddinsDir|2020}\THL.addin"
@@ -127,6 +132,7 @@ Type: files; Name: "{code:AddinsDir|2023}\THL.addin"
 Type: files; Name: "{code:AddinsDir|2024}\THL.addin"
 Type: files; Name: "{code:AddinsDir|2025}\THL.addin"
 Type: files; Name: "{code:AddinsDir|2026}\THL.addin"
+Type: files; Name: "{code:AddinsDir|2027}\THL.addin"
 
 [CustomMessages]
 chs.YearPageTitle=选择要安装到哪个 Revit
@@ -142,7 +148,7 @@ chs.FinishNote=安装完成。下一步：打开 Revit，顶部会出现「天�
 
 [Code]
 const
-  AllYears = '2026,2025,2024,2023,2022,2021,2020,2019,2018';
+  AllYears = '2027,2026,2025,2024,2023,2022,2021,2020,2019,2018';
   DRIVE_FIXED = 3;
 
 var
@@ -281,6 +287,8 @@ function BuildFor(Year: String; Exe: String): String;
 var Forced: String;
 begin
   if StrToInt(Year) <= 2024 then begin Result := 'net472'; Exit; end;
+  { Revit 2027 起只有 .NET 10 }
+  if StrToInt(Year) >= 2027 then begin Result := 'net10'; Exit; end;
   Forced := ExpandConstant('{param:MINOR|}');
   if Forced <> '' then
   begin

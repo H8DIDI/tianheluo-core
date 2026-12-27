@@ -184,6 +184,18 @@ Check("ClearPending 清干净", HostUpdater.Pending() == null && !Directory.Exis
     File.WriteAllText(cat, "{\"plugins\":[" + okItem + "],\"settings\":{\"engineCache\":\"oops\"}}");
     items = await Store.FetchCatalogAsync();
     Check("settings 写坏或去掉 → 回到默认", items.Count == 1 && Store.Settings.EngineCache && Store.Settings.Runtime == null);
+
+    // Revit 2027：清单里写到 2026 的插件照样列出；清单关掉 forwardCompat 后只认明写了 2027 的
+    Check("2027 上：写 2025-2026 的插件算支持", Store.SupportsRevit("2025-2026", 2027) && Store.SupportsRevit("2018-2026", 2027) && Store.SupportsRevit("", 2027));
+    Check("2027 上：只到 2024 的插件不算", !Store.SupportsRevit("2018-2024", 2027) && !Store.SupportsRevit("2020", 2027));
+    Check("2027 上：明写 2027 / 2027+ 的算", Store.SupportsRevit("2027", 2027) && Store.SupportsRevit("2025+", 2027));
+    Check("2026 及以前不受影响", Store.SupportsRevit("2025-2026", 2026) && !Store.SupportsRevit("2025-2026", 2024) && !Store.SupportsRevit("2027", 2026));
+    File.WriteAllText(cat, "{\"plugins\":[" + okItem + "],\"settings\":{\"forwardCompat\":false}}");
+    items = await Store.FetchCatalogAsync();
+    Check("清单关掉 forwardCompat → 2027 只认明写的", !Store.SupportsRevit("2025-2026", 2027) && Store.SupportsRevit("2027", 2027) && Store.SupportsRevit("2025-2026", 2026));
+    File.WriteAllText(cat, "{\"plugins\":[" + okItem + "]}");
+    items = await Store.FetchCatalogAsync();
+    Check("去掉开关 → 2027 又列出写 2026 的插件", Store.Settings.ForwardCompat && Store.SupportsRevit("2025-2026", 2027));
 }
 
 // ---- 宿主内置了应用脚本
