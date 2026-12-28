@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # 连接器发给 Revit 的外壳脚本（在宿主的 IronPython 3.4 里执行）。用户脚本在 params['code'] 里。
 # 作用：整段脚本合成一步撤销、出错整体回滚、记录增删改了哪些构件、拦住弹窗、保留出错行号。
-import os, sys, time, traceback
+import os, sys, time
 
 _p = params
 _t0 = time.time()
@@ -101,6 +101,7 @@ def _run():
         _out['value'] = g.get('result')
         _out['ok'] = True
     except Exception as ex:
+        import traceback  # 用到才导入：新引擎里编译它要花时间
         tb = sys.exc_info()[2]
         line = None
         while tb is not None:

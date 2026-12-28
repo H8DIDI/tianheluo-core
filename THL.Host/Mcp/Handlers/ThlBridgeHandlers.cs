@@ -14,6 +14,45 @@ namespace THL.Host.Mcp.Handlers
     /// <summary>AI 端口里与天河落插件 / Python 有关的指令：直接用宿主自己的 IronPython 引擎（PyRunner.NewEngine），不再反射找程序集。</summary>
     internal static class ThlBridgeHandlers
     {
+        // revit_run_python 复用同一个引擎：每次新建引擎、重新编译 json 等标准库要几百毫秒，复用只要几毫秒。
+        // 每次仍用新的 scope；上次导入的用户模块会清掉（改了 .py 立即生效）；脚本出错后换新引擎。
+        private static ScriptEngine _engine;
+        private static List<string> _enginePaths;
+        private static string _engineLib;
+
+        private static ScriptEngine ConsoleEngine()
+        {
+            var lib = RuntimePack.PyLibDir() ?? "";   // 在线兼容层换了版本要重建
+            if (_engine == null || _engineLib != lib || !Store.Settings.EngineCache)
+            {
+                _engine = PyRunner.NewEngine();
+                _enginePaths = _engine.GetSearchPaths().ToList();
+                _engineLib = lib;
+                return _engine;
+            }
+            _engine.SetSearchPaths(_enginePaths);   // 脚本自己加的 sys.path 不带到下一次
+            ForgetUserModules(_engine, _enginePaths);
+            return _engine;
+        }
+
+        private static void ForgetUserModules(ScriptEngine engine, List<string> keepDirs)
+        {
+            try
+            {
+                if (engine.GetSysModule().GetVariable("modules") is not IronPython.Runtime.PythonDictionary mods) return;
+                var keep = keepDirs.Select(d => Path.GetFullPath(d).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar).ToList();
+                var drop = new List<object>();
+                foreach (var kv in mods)
+                {
+                    string f = null;
+                    try { if (kv.Value is IronPython.Runtime.PythonModule && engine.Operations.TryGetMember(kv.Value, "__file__", out object v)) f = v as string; } catch { }
+                    if (f != null && !keep.Any(k => Path.GetFullPath(f).StartsWith(k, StringComparison.OrdinalIgnoreCase))) drop.Add(kv.Key);
+                }
+                foreach (var k in drop) mods.Remove(k);
+            }
+            catch { _engine = null; }   // 清不掉就下次换新引擎
+        }
+
         public static JToken ListThlPlugins(UIApplication app, JObject p)
         {
             var arr = new JArray();
@@ -77,7 +116,8 @@ namespace THL.Host.Mcp.Handlers
             PyRunner.PluginId = string.IsNullOrEmpty(extraDir) ? "" : Path.GetFileName(extraDir);
             try
             {
-                ScriptEngine engine = PyRunner.NewEngine(extraDir);
+                // 插件脚本（extraDir 非空）照旧每次新建引擎
+                ScriptEngine engine = extraDir == null ? ConsoleEngine() : PyRunner.NewEngine(extraDir);
                 engine.Runtime.LoadAssembly(typeof(JObject).Assembly);
 
                 var msOut = new MemoryStream();
@@ -123,6 +163,7 @@ namespace THL.Host.Mcp.Handlers
                 catch (Exception ex) when (ex.GetType().Name == "SystemExitException") { /* sys.exit() 视为正常结束 */ }
                 catch (Exception ex)
                 {
+                    if (engine == _engine) _engine = null;   // 出错后不复用这套引擎
                     string detail;
                     try { detail = engine.GetService<ExceptionOperations>().FormatException(ex); } catch { detail = ex.ToString(); }
                     throw new InvalidOperationException("Python 出错：\n" + detail + Tail(msOut, msErr));
