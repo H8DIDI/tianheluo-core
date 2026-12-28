@@ -409,7 +409,7 @@ public static partial class Jogger
         try
         {
             using var t = new Transaction(doc, "绕行"); t.Start();
-            var fo = t.GetFailureHandlingOptions(); var drop = new Writer.DropWarnings(); fo.SetFailuresPreprocessor(drop); t.SetFailureHandlingOptions(fo);
+            var fo = t.GetFailureHandlingOptions(); var drop = new Writer.DropWarnings(); fo.SetFailuresPreprocessor(drop); fo.SetClearAfterRollback(true); t.SetFailureHandlingOptions(fo);
             // let go of the far end first, otherwise shortening this run drags the fitting or equipment on it along
             foreach (Connector c in m.ConnectorManager.Connectors) if (c.Origin.DistanceTo(pl.P1) < 0.02) foreach (var r in far) { try { if (c.IsConnectedTo(r)) c.DisconnectFrom(r); } catch { } }
             ((LocationCurve)m.Location).Curve = Line.CreateBound(pts[0], pts[1]);
