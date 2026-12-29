@@ -1,0 +1,33 @@
+name: build-bridge
+
+# AI 端口连接器：Windows 上测试并打出 THL-AI.mcpb。
+on:
+  push:
+    branches: [main]
+    paths: ["THL.Bridge/**", ".github/workflows/build-bridge.yml"]
+  pull_request:
+    paths: ["THL.Bridge/**", ".github/workflows/build-bridge.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cargo test --release --manifest-path THL.Bridge/Cargo.toml
+      - run: cargo build --release --manifest-path THL.Bridge/Cargo.toml
+      - run: python THL.Bridge/tests/fake_host.py THL.Bridge/target/release/thl-bridge.exe
+      - run: python THL.Bridge/pack.py THL.Bridge/target/release/thl-bridge.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: THL-AI
+          path: THL.Bridge/dist/THL-AI.mcpb

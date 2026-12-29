@@ -1,0 +1,16 @@
+{
+  "manifest_version": "0.3",
+  "name": "thl-revit",
+  "display_name": "天河落 AI 端口 (Revit)",
+  "version": "1.0.0",
+  "description": "让 Claude 直接操作本机打开的 Revit（天河落 AI 端口）。单个程序，不用装 Python。",
+  "author": { "name": "天河落", "url": "https://tianheluo.com" },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/thl-bridge.exe",
+    "mcp_config": { "command": "${__dirname}/server/thl-bridge.exe", "args": [] }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["win32"] },
+  "license": "MIT"
+}

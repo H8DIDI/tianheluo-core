@@ -1,0 +1,18 @@
+[package]
+name = "thl-bridge"
+version = "1.0.0"
+edition = "2021"
+description = "天河落 AI 端口连接器：单个 exe 的 MCP 服务，连接本机 Revit 里的天河落 AI 端口"
+license = "MIT"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "unwind"

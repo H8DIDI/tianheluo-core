@@ -65,6 +65,8 @@ namespace THL.Host.Mcp
         public long TotalRequests;
         public string LastCommand { get; private set; } = "等待连接";
 
+        public bool HasPending => !_queue.IsEmpty;
+
         public void Initialize()
         {
             _externalEvent = ExternalEvent.Create(this);
@@ -127,6 +129,8 @@ namespace THL.Host.Mcp
                     item.Tcs.TrySetResult(MakeError(-32000, ex.Message + (ex.InnerException != null ? " | " + ex.InnerException.Message : "")));
                 }
             }
+            // 并发请求：正好在循环结束时进队的那条，它的 Raise 可能被当成「已在排队」而不再触发，这里补一次
+            if (!_queue.IsEmpty) _externalEvent?.Raise();
         }
 
         public string GetName() => "THL.Mcp.RevitDispatcher";

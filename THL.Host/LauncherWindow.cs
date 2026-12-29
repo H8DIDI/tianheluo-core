@@ -113,7 +113,7 @@ public sealed class LauncherWindow : Window
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SiteUrl) { UseShellExecute = true }); }
             catch (Exception ex) { Flash("打开官网失败：" + ex.Message); }
         };
-        site.MouseRightButtonUp += (_, _) => { Clipboard.SetText(SiteUrl); Flash("已复制官网地址：" + SiteUrl); };
+        site.MouseRightButtonUp += (_, _) => Flash(ClipboardUtil.TrySet(SiteUrl) ? "已复制官网地址：" + SiteUrl : "剪贴板被别的程序占用，请再试一次");
         var tabRow = new DockPanel();
         DockPanel.SetDock(site, Dock.Right);
         tabRow.Children.Add(site); tabRow.Children.Add(tabs);

@@ -238,8 +238,8 @@ namespace THL.Host.Mcp
             };
             btnCopyJson.Click += (s, e) =>
             {
-                Clipboard.SetText(BuildMcpConfigSnippet());
-                _tbToast.Text = "✓ 已复制纯 JSON 配置";
+                _tbToast.Text = ClipboardUtil.TrySet(BuildMcpConfigSnippet())
+                    ? "✓ 已复制纯 JSON 配置" : "剪贴板被别的程序占用，没复制上，请再点一次";
             };
 
             var btnCopyPrompt = new Button
@@ -258,8 +258,9 @@ namespace THL.Host.Mcp
             {
                 string prompt = BuildAiHandoffPrompt();
                 _tbConfig.Text = prompt;
-                Clipboard.SetText(prompt);
-                _tbToast.Text = "✓ 已复制完整提示词，粘贴给 AI 连上后窗口将自动关闭";
+                _tbToast.Text = ClipboardUtil.TrySet(prompt)
+                    ? "✓ 已复制完整提示词，粘贴给 AI 连上后窗口将自动关闭"
+                    : "剪贴板被别的程序占用，没复制上；可在文字框里 Ctrl+A、Ctrl+C";
             };
             var btnClose = new Button { Content = "关闭", Width = 72, Height = 32, Cursor = System.Windows.Input.Cursors.Hand };
             btnClose.Click += (s, e) => Close();

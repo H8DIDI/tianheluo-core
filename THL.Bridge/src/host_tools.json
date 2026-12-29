@@ -1,0 +1,1492 @@
+[
+ {
+  "name": "revit_get_project_overview",
+  "method": "get_project_overview",
+  "description": "获取当前活动 Revit 文档全景：版本号、标题、路径、工作共享状态、项目信息、当前活动视图及所有已打开文档。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_levels",
+  "method": "list_levels",
+  "description": "列出当前项目所有标高（ID、名称、标高 mm）。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_grids",
+  "method": "list_grids",
+  "description": "列出当前项目所有轴网（ID、轴号、起终点坐标 mm）。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_links",
+  "method": "list_links",
+  "description": "列出当前项目所有 Revit 链接模型与导入/链接的 CAD 图纸。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_worksets_phases_options",
+  "method": "list_worksets_phases_options",
+  "description": "列出项目所有阶段（Phases）、工作集（Worksets）和设计选项（Design Options）。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_save_document",
+  "method": "save_document",
+  "description": "保存当前 Revit 文档；传入 save_as_path（.rvt 完整路径）则另存为。",
+  "keys": {
+   "save_as_path": "saveAsPath",
+   "overwrite": "overwrite"
+  },
+  "defaults": {
+   "overwrite": true
+  },
+  "inputSchema": {
+   "properties": {
+    "save_as_path": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "overwrite": {
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_set_active_view",
+  "method": "set_active_view",
+  "description": "将 Revit 当前活动视图切换到指定 view_id 或 view_name。",
+  "keys": {
+   "view_id": "viewId",
+   "view_name": "viewName"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "view_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "view_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_query_elements",
+  "method": "query_elements",
+  "description": "全量构件检索：支持按中英文类别（如 墙/管道/OST_Walls）、族名、类型名、标高、视图、参数值过滤，返回 ID、位置、包围盒及参数。",
+  "keys": {
+   "category": "category",
+   "family_contains": "familyContains",
+   "type_contains": "typeContains",
+   "level_name": "levelName",
+   "active_view_only": "activeViewOnly",
+   "view_id": "viewId",
+   "parameter_filter": "parameterFilter",
+   "include_parameters": "includeParameters",
+   "include_geometry": "includeGeometry",
+   "limit": "limit"
+  },
+  "defaults": {
+   "activeViewOnly": false,
+   "includeParameters": false,
+   "includeGeometry": true,
+   "limit": 200
+  },
+  "inputSchema": {
+   "properties": {
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "family_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "level_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "active_view_only": {
+     "default": false,
+     "type": "boolean"
+    },
+    "view_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parameter_filter": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "include_parameters": {
+     "default": false,
+     "type": "boolean"
+    },
+    "include_geometry": {
+     "default": true,
+     "type": "boolean"
+    },
+    "limit": {
+     "default": 200,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_get_element_details",
+  "method": "get_element_details",
+  "description": "获取指定构件列表的完整信息：全部实例参数、全部类型参数、材质与面积体积、宿主、朝向、包围盒及 MEP 接口列表。",
+  "keys": {
+   "element_ids": "elementIds"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "element_ids": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "element_ids"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_get_selection",
+  "method": "get_selection",
+  "description": "获取用户在 Revit 界面中当前选中的全部构件。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_set_selection",
+  "method": "set_selection",
+  "description": "在 Revit 中高亮选中指定构件列表，并可自动缩放到构件位置。",
+  "keys": {
+   "element_ids": "elementIds",
+   "zoom_to_fit": "zoomToFit"
+  },
+  "defaults": {
+   "zoomToFit": true
+  },
+  "inputSchema": {
+   "properties": {
+    "element_ids": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "zoom_to_fit": {
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "element_ids"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_categories",
+  "method": "list_categories",
+  "description": "统计当前项目所有构件类别及数量分布。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_family_types",
+  "method": "list_family_types",
+  "description": "列出项目中可用的族类型（墙/楼板/门窗/柱梁/管件/设备等），返回 typeId、familyName 和 typeName。",
+  "keys": {
+   "category": "category",
+   "name_contains": "nameContains",
+   "limit": "limit"
+  },
+  "defaults": {
+   "limit": 200
+  },
+  "inputSchema": {
+   "properties": {
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "name_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "limit": {
+     "default": 200,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_trace_mep_network",
+  "method": "trace_mep_network",
+  "description": "从指定管道/风管/设备出发，沿 MEP 连接器自动追踪相连管网拓扑节点。",
+  "keys": {
+   "element_id": "elementId",
+   "max_nodes": "maxNodes"
+  },
+  "defaults": {
+   "maxNodes": 150
+  },
+  "inputSchema": {
+   "properties": {
+    "element_id": {
+     "type": "integer"
+    },
+    "max_nodes": {
+     "default": 150,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "element_id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_model_statistics",
+  "method": "model_statistics",
+  "description": "获取项目宏观统计：实例数、类型数、族数、视图数、图纸数、明细表数、警告数。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_set_parameters_batch",
+  "method": "set_parameters_batch",
+  "description": "单事务批量修改构件实例或类型参数。updates 格式：[{\"elementId\": 123, \"parameters\": {\"注释\": \"A1\", \"高度\": 3000}, \"isType\": false}]。",
+  "keys": {
+   "updates": "updates"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "updates": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "updates"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_materials",
+  "method": "list_materials",
+  "description": "列出项目中所有材质及 RGB 颜色和透明度。",
+  "keys": {
+   "name_contains": "nameContains"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "name_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_or_update_material",
+  "method": "create_or_update_material",
+  "description": "新建或更新指定名称的纯色材质（自动设置着色与表面填充色）。",
+  "keys": {
+   "name": "name",
+   "r": "r",
+   "g": "g",
+   "b": "b",
+   "transparency": "transparency"
+  },
+  "defaults": {
+   "r": 180,
+   "g": 180,
+   "b": 180,
+   "transparency": 0
+  },
+  "inputSchema": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "r": {
+     "default": 180,
+     "type": "integer"
+    },
+    "g": {
+     "default": 180,
+     "type": "integer"
+    },
+    "b": {
+     "default": 180,
+     "type": "integer"
+    },
+    "transparency": {
+     "default": 0,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_levels",
+  "method": "create_levels",
+  "description": "批量创建标高（可同时自动生成楼层平面视图）。levels 格式：[{\"name\": \"F1\", \"elevation_mm\": 0}, {\"name\": \"F2\", \"elevation_mm\": 4500}]。",
+  "keys": {
+   "levels": "levels",
+   "create_floor_plans": "createFloorPlans"
+  },
+  "defaults": {
+   "createFloorPlans": false
+  },
+  "inputSchema": {
+   "properties": {
+    "levels": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "create_floor_plans": {
+     "default": false,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "levels"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_grids",
+  "method": "create_grids",
+  "description": "批量创建轴网。grids 格式：[{\"name\": \"1\", \"start_mm\": [0, -2000], \"end_mm\": [0, 20000]}]。",
+  "keys": {
+   "grids": "grids"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "grids": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "grids"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_walls",
+  "method": "create_walls",
+  "description": "批量创建原生墙体（按 thickness_mm 自动匹配或复制墙类型）。格式：[{\"start_mm\":[0,0], \"end_mm\":[6000,0], \"levelName\":\"F1\", \"height_mm\":3600, \"thickness_mm\":200}]。",
+  "keys": {
+   "walls": "walls"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "walls": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "walls"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_floors",
+  "method": "create_floors",
+  "description": "批量创建原生楼板（支持 openings_mm 开洞）。格式：[{\"levelName\":\"F1\", \"boundary_mm\":[[0,0],[10000,0],[10000,8000],[0,8000]], \"openings_mm\":[...]}]。",
+  "keys": {
+   "floors": "floors"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "floors": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "floors"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_place_family_instances",
+  "method": "place_family_instances",
+  "description": "批量放置原生族实例（门窗/柱/梁/设备/家具）。支持 hostId（门窗插墙）、structuralType(Column/Beam/Footing/NonStructural)、rotation_deg 和 parameters。",
+  "keys": {
+   "instances": "instances"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "instances": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "instances"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_mep_curves",
+  "method": "create_mep_curves",
+  "description": "批量创建机电管线（kind: pipe/duct/cabletray/conduit）。格式：[{\"kind\":\"pipe\",\"start_mm\":[0,0,3000],\"end_mm\":[8000,0,3000],\"diameter_mm\":150,\"levelName\":\"F1\"}]。",
+  "keys": {
+   "curves": "curves"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "curves": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "curves"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_rooms",
+  "method": "create_rooms",
+  "description": "批量创建房间。格式：[{\"levelName\":\"F1\", \"location_mm\":[3000,3000], \"name\":\"办公室\", \"number\":\"101\"}]。",
+  "keys": {
+   "rooms": "rooms"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "rooms": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "rooms"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_edit_elements",
+  "method": "edit_elements",
+  "description": "批量编辑构件（operation: move / copy / rotate / delete / pin / unpin / join / unjoin）。",
+  "keys": {
+   "operation": "operation",
+   "element_ids": "elementIds",
+   "translation_mm": "translation_mm",
+   "axis_origin_mm": "axisOrigin_mm",
+   "angle_deg": "angle_deg"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "operation": {
+     "type": "string"
+    },
+    "element_ids": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "translation_mm": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "axis_origin_mm": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "angle_deg": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "operation",
+    "element_ids"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_loaded_families",
+  "method": "list_loaded_families",
+  "description": "列出项目已载入的所有族及其类型列表。",
+  "keys": {
+   "category": "category",
+   "name_contains": "nameContains",
+   "limit": "limit"
+  },
+  "defaults": {
+   "limit": 200
+  },
+  "inputSchema": {
+   "properties": {
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "name_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "limit": {
+     "default": 200,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_load_family",
+  "method": "load_family",
+  "description": "将本地 .rfa 族文件载入当前项目。",
+  "keys": {
+   "rfa_path": "rfaPath",
+   "overwrite_parameters": "overwriteParameters"
+  },
+  "defaults": {
+   "overwriteParameters": false
+  },
+  "inputSchema": {
+   "properties": {
+    "rfa_path": {
+     "type": "string"
+    },
+    "overwrite_parameters": {
+     "default": false,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "rfa_path"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_duplicate_family_type",
+  "method": "duplicate_family_type",
+  "description": "复制已有族类型并写入新尺寸/参数（如按 CAD 门窗尺寸动态建新门窗类型）。",
+  "keys": {
+   "source_type_id": "sourceTypeId",
+   "new_type_name": "newTypeName",
+   "parameters": "parameters"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "source_type_id": {
+     "type": "integer"
+    },
+    "new_type_name": {
+     "type": "string"
+    },
+    "parameters": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "source_type_id",
+    "new_type_name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_views",
+  "method": "list_views",
+  "description": "列出项目所有视图（FloorPlan/Section/Elevation/ThreeD/DraftingView/Legend 等）。",
+  "keys": {
+   "view_type": "viewType",
+   "name_contains": "nameContains",
+   "include_templates": "includeTemplates"
+  },
+  "defaults": {
+   "includeTemplates": false
+  },
+  "inputSchema": {
+   "properties": {
+    "view_type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "name_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "include_templates": {
+     "default": false,
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_view",
+  "method": "create_view",
+  "description": "创建视图（kind: 3d / floorplan / drafting / duplicate），支持三维剖面框与比例设置。",
+  "keys": {
+   "kind": "kind",
+   "name": "name",
+   "level_name": "levelName",
+   "source_view_id": "sourceViewId",
+   "scale": "scale",
+   "section_box_min_mm": "sectionBoxMin_mm",
+   "section_box_max_mm": "sectionBoxMax_mm"
+  },
+  "defaults": {
+   "kind": "3d"
+  },
+  "inputSchema": {
+   "properties": {
+    "kind": {
+     "default": "3d",
+     "type": "string"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "level_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "source_view_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "scale": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "section_box_min_mm": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "section_box_max_mm": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_set_view_overrides",
+  "method": "set_view_overrides",
+  "description": "控制视图中构件的显隐、隔离、上色与透明（mode: color/hide/unhide/isolate/reset_temp/reset_override）。",
+  "keys": {
+   "element_ids": "elementIds",
+   "mode": "mode",
+   "view_id": "viewId",
+   "r": "r",
+   "g": "g",
+   "b": "b",
+   "transparency": "transparency"
+  },
+  "defaults": {
+   "mode": "color",
+   "transparency": -1
+  },
+  "inputSchema": {
+   "properties": {
+    "element_ids": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "mode": {
+     "default": "color",
+     "type": "string"
+    },
+    "view_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "r": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "g": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "b": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "transparency": {
+     "default": -1,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "element_ids"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_sheets",
+  "method": "list_sheets",
+  "description": "列出项目所有图纸（图号、图名及视口清单）。注意：默认不计算未打开图纸的视口几何中心以保持毫秒级响应。",
+  "keys": {
+   "name_contains": "nameContains",
+   "include_viewport_centers": "includeViewportCenters",
+   "limit": "limit"
+  },
+  "defaults": {
+   "includeViewportCenters": false,
+   "limit": 200
+  },
+  "inputSchema": {
+   "properties": {
+    "name_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "include_viewport_centers": {
+     "default": false,
+     "type": "boolean"
+    },
+    "limit": {
+     "default": 200,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_create_sheet_and_place_views",
+  "method": "create_sheet_and_place_views",
+  "description": "新建图纸并自动将视图排布成视口。view_placements 格式：[{\"viewId\": 123, \"center_mm\": [300, 250]}]。",
+  "keys": {
+   "sheet_number": "sheetNumber",
+   "sheet_name": "sheetName",
+   "title_block_contains": "titleBlockContains",
+   "view_placements": "viewPlacements"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "sheet_number": {
+     "type": "string"
+    },
+    "sheet_name": {
+     "type": "string"
+    },
+    "title_block_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "view_placements": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "sheet_number",
+    "sheet_name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_list_schedules",
+  "method": "list_schedules",
+  "description": "列出项目所有明细表（ID 与名称）。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_read_schedule",
+  "method": "read_schedule",
+  "description": "读取明细表的完整行列单元格数据。",
+  "keys": {
+   "schedule_id": "scheduleId",
+   "schedule_name": "scheduleName",
+   "max_rows": "maxRows"
+  },
+  "defaults": {
+   "maxRows": 500
+  },
+  "inputSchema": {
+   "properties": {
+    "schedule_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "schedule_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "max_rows": {
+     "default": 500,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_annotate_elements",
+  "method": "annotate_elements",
+  "description": "批量创建视图注释：kind=tag（批量标记构件）/ text（文字注释 notes=[{location_mm,text}]）/ detail_lines（详图线 lines=[{start_mm,end_mm}]）。",
+  "keys": {
+   "kind": "kind",
+   "view_id": "viewId",
+   "element_ids": "elementIds",
+   "add_leader": "addLeader",
+   "notes": "notes",
+   "lines": "lines"
+  },
+  "defaults": {
+   "addLeader": false
+  },
+  "inputSchema": {
+   "properties": {
+    "kind": {
+     "type": "string"
+    },
+    "view_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "element_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "add_leader": {
+     "default": false,
+     "type": "boolean"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "lines": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_get_warnings",
+  "method": "get_warnings",
+  "description": "读取项目全部模型警告（重叠墙、错位、未连接等），按类型汇总并返回出错构件 ID。",
+  "keys": {
+   "limit": "limit"
+  },
+  "defaults": {
+   "limit": 100
+  },
+  "inputSchema": {
+   "properties": {
+    "limit": {
+     "default": 100,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_audit_purgeable_elements",
+  "method": "audit_purgeable_elements",
+  "description": "审计项目中所有可清除的未使用族/类型（调用 Revit 原生 PerformanceAdviser；超大模型耗时较长，建议仅按需调用）。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_export_view_image",
+  "method": "export_view_image",
+  "description": "导出指定视图（或当前视图）的高清 PNG 图片，供 AI 进行三维/平面/立面视觉复核。",
+  "keys": {
+   "view_id": "viewId",
+   "output_dir": "outputDir",
+   "file_prefix": "filePrefix",
+   "pixel_size": "pixelSize"
+  },
+  "defaults": {
+   "pixelSize": 1600
+  },
+  "inputSchema": {
+   "properties": {
+    "view_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dir": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "file_prefix": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "pixel_size": {
+     "default": 1600,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "revit_export_cad_or_pdf",
+  "method": "export_cad_or_pdf",
+  "description": "批量导出视图/图纸为 DWG、PDF（Revit 2022+）或 IFC。",
+  "keys": {
+   "format": "format",
+   "view_ids": "viewIds",
+   "output_dir": "outputDir",
+   "file_prefix": "filePrefix",
+   "combine": "combine"
+  },
+  "defaults": {
+   "format": "dwg",
+   "filePrefix": "export",
+   "combine": true
+  },
+  "inputSchema": {
+   "properties": {
+    "format": {
+     "default": "dwg",
+     "type": "string"
+    },
+    "view_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dir": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "file_prefix": {
+     "default": "export",
+     "type": "string"
+    },
+    "combine": {
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "thl_list_plugins",
+  "method": "thl_list_plugins",
+  "description": "列出当前 Revit 中已安装的所有天河落（THL）插件清单（含名称、功能说明、版本与脚本路径）。",
+  "keys": {},
+  "defaults": {},
+  "inputSchema": {
+   "properties": {},
+   "type": "object"
+  }
+ },
+ {
+  "name": "thl_run_plugin",
+  "method": "thl_run_plugin",
+  "description": "直接调用执行已安装的指定天河落插件（需要 Revit 控制面板处于全权限模式 Full）。",
+  "keys": {
+   "plugin_id": "pluginId",
+   "args": "args"
+  },
+  "defaults": {},
+  "inputSchema": {
+   "properties": {
+    "plugin_id": {
+     "type": "string"
+    },
+    "args": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "plugin_id"
+   ],
+   "type": "object"
+  }
+ }
+]
