@@ -375,7 +375,26 @@ public static partial class Jogger
 
     static string SysName(Element e) => e.get_Parameter(BuiltInParameter.RBS_SYSTEM_NAME_PARAM)?.AsString() ?? "";
 
+    /// <summary>
+    /// 中间平直段装不下两个弯头时（弯头有多长要看项目里用的族，事先算不准），Revit 会整个回滚。
+    /// 那就把窗口两侧逐步加宽再试，直到成功或管子放不下。
+    /// </summary>
     public static (bool ok, string message, string backup) Apply(Document doc, JogPlan pl, UIApplication? app, string? stamp = null, int index = 1)
+    {
+        var first = ApplyOnce(doc, pl, app, stamp, index);
+        if (first.ok || pl.Points is not null) return first;
+        double length = pl.P0.DistanceTo(pl.P1);
+        foreach (var more in new[] { 0.15, 0.4, 0.8 })
+        {
+            double ta = pl.TaFt - more / Ft, tb = pl.TbFt + more / Ft;
+            if (ta - pl.RunFt < 0.5 || tb + pl.RunFt > length - 0.5) break;
+            var again = ApplyOnce(doc, pl with { TaFt = ta, TbFt = tb }, app, stamp, index);
+            if (again.ok) return (true, $"弯头放不下，绕行段两侧各加宽了 {more * 1000:0} mm。{again.message}", again.backup);
+        }
+        return first;
+    }
+
+    static (bool ok, string message, string backup) ApplyOnce(Document doc, JogPlan pl, UIApplication? app, string? stamp, int index)
     {
         using var guard = new Writer.DialogGuard(app);
         var m = (MEPCurve)doc.GetElement(EidCompat.MakeEid(pl.Id)); var u = (pl.P1 - pl.P0).Normalize();
@@ -390,7 +409,7 @@ public static partial class Jogger
         try
         {
             using var t = new Transaction(doc, "绕行"); t.Start();
-            var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new Writer.DropWarnings()); t.SetFailureHandlingOptions(fo);
+            var fo = t.GetFailureHandlingOptions(); var drop = new Writer.DropWarnings(); fo.SetFailuresPreprocessor(drop); fo.SetClearAfterRollback(true); t.SetFailureHandlingOptions(fo);
             // let go of the far end first, otherwise shortening this run drags the fitting or equipment on it along
             foreach (Connector c in m.ConnectorManager.Connectors) if (c.Origin.DistanceTo(pl.P1) < 0.02) foreach (var r in far) { try { if (c.IsConnectedTo(r)) c.DisconnectFrom(r); } catch { } }
             ((LocationCurve)m.Location).Curve = Line.CreateBound(pts[0], pts[1]);
@@ -399,7 +418,7 @@ public static partial class Jogger
             foreach (var piece in pieces.Skip(1)) { created.Add(piece.Id.V()); AddInsulation(doc, piece, ins); }
             for (int i = 1; i + 1 < pts.Count; i++) created.Add(doc.Create.NewElbowFitting(Near(pieces[i - 1], pts[i]), Near(pieces[i], pts[i])).Id.V());
             var cc = Near(pieces[^1], pl.P1); foreach (var r in far) { try { cc.ConnectTo(r); } catch { } }
-            if (t.Commit() != TransactionStatus.Committed) { tg.RollBack(); return (false, "被回滚（Revit 没接受这次绕行）", ""); }
+            if (t.Commit() != TransactionStatus.Committed) { tg.RollBack(); return (false, "被回滚（Revit 没接受这次绕行）" + (drop.Errors.Count > 0 ? "：" + drop.Errors[0] : ""), ""); }
         }
         catch (Exception ex) { try { tg.RollBack(); } catch { } return (false, "失败，已全部撤销：" + ex.Message, ""); }
         tg.Assimilate();
