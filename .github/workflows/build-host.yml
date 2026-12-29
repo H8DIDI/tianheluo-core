@@ -83,6 +83,18 @@ jobs:
       #   然后把 signed/ 里的文件覆盖回上面各 bin 目录，再继续下面的打包；
       #   THL-Setup.exe 本身也要再提交一次签名请求（artifact 里放 dist/THL-Setup.exe）。
 
+      # AI 端口的 MCP 程序随宿主一起装（THL\mcp-server\thl-mcp.exe），用户不用装 Python
+      - name: Build AI port MCP server
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --manifest-path THL.Bridge/Cargo.toml
+          for d in THL.Host/bin/Release/net8.0-windows THL.Host/bin/Release/net10.0-windows THL.Host2020/bin/Release/net472; do
+            mkdir -p "$d/mcp-server"
+            cp THL.Bridge/target/release/thl-bridge.exe "$d/mcp-server/thl-mcp.exe"
+          done
+
       - name: Package host zip and stage installer payload
         shell: bash
         run: |
@@ -124,7 +136,7 @@ jobs:
           $p = Start-Process dist\THL-Setup.exe -Wait -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NOCLOSEAPPLICATIONS","/YEARS=2020,2025,2026","/MINOR=5","/APPDATA=$fake","/LOG=$env:RUNNER_TEMP\inst.log"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\inst.log" -Tail 40; throw "install exit $($p.ExitCode)" }
           foreach ($y in "2020","2025","2026") {
-            foreach ($f in "THL.addin","THL\THL.Host.dll","THL\IronPython.dll","THL\lib\os.py","THL\Newtonsoft.Json.dll","THL\mcp-server\thl_mcp_server.py","THL\mcp-server\revit_client.py") {
+            foreach ($f in "THL.addin","THL\THL.Host.dll","THL\IronPython.dll","THL\lib\os.py","THL\Newtonsoft.Json.dll","THL\mcp-server\thl_mcp_server.py","THL\mcp-server\revit_client.py","THL\mcp-server\thl-mcp.exe") {
               if (-not (Test-Path "$fake\Autodesk\Revit\Addins\$y\$f")) { throw "missing $y\$f" }
             }
           }
@@ -170,20 +182,9 @@ jobs:
             python tests/test_apply_update.py "$z"
           done
 
-      # AI 端口连接器（Claude 桌面版扩展）：和宿主一起发，附件里就有 THL-AI.mcpb
-      - name: Build AI connector (THL-AI.mcpb)
-        shell: bash
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static
-          PYTHONUTF8: "1"
-        run: |
-          cargo build --release --manifest-path THL.Bridge/Cargo.toml
-          python THL.Bridge/pack.py THL.Bridge/target/release/thl-bridge.exe
-          cp THL.Bridge/dist/THL-AI.mcpb dist/
-
       - name: Checksums
         shell: bash
-        run: sha256sum dist/THL-Host.zip dist/THL-Setup.exe dist/THL-AI.mcpb | tee dist/SHA256SUMS.txt
+        run: sha256sum dist/THL-Host.zip dist/THL-Setup.exe | tee dist/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
@@ -191,7 +192,6 @@ jobs:
           path: |
             dist/THL-Host.zip
             dist/THL-Setup.exe
-            dist/THL-AI.mcpb
             dist/SHA256SUMS.txt
 
       - name: Create Release (tags only)
@@ -201,6 +201,5 @@ jobs:
           files: |
             dist/THL-Host.zip
             dist/THL-Setup.exe
-            dist/THL-AI.mcpb
             dist/SHA256SUMS.txt
           generate_release_notes: true

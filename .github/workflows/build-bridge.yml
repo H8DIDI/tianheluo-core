@@ -1,6 +1,6 @@
 name: build-bridge
 
-# AI 端口连接器：Windows 上测试并打出 THL-AI.mcpb。
+# AI 端口的 MCP 程序：Windows 上测试（发布时由 build-host 编进宿主安装包）。
 on:
   push:
     branches: [main]
@@ -26,8 +26,3 @@ jobs:
       - run: cargo test --release --manifest-path THL.Bridge/Cargo.toml
       - run: cargo build --release --manifest-path THL.Bridge/Cargo.toml
       - run: python THL.Bridge/tests/fake_host.py THL.Bridge/target/release/thl-bridge.exe
-      - run: python THL.Bridge/pack.py THL.Bridge/target/release/thl-bridge.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: THL-AI
-          path: THL.Bridge/dist/THL-AI.mcpb
