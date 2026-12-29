@@ -65,6 +65,8 @@ namespace THL.Host.Mcp
         public long TotalRequests;
         public string LastCommand { get; private set; } = "等待连接";
 
+        public bool HasPending => !_queue.IsEmpty;
+
         public void Initialize()
         {
             _externalEvent = ExternalEvent.Create(this);

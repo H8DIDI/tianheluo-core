@@ -56,6 +56,38 @@ def _on_failures(sender, e):
         pass
 
 
+def _shot(tag):
+    """导出预览视图为 PNG，返回文件路径；出不了图只记一句，不影响脚本。"""
+    try:
+        vid = _p.get('preview_view_id')
+        view = doc.GetElement(DB.ElementId(int(vid))) if vid else doc.ActiveView
+        if view is None or not view.CanBePrinted:
+            _out['preview_note'] = u'当前视图出不了图，传 preview_view_id 指定平面/三维视图。'
+            return None
+        folder = _p['job_file'] + '.' + tag
+        if not os.path.isdir(folder):
+            os.makedirs(folder)
+        from System.Collections.Generic import List
+        ids = List[DB.ElementId]()
+        ids.Add(view.Id)
+        o = DB.ImageExportOptions()
+        o.FilePath = os.path.join(folder, tag)
+        o.ExportRange = DB.ExportRange.SetOfViews
+        o.ZoomType = DB.ZoomFitType.FitToPage
+        o.PixelSize = 1100
+        o.HLRandWFViewsFileType = DB.ImageFileType.PNG
+        o.ShadowViewsFileType = DB.ImageFileType.PNG
+        o.SetViewsAndSheets(ids)
+        doc.ExportImage(o)
+        for name in os.listdir(folder):
+            if name.lower().endswith('.png'):
+                return os.path.join(folder, name)
+        _out['preview_note'] = u'导出没有生成图片。'
+    except Exception as ex:
+        _out['preview_note'] = u'出预览图失败：%s' % ex
+    return None
+
+
 def _run():
     marker = _p.get('job_file')
     if marker:
@@ -92,6 +124,7 @@ def _run():
         if dry and group is None:
             _out['error'] = u'当前没有可建事务组的文档，无法试运行（dry_run）。'
             return
+        before = _shot('before') if dry and marker and _p.get('preview', True) else None
         g = {'__name__': '__main__', '__revit__': uiapp, 'uiapp': uiapp, 'uidoc': uidoc, 'doc': doc,
              'app': app, 'DB': DB, 'UI': UI, 'params': _p.get('args') or {}, 'result': None}
         try:
@@ -100,6 +133,10 @@ def _run():
             pass
         _out['value'] = g.get('result')
         _out['ok'] = True
+        if before:
+            after = _shot('after')  # 事务组还没回滚，图里是改过的样子
+            if after:
+                _out['preview'] = [before, after]
     except Exception as ex:
         import traceback  # 用到才导入：新引擎里编译它要花时间
         tb = sys.exc_info()[2]
@@ -142,4 +179,12 @@ if _dialogs:
 if _warnings:
     _out['revitWarnings'] = sorted(set(_warnings))
 _out['elapsed_ms'] = int((time.time() - _t0) * 1000)
+# 结果另存一份：调用超时、连接断开或连接器重启后还能取回
+if _p.get('job_file'):
+    try:
+        import json
+        with open(_p['job_file'] + '.result', 'wb') as fh:
+            fh.write(json.dumps(_out, ensure_ascii=True, default=str).encode('ascii'))
+    except Exception:
+        pass
 result = _out

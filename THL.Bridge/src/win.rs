@@ -111,6 +111,11 @@ mod imp {
         Err(format!("窗口里没有按钮「{want}」"))
     }
 
+    /// Revit 进程还在（有顶层窗口）
+    pub fn alive(pid: u32) -> bool {
+        !top_windows(pid).is_empty()
+    }
+
     /// Revit 有时要收到鼠标消息才处理排队的指令（撤销尤其如此）。
     pub fn nudge(pid: u32) {
         if let Some(h) = main_window(&top_windows(pid)) {
@@ -123,7 +128,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{click, inspect, nudge};
+pub use imp::{alive, click, inspect, nudge};
 
 #[cfg(not(windows))]
 pub fn inspect(_pid: u32) -> Value {
@@ -135,6 +140,10 @@ pub fn click(_pid: u32, _window: usize, _button: &str) -> Result<String, String>
 }
 #[cfg(not(windows))]
 pub fn nudge(_pid: u32) {}
+#[cfg(not(windows))]
+pub fn alive(_pid: u32) -> bool {
+    true
+}
 
 #[cfg(all(test, windows))]
 mod tests {

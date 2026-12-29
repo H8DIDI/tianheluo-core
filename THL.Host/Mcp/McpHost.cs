@@ -32,6 +32,7 @@ namespace THL.Host.Mcp
             Dispatcher.Initialize();
             Server = new McpBridgeServer(Dispatcher, RevitYear);
             app.ViewActivated += OnViewActivated;
+            app.Idling += OnIdling;
             app.ControlledApplication.DocumentOpened += OnDocOpened;
             app.ControlledApplication.DocumentClosed += OnDocClosed;
         }
@@ -39,6 +40,16 @@ namespace THL.Host.Mcp
         public static void Shutdown()
         {
             try { Server?.Stop(); } catch { }
+        }
+
+        /// <summary>兜底：ExternalEvent 偶尔没把 Revit 叫起来时，Revit 一空闲就把排着的指令做掉。队列空时什么都不做。</summary>
+        static void OnIdling(object sender, IdlingEventArgs e)
+        {
+            try
+            {
+                if (Dispatcher != null && Dispatcher.HasPending && sender is UIApplication app) Dispatcher.Execute(app);
+            }
+            catch { }
         }
 
         static void OnViewActivated(object sender, ViewActivatedEventArgs e)

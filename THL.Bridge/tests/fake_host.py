@@ -39,6 +39,32 @@ class Changed:
     def GetDeletedElementIds(self): return []
 
 
+import types
+System = types.ModuleType('System'); Coll = types.ModuleType('System.Collections'); Gen = types.ModuleType('System.Collections.Generic')
+
+
+class _List:
+    def __class_getitem__(cls, _): return lambda: type('L', (list,), {'Add': list.append})()
+
+
+Gen.List = _List
+sys.modules.update({'System': System, 'System.Collections': Coll, 'System.Collections.Generic': Gen})
+
+
+class View:
+    CanBePrinted = True; Id = Id(5)
+
+
+class Options:
+    def SetViewsAndSheets(self, ids): pass
+
+
+import itertools
+shot_no = itertools.count()
+Doc.ActiveView = View()
+Doc.ExportImage = lambda self, o: open(o.FilePath + ' - F1.png', 'wb').write(b'\x89PNG' + str(next(shot_no)).encode())
+
+
 class Group:
     def __init__(self, doc, name): pass
     def Start(self): log.append('start')
@@ -48,6 +74,11 @@ class Group:
 
 class DB:
     TransactionGroup = Group
+    ImageExportOptions = Options
+    ElementId = Id
+    ExportRange = types.SimpleNamespace(SetOfViews=1)
+    ZoomFitType = types.SimpleNamespace(FitToPage=1)
+    ImageFileType = types.SimpleNamespace(PNG=1)
 
 
 def run_python(p):
@@ -70,14 +101,19 @@ def serve(conn):
             resp = {'ok': True, 'result': {'revitYear': '2025', 'docTitle': '测试', 'port': PORT, 'pid': os.getpid(), 'permission': 'Full'}}
         elif m == 'revit_run_python':
             resp = {'ok': True, 'result': run_python(p)}
-        elif m == 'query_elements':
+        elif m == 'query_elements' and p.get('category') == '墙':
             resp = {'ok': True, 'result': {'got': p, 'big': 'x' * 90000}}
+        elif m == 'query_elements':
+            n = 3 if p.get('category') == '门' else 100
+            resp = {'ok': True, 'result': {'totalMatched': n, 'got': p, 'elements': [{'id': i, 'category': 'C', 'family': 'F', 'type': 'T%d' % (i % 2), 'level': 'F1'} for i in range(n)]}}
         elif m == 'export_view_image':
             resp = {'ok': True, 'result': {'imagePath': PNG}}
         elif m == 'create_walls':
             resp = {'ok': True, 'result': {'created': 1}, 'revitWarnings': ['墙重叠']}
         else:
             resp = {'ok': True, 'result': {}}
+        if m == 'revit_run_python' and 'drop-me' in p['args']['code']:
+            return conn.shutdown(socket.SHUT_RDWR)     # 脚本跑完了但回复丢了
         resp['id'] = r['id']
         f.write(json.dumps(resp, ensure_ascii=False) + '\n'); f.flush()
 
@@ -146,7 +182,36 @@ _, t2 = call('revit_job_result', job_id=t['job_id'], wait_seconds=10)
 assert t2['value'] == 'done', t2
 assert not os.listdir(os.path.join(home, 'Tianheluo', 'bridge-jobs'))
 
-r, t = call('revit_query_elements', category='墙', level_name='F1')
+# 试运行带改前改后两张图
+del log[:]
+r, t = call('revit_run_python', code="result = 1", dry_run=True)
+assert [c['type'] for c in r['content']] == ['text', 'text', 'image', 'text', 'image'] and r['content'][2]['data'] != r['content'][4]['data'] and 'preview' not in t, r['content']
+
+# 端口回复丢了：从结果文件拿回来
+_, t = call('revit_run_python', code="result = 'kept'  # drop-me")
+assert t['value'] == 'kept', t
+
+# 给过任务号的任务做完后，跟着下一次回复带回
+_, t = call('revit_run_python', code="import time\ntime.sleep(2)\nresult = 'later'", wait_seconds=0)
+time.sleep(3)
+r, _ = call('revit_list_levels')
+assert len(r['content']) == 3 and t['job_id'] in r['content'][1]['text'] and '"later"' in r['content'][2]['text'], r['content']
+assert not os.listdir(os.path.join(home, 'Tianheluo', 'bridge-jobs')), os.listdir(os.path.join(home, 'Tianheluo', 'bridge-jobs'))
+
+# 连接器没记着的任务号，也能从结果文件取
+open(os.path.join(home, 'Tianheluo', 'bridge-jobs', 's1-9.result'), 'w').write('{"ok": true, "value": 7, "elapsed_ms": 1}')
+_, t = call('revit_job_result', job_id='s1-9')
+assert t['value'] == 7, t
+
+# 构件多时给汇总，少时照旧给明细
+_, t = call('revit_query_elements', category='梁')
+assert t['totalMatched'] == 100 and len(t['groups']) == 2 and t['groups'][0]['count'] == 50, t
+_, t = call('revit_query_elements', category='门')
+assert t['got']['includeGeometry'] is True and len(t['elements']) == 3, t
+_, t = call('revit_query_elements', category='梁', detail='full')
+assert len(t['elements']) == 100, t
+
+r, t = call('revit_query_elements', category='墙', level_name='F1', limit=50)
 assert '已截断' in t, t[-200:]
 oid = t.split('output_id="')[1].split('"')[0]
 _, rest = call('revit_read_output', output_id=oid, offset=40000)

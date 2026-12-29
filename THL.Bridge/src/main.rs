@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,9 @@ const HOST_TOOLS: &str = include_str!("host_tools.json");
 const DEFAULT_WAIT: u64 = 40;
 const DEFAULT_TIMEOUT: u64 = 600;
 const MAX_TEXT: usize = 40_000;
+/// 查构件超过这个数就先给汇总
+const SUMMARY_OVER: u64 = 40;
+const MAX_GROUPS: usize = 80;
 
 struct Job {
     method: String,
@@ -25,6 +28,8 @@ struct Job {
     marker: Option<PathBuf>,
     done: Mutex<Option<Result<Value, String>>>,
     cv: Condvar,
+    /// 已经把任务号告诉过 AI：之后做完了要顺带告诉它
+    announced: AtomicBool,
 }
 
 #[derive(Default)]
@@ -70,8 +75,13 @@ impl State {
             marker,
             done: Mutex::new(None),
             cv: Condvar::new(),
+            announced: AtomicBool::new(false),
         });
-        let id = self.next("job");
+        // 脚本任务用结果文件名当任务号，连接器重启后凭它还能取到结果
+        let id = match job.marker.as_ref().and_then(|m| m.file_name()) {
+            Some(n) => n.to_string_lossy().into_owned(),
+            None => self.next("job"),
+        };
         self.jobs.lock().unwrap().insert(id.clone(), job.clone());
         let (j, m) = (job.clone(), method.to_string());
         std::thread::spawn(move || {
@@ -88,7 +98,7 @@ impl State {
         let mut done = job.done.lock().unwrap();
         let mut blocked = 0;
         loop {
-            if done.is_some() {
+            if job.finished(done.clone()).is_some() {
                 break;
             }
             let now = Instant::now();
@@ -97,7 +107,7 @@ impl State {
             }
             let step = (deadline - now).min(Duration::from_millis(1000));
             done = job.cv.wait_timeout(done, step).unwrap().0;
-            if done.is_none() {
+            if job.finished(done.clone()).is_none() {
                 // 连续几秒都被弹窗卡住就提前返回告诉 AI；一闪而过的进度窗不算
                 blocked = if win::inspect(job.pid)["blocked_by_modal"] == true { blocked + 1 } else { 0 };
                 if blocked >= 3 {
@@ -106,17 +116,16 @@ impl State {
                 win::nudge(job.pid);
             }
         }
-        match done.clone() {
+        let got = done.clone();
+        drop(done);
+        match job.finished(got) {
             Some(r) => {
-                drop(done);
                 self.jobs.lock().unwrap().remove(id);
-                if let Some(m) = &job.marker {
-                    let _ = std::fs::remove_file(m.with_extension("started"));
-                    let _ = std::fs::remove_file(m.with_extension("cancel"));
-                }
+                job.clean();
                 Outcome::Done(r)
             }
             None => {
+                job.announced.store(true, Ordering::Relaxed);
                 let started = job.marker.as_ref().map(|m| m.with_extension("started").exists());
                 Outcome::Running(json!({
                     "job_id": id,
@@ -127,6 +136,59 @@ impl State {
                     "next": "用 revit_job_result 继续等；被弹窗卡住用 revit_dialog_click；不要重发同一条指令。Revit 在命令或点选状态时指令会排队，要用户按 Esc。",
                 }))
             }
+        }
+    }
+}
+
+impl Job {
+    /// 最终结果。端口那边超时或断线、但脚本已经开跑时不算结束，等它写结果文件。
+    fn finished(&self, got: Option<Result<Value, String>>) -> Option<Result<Value, String>> {
+        let Some(m) = &self.marker else { return got };
+        let lost = match &got {
+            Some(Ok(r)) => r["error"]["code"] == -32001,
+            Some(Err(_)) => true,
+            None => false,
+        };
+        if !lost {
+            return got;
+        }
+        if let Some(saved) = read_saved(m) {
+            return Some(Ok(saved));
+        }
+        // 脚本开跑了、Revit 还在：继续等结果文件
+        if m.with_extension("started").exists() && win::alive(self.pid) {
+            return None;
+        }
+        got
+    }
+
+    fn clean(&self) {
+        if let Some(m) = &self.marker {
+            clean_marker(m);
+        }
+    }
+}
+
+/// 脚本外壳写下的结果，包成端口回复的样子
+fn read_saved(marker: &std::path::Path) -> Option<Value> {
+    let text = std::fs::read_to_string(marker.with_extension("result")).ok()?;
+    let out: Value = serde_json::from_str(&text).ok()?;
+    Some(json!({"ok": true, "result": {"result": out, "stdout": "", "stderr": ""}}))
+}
+
+fn clean_marker(m: &std::path::Path) {
+    for ext in ["started", "cancel", "result"] {
+        let _ = std::fs::remove_file(m.with_extension(ext));
+    }
+}
+
+/// 超过一天的结果和预览图删掉
+fn sweep_old() {
+    let Ok(entries) = std::fs::read_dir(host::data_dir().join("bridge-jobs")) else { return };
+    for e in entries.flatten() {
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if old.is_some_and(|a| a > Duration::from_secs(24 * 3600)) {
+            let _ = if e.path().is_dir() { std::fs::remove_dir_all(e.path()) } else { std::fs::remove_file(e.path()) };
         }
     }
 }
@@ -200,15 +262,29 @@ impl State {
                             }
                         }
                         let failed = out["ok"] != true;
-                        return self.text(&out, failed);
+                        let shots: Vec<PathBuf> = out
+                            .as_object_mut()
+                            .and_then(|o| o.remove("preview"))
+                            .and_then(|p| serde_json::from_value::<Vec<String>>(p).ok())
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(PathBuf::from)
+                            .collect();
+                        let mut reply = self.text(&out, failed);
+                        for (label, path) in ["改之前：", "改之后（已回滚，模型没变）："].iter().zip(&shots) {
+                            if let Some(img) = image_block(path) {
+                                reply.content.push(json!({"type": "text", "text": label}));
+                                reply.content.push(img);
+                            }
+                            if let Some(dir) = path.parent() {
+                                let _ = std::fs::remove_dir_all(dir);
+                            }
+                        }
+                        return reply;
                     }
                     let mut reply = self.text(&v, false);
                     if let Some(img) = v.get("imagePath").and_then(Value::as_str) {
-                        if let Ok(bytes) = std::fs::read(img) {
-                            if bytes.len() <= 1_500_000 {
-                                reply.content.push(json!({"type": "image", "mimeType": "image/png", "data": base64(&bytes)}));
-                            }
-                        }
+                        reply.content.extend(image_block(std::path::Path::new(img)));
                     }
                     reply
                 }
@@ -227,7 +303,7 @@ impl State {
             "args": args.get("args").cloned().unwrap_or_else(|| json!({})),
             "job_file": marker.to_string_lossy(),
         });
-        for k in ["single_undo", "dry_run", "dialogs", "undo_name"] {
+        for k in ["single_undo", "dry_run", "preview", "preview_view_id", "dialogs", "undo_name"] {
             if let Some(v) = args.get(k).filter(|v| !v.is_null()) {
                 p[k] = v.clone();
             }
@@ -263,11 +339,59 @@ impl State {
         self.text(&json!({"connected": true, "instances": list}), false)
     }
 
+    /// 之前给过任务号、现在做完了但还没取的，跟着这次回复一起带回去
+    fn append_finished(&self, reply: &mut Reply) {
+        let ready: Vec<(String, Arc<Job>, Result<Value, String>)> = {
+            let mut jobs = self.jobs.lock().unwrap();
+            let ready: Vec<_> = jobs
+                .iter()
+                .filter(|(_, j)| j.announced.load(Ordering::Relaxed))
+                .filter_map(|(id, j)| {
+                    let got = j.done.lock().unwrap().clone();
+                    j.finished(got).map(|r| (id.clone(), j.clone(), r))
+                })
+                .take(2)
+                .collect();
+            for (id, _, _) in &ready {
+                jobs.remove(id);
+            }
+            ready
+        };
+        for (id, job, r) in ready {
+            job.clean();
+            reply.content.push(json!({"type": "text", "text": format!("—— 之前的任务 {id}（{}）已经做完，结果如下 ——", job.method)}));
+            reply.content.extend(self.finish(Outcome::Done(r)).content);
+        }
+    }
+
+    /// 构件多时先给数量和类型汇总，省得几百条明细塞满对话
+    fn query(&self, args: &Map<String, Value>) -> Reply {
+        let wants_detail = args.get("detail").and_then(Value::as_str) == Some("full")
+            || ["include_parameters", "include_geometry", "limit"].iter().any(|k| args.get(*k).is_some_and(|v| !v.is_null()));
+        if wants_detail {
+            return self.host_tool("revit_query_elements", args);
+        }
+        let mut light = args.clone();
+        light.insert("include_geometry".into(), json!(false));
+        light.insert("limit".into(), json!(2000));
+        let outcome = self.raw_host_tool("revit_query_elements", &light);
+        match outcome {
+            Ok(Outcome::Done(Ok(resp))) if resp["ok"] == true && resp["result"]["totalMatched"].as_u64().is_some_and(|n| n > SUMMARY_OVER) => {
+                self.text(&summarize(&resp["result"]), false)
+            }
+            // 数量少：按原样带位置再查一次
+            Ok(Outcome::Done(Ok(resp))) if resp["ok"] == true => self.host_tool("revit_query_elements", args),
+            Ok(o) => self.finish(o),
+            Err(e) => self.err(e),
+        }
+    }
+
     fn call(&self, name: &str, args: &Map<String, Value>) -> Reply {
         let s = |k: &str| args.get(k).and_then(Value::as_str);
         let u = |k: &str| args.get(k).and_then(Value::as_u64);
         match name {
             "revit_status" => self.status(),
+            "revit_query_elements" => self.query(args),
             "revit_list_instances" => self.text(&json!({"instances": host::alive().into_iter().map(|a| a.1).collect::<Vec<_>>()}), false),
             "revit_select_instance" => {
                 let found = host::alive().into_iter().find(|(i, info)| {
@@ -319,7 +443,16 @@ impl State {
                         let o = self.wait(id, &j, u("wait_seconds").unwrap_or(DEFAULT_WAIT).min(55));
                         self.finish(o)
                     }
-                    None => self.err("没有这个任务（已经取过结果，或连接器重启过）。先查询模型确认有没有执行。"),
+                    None => {
+                        let m = host::data_dir().join("bridge-jobs").join(id);
+                        match read_saved(&m).filter(|_| !id.is_empty() && !id.contains(['/', '\\', '.'])) {
+                            Some(r) => {
+                                clean_marker(&m);
+                                self.finish(Outcome::Done(Ok(r)))
+                            }
+                            None => self.err("没有这个任务（已经取过结果，或脚本没跑到结束）。先查询模型确认有没有执行。"),
+                        }
+                    }
                 }
             }
             "revit_job_cancel" => {
@@ -365,11 +498,9 @@ impl State {
         }
     }
 
-    fn host_tool(&self, name: &str, args: &Map<String, Value>) -> Reply {
+    fn raw_host_tool(&self, name: &str, args: &Map<String, Value>) -> Result<Outcome, String> {
         let table: Vec<Value> = serde_json::from_str(HOST_TOOLS).expect("host_tools.json");
-        let Some(tool) = table.iter().find(|t| t["name"] == name) else {
-            return self.err(format!("没有工具 {name}"));
-        };
+        let tool = table.iter().find(|t| t["name"] == name).ok_or_else(|| format!("没有工具 {name}"))?;
         let mut params = tool["defaults"].as_object().cloned().unwrap_or_default();
         for (k, v) in args {
             if let Some(hk) = tool["keys"][k].as_str() {
@@ -382,14 +513,49 @@ impl State {
             params.insert("pixelSize".into(), json!(1200));
         }
         let method = tool["method"].as_str().unwrap_or("");
-        match self.start(method, Value::Object(params), DEFAULT_TIMEOUT, None) {
-            Ok((id, job)) => {
-                let o = self.wait(&id, &job, DEFAULT_WAIT);
-                self.finish(o)
-            }
+        let (id, job) = self.start(method, Value::Object(params), DEFAULT_TIMEOUT, None)?;
+        Ok(self.wait(&id, &job, DEFAULT_WAIT))
+    }
+
+    fn host_tool(&self, name: &str, args: &Map<String, Value>) -> Reply {
+        match self.raw_host_tool(name, args) {
+            Ok(o) => self.finish(o),
             Err(e) => self.err(e),
         }
     }
+}
+
+fn summarize(result: &Value) -> Value {
+    let mut groups: Vec<(String, u64, Vec<Value>)> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    let empty = Vec::new();
+    let elements = result["elements"].as_array().unwrap_or(&empty);
+    for e in elements {
+        let key = ["category", "family", "type", "level"].map(|k| e[k].as_str().unwrap_or("")).join(" | ");
+        let at = *index.entry(key.clone()).or_insert_with(|| {
+            groups.push((key, 0, Vec::new()));
+            groups.len() - 1
+        });
+        groups[at].1 += 1;
+        if groups[at].2.len() < 10 {
+            groups[at].2.push(e["id"].clone());
+        }
+    }
+    groups.sort_by(|a, b| b.1.cmp(&a.1));
+    let rest = groups.len().saturating_sub(MAX_GROUPS);
+    groups.truncate(MAX_GROUPS);
+    json!({
+        "totalMatched": result["totalMatched"],
+        "counted": elements.len(),
+        "groups": groups.into_iter().map(|(k, n, ids)| json!({"category|family|type|level": k, "count": n, "sample_ids": ids})).collect::<Vec<_>>(),
+        "groups_omitted": rest,
+        "next": "这是汇总。要明细：加过滤条件缩小范围，或传 detail=full / limit / include_parameters；单个构件用 revit_get_element_details。",
+    })
+}
+
+fn image_block(path: &std::path::Path) -> Option<Value> {
+    let bytes = std::fs::read(path).ok().filter(|b| b.len() <= 1_500_000)?;
+    Some(json!({"type": "image", "mimeType": "image/png", "data": base64(&bytes)}))
 }
 
 fn base64(data: &[u8]) -> String {
@@ -424,7 +590,9 @@ fn tool_list() -> Vec<Value> {
                 "code": prop("string", "Python 代码"),
                 "code_file": prop("string", "或：用户电脑上的 .py 文件完整路径"),
                 "args": prop("object", "脚本里用 params 读到"),
-                "dry_run": prop("boolean", "试运行：执行后整体回滚，只看会改什么（脚本写磁盘文件等不会回滚）"),
+                "dry_run": prop("boolean", "试运行：执行后整体回滚，只看会改什么（脚本写磁盘文件等不会回滚）；默认附当前视图改前、改后两张图"),
+                "preview": prop("boolean", "试运行要不要出图，默认 true"),
+                "preview_view_id": prop("integer", "出图用哪个视图，默认当前视图"),
                 "single_undo": prop("boolean", "默认 true"),
                 "undo_name": prop("string", "撤销列表里显示的名字"),
                 "dialogs": {"type": "string", "enum": ["cancel", "show"], "description": "默认 cancel；要测插件自己的对话框用 show"},
@@ -443,7 +611,14 @@ fn tool_list() -> Vec<Value> {
         tool("revit_select_instance", "开着多个 Revit 时选一个。", json!({"port": prop("integer", ""), "revit_year": prop("string", ""), "doc_contains": prop("string", "")}), json!([])),
     ];
     let table: Vec<Value> = serde_json::from_str(HOST_TOOLS).expect("host_tools.json");
-    list.extend(table.iter().map(|t| json!({"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"]})));
+    list.extend(table.iter().map(|t| {
+        let mut tool = json!({"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"]});
+        if t["name"] == "revit_query_elements" {
+            tool["description"] = json!(format!("{} 超过 {SUMMARY_OVER} 个时默认只给按类型分组的数量和样例 ID。", t["description"].as_str().unwrap_or("")));
+            tool["inputSchema"]["properties"]["detail"] = json!({"type": "string", "enum": ["summary", "full"]});
+        }
+        tool
+    }));
     list
 }
 
@@ -464,7 +639,8 @@ fn handle(state: &State, msg: &Value) -> Option<Value> {
         "tools/call" => {
             let name = msg["params"]["name"].as_str().unwrap_or("");
             let args = msg["params"]["arguments"].as_object().cloned().unwrap_or_default();
-            let r = state.call(name, &args);
+            let mut r = state.call(name, &args);
+            state.append_finished(&mut r);
             json!({"content": r.content, "isError": r.is_error})
         }
         m => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("unknown method {m}")}})),
@@ -473,6 +649,7 @@ fn handle(state: &State, msg: &Value) -> Option<Value> {
 }
 
 fn main() {
+    sweep_old();
     let state = Arc::new(State::default());
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let mut workers = Vec::new();
