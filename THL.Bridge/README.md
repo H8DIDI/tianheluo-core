@@ -1,11 +1,8 @@
 # 天河落 AI 端口连接器
 
-单个 exe 的 MCP 服务（stdio），连本机 Revit 里的天河落 AI 端口（127.0.0.1:18500 起，带令牌）。宿主 1.2.0 不用改。
+单个 exe 的 MCP 服务（stdio），连本机 Revit 里的天河落 AI 端口（127.0.0.1:18500 起，带令牌）。随宿主安装为 `THL\mcp-server\thl-mcp.exe`，启动时复制到 `%APPDATA%\Tianheluo\bridge\`（配置指向这份，宿主更新时不会被占用）。
 
-装法：下载 `THL-AI.mcpb`，双击（或拖进 Claude 桌面版「设置 → 扩展」）。装好后：
-- 本机的 Claude 桌面版可以直接用；
-- 关联了这台电脑的云端对话也能用，经 Claude 桌面版转发，不开任何公网端口；
-- Revit 里仍要点「天河落 → AI 端口 → 启动 AI 端口」，没启动时什么都操作不了。
+用法：在 AI 端口窗口点「仅复制 JSON」粘进 AI 软件的 MCP 配置。经 Claude 桌面版配置后，关联了这台电脑的云端对话也能用。
 
 和 `THL.Host/Mcp/server`（Python）相比：不用装 Python；另有整段脚本合成一步撤销、出错回滚、改动清单、
 试运行、长任务任务号、弹窗查看与点击、撤销、截图直接返回。
@@ -20,6 +17,5 @@ CAD 图纸解析（cad_* 工具）仍只在 Python 版里。
 ```
 cargo build --release --manifest-path THL.Bridge/Cargo.toml
 python THL.Bridge/tests/fake_host.py THL.Bridge/target/release/thl-bridge
-python THL.Bridge/pack.py THL.Bridge/target/release/thl-bridge.exe
 ```
 `src/host_tools.json` 是从 Python 版的工具定义导出的，那边加了工具这里要跟着加。

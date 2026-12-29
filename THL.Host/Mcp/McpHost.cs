@@ -31,6 +31,7 @@ namespace THL.Host.Mcp
             Dispatcher = new RevitDispatcher();
             Dispatcher.Initialize();
             Server = new McpBridgeServer(Dispatcher, RevitYear);
+            McpExe.Refresh();
             app.ViewActivated += OnViewActivated;
             app.Idling += OnIdling;
             app.ControlledApplication.DocumentOpened += OnDocOpened;

@@ -277,12 +277,14 @@ namespace THL.Host.Mcp
         {
             string jsonCfg = BuildMcpConfigSnippet();
             string serverScript = FindServerScriptPath();
+            string exe = McpExe.Path();
             return
                 (_server.IsRunning ? "" : "【AI 端口尚未启动：请先点上方「启动 AI 端口」】\r\n\r\n") +
                 "我已在本地 Revit " + _revitYear + " 中开启了「天河落 AI 端口（全量 Revit + CAD MCP）」，当前文档为「" + (_server.CurrentDocTitle ?? "") + "」，监听本地端口 127.0.0.1:" + _server.Port + "（权限：" + _dispatcher.Permission + "）。\r\n\r\n" +
-                "请先接入或调用下方 MCP 服务（thl-revit-omni，共 51 个工具，支持模型全要素读写、族/参数/视图/图纸/明细表/导图复核、天河落插件联动、CAD 翻模以及 revit_run_python 全权限脚本）：\r\n\r\n" +
+                "请先接入或调用下方 MCP 服务（thl-revit-omni，支持模型全要素读写、族/参数/视图/图纸/明细表/导图复核、天河落插件联动以及 revit_run_python 全权限脚本" + (exe == null ? "、CAD 翻模" : "；脚本传 dry_run 可试运行并看改前改后的图") + "）：\r\n\r\n" +
                 "```json\r\n" + jsonCfg + "\r\n```\r\n\r\n" +
-                "（首次使用需本机装有 Python 3.10+，并执行一次：`python -m pip install -r \"" + Path.Combine(Path.GetDirectoryName(serverScript) ?? "", "requirements.txt") + "\"`。）\r\n" +
+                (exe != null ? "（不需要 Python。CAD 图纸解析的 cad_* 工具要用 Python 版：装 Python 3.10+，MCP 命令改为 python，参数为 \"" + serverScript + "\"。）\r\n" : "") +
+                "（Python 版首次使用执行一次：`python -m pip install -r \"" + Path.Combine(Path.GetDirectoryName(serverScript) ?? "", "requirements.txt") + "\"`。）\r\n" +
                 "（如使用 HTTP/远程客户端，请先运行 `python \"" + serverScript + "\" --http --port 18080` 并连接 `http://127.0.0.1:18080/mcp`。）\r\n\r\n" +
                 "调试与使用规则（请严格遵守）：\r\n" +
                 "1. 接入后先调用 `revit_get_project_overview` 和 `revit_model_statistics` 验证连通性并汇报当前项目概况；\r\n" +
@@ -294,16 +296,15 @@ namespace THL.Host.Mcp
 
         private string BuildMcpConfigSnippet()
         {
-            string serverScript = FindServerScriptPath();
+            string exe = McpExe.Path();
+            var server = exe != null
+                ? new JObject { ["command"] = exe, ["args"] = new JArray() }
+                : new JObject { ["command"] = "python", ["args"] = new JArray(FindServerScriptPath()) };
             var cfg = new JObject
             {
                 ["mcpServers"] = new JObject
                 {
-                    ["thl-revit-omni"] = new JObject
-                    {
-                        ["command"] = "python",
-                        ["args"] = new JArray(serverScript)
-                    }
+                    ["thl-revit-omni"] = server
                 }
             };
             return cfg.ToString(Formatting.Indented);
