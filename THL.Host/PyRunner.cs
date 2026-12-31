@@ -176,6 +176,18 @@ internal static class PyRunner
         finally { UIApp = null; }
     }
 
+    /// <summary>错误的完整说明；Python 插件的带上脚本文件名和行号。</summary>
+    internal static string Describe(Exception ex)
+    {
+        try
+        {
+            var last = _engines.Values.OrderByDescending(c => c.LastUsed).FirstOrDefault();
+            if (last != null) return last.Engine.GetService<ExceptionOperations>().FormatException(ex) + "\n" + ex;
+        }
+        catch { }
+        return ex.ToString();
+    }
+
     /// <summary>用户在 Revit 里按 Esc 取消了选择。</summary>
     internal static bool IsUserCancel(Exception? ex)
     {

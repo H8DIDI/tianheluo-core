@@ -67,7 +67,7 @@ There are also tools for underground utilities, site and roads, masonry and fini
 The host includes an [MCP](https://modelcontextprotocol.io) server with 51 tools. An AI can query elements, edit parameters, create walls, floors and pipes, make views and sheets, export drawings, read DXF plans, and run your installed plugins.
 
 1. Install Python 3.10 or later.
-2. In Revit, open **天河落 → AI 端口** (AI Port) and start it.
+2. In Revit, open the 天河落 plugin center (the logo button) and switch on **AI 端口** (AI Port) in its top right corner.
 3. Install the Python requirements with the `pip` command that the window gives you.
 4. Copy the JSON from the window into Claude Desktop, Cursor, or any other MCP client.
 
@@ -98,7 +98,7 @@ You don't have to write it by hand:
 2. Check the result with the single-file validator: `python validate.py your-plugin-folder` ([validate.py](https://github.com/H8DIDI/tianheluo-web/blob/main/tools/validate.py)).
 3. Install it from the Plugin Center to try it, then submit it to the store. Every submission is reviewed by a person, and you are credited as the author.
 
-Start from the [example plugins](https://github.com/H8DIDI/tianheluo-web/tree/main/examples), or read the source of the ones in the store: C# in [`plugins/`](plugins), Python in [`python-src/`](python-src) and [`plugin-sources/`](plugin-sources).
+Start from the [example plugins](https://github.com/H8DIDI/tianheluo-web/tree/main/examples), or read the source of the ones that are still open: C# in [`plugins/`](plugins), Python in [`python-src/`](python-src) and [`plugin-sources/`](plugin-sources).
 
 ## How it works
 
@@ -140,10 +140,10 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 - Committers and reviewers: [H8DIDI](https://github.com/H8DIDI)
 - Approvers: [H8DIDI](https://github.com/H8DIDI)
-- Privacy: the host reads the store and update lists, and downloads packages when you click install or update. It sends what you type only when you submit feedback or a plugin. The website keeps the IP address and approximate city of visits and downloads for 180 days. See the [privacy page](https://tianheluo.com/privacy).
+- Privacy: the host reads the store and update lists, and downloads packages when you click install or update; on first run it also installs a set of common plugins. It sends what you type only when you submit feedback or a plugin. The website keeps the IP address and approximate city of visits and downloads for 180 days. See the [privacy page](https://tianheluo.com/privacy).
 
 ## License and credits
 
-[MIT](LICENSE) for everything in this repository: the hosts and the plugins published up to December 23, 2026. Newer official plugins are free to install from the store, but their source is not published. The sheet, view and issue manager plugins come from [Sendit](https://github.com/lewismconte/sendit) (MIT) by lewismconte. The compatibility layer follows the conventions of [pyRevit](https://github.com/pyrevitlabs/pyRevit) and contains none of its code. See [NOTICE](NOTICE).
+[MIT](LICENSE) for everything in this repository: the hosts and the plugins kept here. The preinstalled plugins and newer official plugins are free to install from the store, but their source is no longer published here. The sheet, view and issue manager plugins come from [Sendit](https://github.com/lewismconte/sendit) (MIT) by lewismconte. The compatibility layer follows the conventions of [pyRevit](https://github.com/pyrevitlabs/pyRevit) and contains none of its code. See [NOTICE](NOTICE).
 
 Revit and AutoCAD are trademarks of Autodesk, Inc. This project is not affiliated with Autodesk.

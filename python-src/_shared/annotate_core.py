@@ -2668,8 +2668,6 @@ _CAT_CHOICES = [('OST_GenericModel', '常规模型'), ('OST_StructuralFraming', 
 def _settings_fields():
     f = [
         {'kind': 'header', 'label': '防呆'},
-        {'key': 'confirm_before_run', 'label': '运行前先确认', 'kind': 'bool', 'bool_text': '标注前弹出确认窗口（说明标哪里、几个视图）',
-         'hint': '建议保持勾选，避免一点就开始跑。'},
         {'key': 'skip_annotated_views', 'label': '已经有尺寸的视图', 'kind': 'bool', 'bool_text': '默认跳过（不再重复标注）',
          'hint': '确认窗口里仍然可以选「全部都标」。'},
         {'kind': 'header', 'label': '平面视图的井盖尺寸'},

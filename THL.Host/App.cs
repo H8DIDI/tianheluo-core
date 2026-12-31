@@ -8,12 +8,14 @@ namespace THL.Host;
 public class App : IExternalApplication
 {
     const string TabName = "天河落";
-    public const int MaxSlots = Store.MaxSlots;
-    static RibbonPanel? _panel;
-    static PulldownButton? _more;
     static string _asmPath = "";
-    static readonly Dictionary<int, PushButton> _buttons = new();       // 1..DirectSlots 直显
-    static readonly Dictionary<int, PushButton> _moreButtons = new();   // DirectSlots+1..MaxSlots 在「更多 ▾」下拉
+    static readonly Dictionary<string, PushButton> _buttons = new();              // 插件 id → 按钮
+    static readonly Dictionary<int, string> _slotIds = new();                     // SlotNN 的编号 → 插件 id
+    static readonly List<(RibbonPanel Panel, List<string> Ids, PulldownButton? More, List<string> MoreIds)> _panels = new();
+    static PulldownButton? _fresh;                                                // 本次运行中新装的插件
+    static readonly List<Shortcuts.Button> _shortcutButtons = new();
+
+    internal static string? PluginOfButton(int slot) => _slotIds.TryGetValue(slot, out var id) ? id : null;
 
     public Result OnStartup(UIControlledApplication app)
     {
@@ -52,6 +54,18 @@ public class App : IExternalApplication
         try { return $"{app.ControlledApplication.VersionNumber} ({app.ControlledApplication.VersionBuild})"; } catch { return "?"; }
     }
 
+    /// <summary>出错时记下同名依赖到底加载了哪一份（别家附加模块常带旧版）。</summary>
+    static string LoadedDeps()
+    {
+        try
+        {
+            var names = new[] { "System.Runtime.CompilerServices.Unsafe", "System.Memory", "System.Text.Json", "System.Buffers" };
+            return string.Join("; ", AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && names.Contains(a.GetName().Name)).Select(a => $"{a.GetName().Name} {a.GetName().Version} {a.Location}"));
+        }
+        catch (Exception ex) { return ex.Message; }
+    }
+
+    internal static string LogFile => LogPath;
     static string LogPath => Path.Combine(Store.Root, "logs", "startup.log");
 
     internal static void Log(string text)
@@ -92,30 +106,150 @@ public class App : IExternalApplication
             }
         }
         var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
-        var open = (PushButton)hub.AddItem(new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName)
-        {
-            ToolTip = "搜索、运行、安装、更新、停用和卸载天河落插件",
-            LongDescription = "天河落 THL：Revit 插件宿主。",
-        });
-        try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
-
-        // AI 端口（MCP）：启动时只做准备，不开端口；出错不影响宿主其它功能
-        try
-        {
-            Mcp.McpHost.Init(app);
-            var ai = (PushButton)hub.AddItem(new PushButtonData("THL_AiPort", "AI 端口", _asmPath, typeof(Mcp.OpenAiPortCommand).FullName)
-            {
-                ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。点开后点「启动」即可；默认全权限，可在窗口里改成只读。",
-            });
-            try { var m = new Manifest { Name = "AI 端口", Glyph = "AI", Color = "#0EA5E9" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
-        }
-        catch (Exception ex) { Log("AI 端口初始化失败（不影响插件中心）：" + ex); }
-
-        _panel = tab != null ? app.CreateRibbonPanel(tab, "已装插件") : app.CreateRibbonPanel("已装插件");
+        BuildHub(app, hub);
+        try { HideHubText(); } catch (Exception ex) { Log("插件中心按钮的文字没藏掉（不影响使用）：" + ex.Message); }
+        try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex + "\n已加载的依赖：" + LoadedDeps()); }
         SyncRibbon();
+        if (tab != null)   // 退到「附加模块」时控件路径不一样，不设默认快捷键
+            try
+            {
+                _shortcutButtons.Add(new Shortcuts.Button(Shortcuts.Center, $"CustomCtrl_%CustomCtrl_%{TabName}%天河落%THL_Open", "插件中心", TabName + ">天河落"));
+                // 等界面起好（第一次空闲）再设：那时 Revit 的命令表里才有我们的按钮
+                void Once(object? sender, Autodesk.Revit.UI.Events.IdlingEventArgs args)
+                {
+                    app.Idling -= Once;
+                    try
+                    {
+                        if (!Shortcuts.ApplyLive(Store.HostRevitYear, _shortcutButtons, Log))
+                            Shortcuts.ApplyToRevit(Store.HostRevitYear, _shortcutButtons, Log);
+                    }
+                    catch (Exception ex) { Log("默认快捷键设置失败（不影响宿主）：" + (ex.InnerException ?? ex).Message); }
+                }
+                app.Idling += Once;
+            }
+            catch (Exception ex) { Log("默认快捷键设置失败（不影响宿主）：" + ex.Message); }
+        // 常用插件在后台下载，不拖慢 Revit 启动；这里不碰功能区（只能在 Revit 主线程改）
+        Task.Run(async () => { try { await Preset.InstallMissingAsync(Log); } catch (Exception ex) { Log("常用插件自动安装出错：" + ex); } });
         return Result.Succeeded;
     }
 
+    /// <summary>第一个面板：插件中心（一个不带字的大图标，AI 端口的开关在里面）；有新装插件时旁边出现「新装 ▾」。</summary>
+    void BuildHub(UIControlledApplication app, RibbonPanel hub)
+    {
+        // 按钮上不写字只能事后隐藏（见 HideHubText）：Revit 的 API 不收空串、空格和零宽字符。
+        var open = new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName);
+        open.ToolTip = "插件中心：搜索、运行、安装、更新、停用和卸载天河落插件";
+        open.LongDescription = "天河落 THL：Revit 插件宿主。";
+        try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
+
+        // AI 端口（MCP）：启动时只做准备，不开端口，开关在插件中心里；出错不影响宿主其它功能
+        try { Mcp.McpHost.Init(app); }
+        catch (Exception ex) { Log("AI 端口初始化失败（不影响插件中心）：" + ex); }
+
+        var fresh = new PulldownButtonData("THL_Fresh", "新装 ▾") { ToolTip = "这次打开 Revit 后新装的插件；重启 Revit 后归到各自的面板" };
+        try { fresh.LargeImage = Icons.Logo(32); fresh.Image = Icons.Logo(16); } catch { }
+        hub.AddItem(open);
+        // 堆叠至少要两个：垫一个看不见的格子，免得「新装」变成大图标
+        var items = hub.AddStackedItems(fresh, new PulldownButtonData("THL_Pad_Hub", "更多 ▾"));
+        items[1].Visible = false;
+        _fresh = (PulldownButton)items[0];
+        _fresh.Visible = false;
+    }
+
+    /// <summary>把插件中心大按钮下面的字藏起来。公开 API 做不到，用 Revit 自带的功能区控件库（AdWindows.dll）按名字找到它。
+    /// 走反射、不加编译引用；找不到就保持带字，什么都不影响。</summary>
+    static void HideHubText()
+    {
+        var type = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "AdWindows")?.GetType("Autodesk.Windows.ComponentManager");
+        var ribbon = type?.GetProperty("Ribbon")?.GetValue(null);
+        static System.Collections.IEnumerable Many(object o, string name) => o.GetType().GetProperty(name)?.GetValue(o) as System.Collections.IEnumerable ?? Array.Empty<object>();
+        if (ribbon == null) return;
+        foreach (var tab in Many(ribbon, "Tabs").Cast<object>())
+            foreach (var panel in Many(tab, "Panels").Cast<object>())
+            {
+                var source = panel.GetType().GetProperty("Source")?.GetValue(panel);
+                if (source == null) continue;
+                foreach (var item in Many(source, "Items").Cast<object>())
+                    if (item.GetType().GetProperty("Id")?.GetValue(item) is string id && id.EndsWith("%THL_Open", StringComparison.Ordinal))
+                        item.GetType().GetProperty("ShowText")?.SetValue(item, false);
+            }
+    }
+
+    /// <summary>启动时按用途建面板（见 Layout）。Revit 的功能区建好后不能挪动，顺序改动下次启动生效。</summary>
+    void BuildPanels(UIControlledApplication app, string? tab)
+    {
+        try { Store.RetireMerged(Log); Store.AdoptNewLayout(); } catch (Exception ex) { Log("整理布局失败：" + ex.Message); }
+        var installed = Store.List();
+        var pending = Preset.Pending();
+        var alive = installed.Select(i => i.Manifest.Id).Concat(pending.Select(i => i.Id)).ToList();
+        Store.ReleaseMissingSlots(alive);
+        // 顺序：用户在插件中心排过的在前，其余常用插件按默认顺序
+        var slots = Store.SlotMap();
+        var order = alive.OrderBy(id => slots.TryGetValue(id, out var n) ? n : int.MaxValue)
+            .ThenBy(id => { int i = Array.FindIndex(Preset.Items, x => x.Id == id); return i < 0 ? int.MaxValue : i; }).ToList();
+        Store.SetSlotOrder(order);
+
+        var byId = installed.ToDictionary(i => i.Manifest.Id);
+        var shown = order.Where(id => !byId.TryGetValue(id, out var p) || p.Enabled).Take(Store.MaxSlots)
+            .Select(id => (id, byId.TryGetValue(id, out var p) ? Store.CategoryOf(p.Manifest) : ""));
+        string Text(string id) => byId.TryGetValue(id, out var p) ? Store.RibbonName(p.Manifest) : Preset.ButtonText(id, Preset.Find(id)?.Name ?? id);
+        // 屏幕多宽就排多宽（已按系统缩放折算）；关掉的面板不占地方
+        double room = 0;
+        try { room = System.Windows.SystemParameters.PrimaryScreenWidth; } catch { }
+        var off = new HashSet<string>(Store.LoadConfig().HiddenPanels);
+        foreach (var plan in Layout.Fit(shown, room, Text, off))
+        {
+            try
+            {
+                var panel = tab != null ? app.CreateRibbonPanel(tab, plan.Title) : app.CreateRibbonPanel(plan.Title);
+                PulldownButton? more = null;
+                var ids = new List<string>();
+                for (int c = 0; c < plan.Columns.Count; c++)
+                {
+                    var column = plan.Columns[c];
+                    var data = column.Select(id => id == null ? MoreData(plan.Title) : (RibbonItemData)NewButton(id, alive)!).ToList();
+                    bool alone = data.Count == 1;                  // 单独一个会变成大图标：垫一个看不见的格子
+                    if (alone) data.Add(new PulldownButtonData("THL_Pad_" + plan.Title + c, "更多 ▾"));
+                    var items = data.Count == 2 ? panel.AddStackedItems(data[0], data[1]) : panel.AddStackedItems(data[0], data[1], data[2]);
+                    for (int k = 0; k < column.Count; k++)
+                        if (column[k] is { } id) { _buttons[id] = (PushButton)items[k]; ids.Add(id); Remember(id, plan.Title, inMore: false); }
+                        else more = (PulldownButton)items[k];
+                    if (alone) items[1].Visible = false;
+                }
+                if (more != null)
+                    foreach (var id in plan.More) { _buttons[id] = more.AddPushButton(NewButton(id, alive)!); Remember(id, plan.Title, inMore: true); }
+                _panels.Add((panel, ids, more, plan.More));
+            }
+            catch (Exception ex) { Log($"面板「{plan.Title}」创建失败：{ex.GetType().Name}: {ex.Message}"); }
+        }
+    }
+
+    static PulldownButtonData MoreData(string panel)
+    {
+        var data = new PulldownButtonData("THL_More_" + panel, "更多 ▾") { ToolTip = panel + "：更多插件（在插件中心点「排序」可以换前面的）" };
+        try { data.LargeImage = Icons.Logo(32); data.Image = Icons.Logo(16); } catch { }
+        return data;
+    }
+
+    /// <summary>快捷键按控件路径认按钮，这里记下每个按钮的路径。</summary>
+    static void Remember(string id, string panel, bool inMore)
+    {
+        var name = $"THL_Slot{1000 + Store.LoadConfig().Buttons[id]}";
+        var commandId = inMore
+            ? $"CustomCtrl_%CustomCtrl_%CustomCtrl_%{TabName}%{panel}%THL_More_{panel}%{name}"
+            : $"CustomCtrl_%CustomCtrl_%{TabName}%{panel}%{name}";
+        _shortcutButtons.Add(new Shortcuts.Button(id, commandId, Preset.ButtonText(id, Preset.Find(id)?.Name ?? Store.List().FirstOrDefault(p => p.Manifest.Id == id)?.Manifest.Name ?? id), TabName + ">" + panel));
+    }
+
+    /// <summary>给一个插件分配按钮类（每个插件编号固定）；名字和图标随后由 SyncRibbon 填。编号用完返回 null。
+    /// 控件名从 1001 起：旧版「命令搜索」按槽位号认按钮，编号错开它就改用插件 id 运行，不会点错。</summary>
+    static PushButtonData? NewButton(string id, ICollection<string> alive)
+    {
+        int n = Store.ButtonNumber(id, alive);
+        if (n == 0) return null;
+        _slotIds[n] = id;
+        return new PushButtonData($"THL_Slot{1000 + n}", Preset.Find(id)?.Name ?? id, _asmPath, $"THL.Host.Slot{n:00}");
+    }
 
 #if NETFRAMEWORK
     /// <summary>
@@ -126,11 +260,11 @@ public class App : IExternalApplication
     static void InstallDependencyResolver()
     {
         var dir = Path.GetDirectoryName(_asmPath)!;
-        AppDomain.CurrentDomain.AssemblyResolve += (_, args) =>
+        Assembly? Resolve(string fullName)
         {
             try
             {
-                var want = new AssemblyName(args.Name);
+                var want = new AssemblyName(fullName);
                 var name = want.Name;
                 if (name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase)) return null;
                 var f = Path.Combine(dir, name + ".dll");
@@ -147,7 +281,39 @@ public class App : IExternalApplication
                 return Assembly.LoadFrom(f);
             }
             catch { return null; }
+        }
+        // 谁先登记谁先答：Revit 自带或别家附加模块的处理器排在前面时，会把旧版 DLL 塞给我们
+        // （12-31 实机：Revit 2019 里拿到 Unsafe 4.0.2.0，存设置就报错）。所以插到最前面答。
+        // 用 LoadFrom 载入的 DLL（我们在 Revit 里就是）要依赖时 RequestingAssembly 是 null，分不清是谁要的：
+        // 只答下面这几个基础库、且我们这份不低于所要的版本；明确是别家要的不碰。
+        bool Ours(Assembly? a)
+        {
+            try { return a is { IsDynamic: false } && (a == typeof(App).Assembly || string.Equals(Path.GetDirectoryName(a.Location), dir, StringComparison.OrdinalIgnoreCase)); }
+            catch { return false; }
+        }
+        var basics = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "System.Runtime.CompilerServices.Unsafe", "System.Memory", "System.Buffers", "System.Numerics.Vectors", "System.Text.Json",
+            "System.Text.Encodings.Web", "System.Threading.Tasks.Extensions", "Microsoft.Bcl.AsyncInterfaces",
         };
+        bool Basic(string fullName)
+        {
+            try
+            {
+                var want = new AssemblyName(fullName);
+                var f = Path.Combine(dir, want.Name + ".dll");
+                return basics.Contains(want.Name) && File.Exists(f) && (want.Version == null || AssemblyName.GetAssemblyName(f).Version >= want.Version);
+            }
+            catch { return false; }
+        }
+        try
+        {
+            var field = typeof(AppDomain).GetField("_AssemblyResolve", BindingFlags.Instance | BindingFlags.NonPublic);
+            ResolveEventHandler first = (_, args) => (args.RequestingAssembly == null ? Basic(args.Name) : Ours(args.RequestingAssembly)) ? Resolve(args.Name) : null;
+            field?.SetValue(AppDomain.CurrentDomain, Delegate.Combine(first, field.GetValue(AppDomain.CurrentDomain) as ResolveEventHandler));
+        }
+        catch (Exception ex) { Log("依赖加载顺序没调成（一般不影响）：" + ex.Message); }
+        AppDomain.CurrentDomain.AssemblyResolve += (_, args) => Resolve(args.Name);
     }
 #endif
 
@@ -159,55 +325,63 @@ public class App : IExternalApplication
         return Result.Succeeded;
     }
 
-    /// <summary>让功能区和磁盘上的已安装插件一致：前 18 个直显，其余进「更多 ▾」下拉；卸载/停用的隐藏。无需重启。</summary>
+    /// <summary>让功能区和磁盘上的已安装插件一致：卸载/停用的隐藏，本次新装的放进「新装 ▾」。无需重启。</summary>
     public static void SyncRibbon()
     {
-        if (_panel == null) return;
+        if (_fresh == null) return;
         try
         {
+            Store.RetireMerged(Log);
             var installed = Store.List();
-            Store.ReleaseMissingSlots(installed.Select(i => i.Manifest.Id));
+            var pending = Preset.Pending();
+            Store.ReleaseMissingSlots(installed.Select(i => i.Manifest.Id).Concat(pending.Select(i => i.Id)));
             Store.MakeRoomForEnabled(installed.Where(i => i.Enabled).Select(i => i.Manifest.Id));
-            // 槽位 → 插件（只排已启用的；Store 的 Slots 顺序就是用户在插件中心拖出来的顺序）
-            var bySlot = new Dictionary<int, Installed>();
+            var byId = installed.ToDictionary(i => i.Manifest.Id);
+
             foreach (var p in installed.Where(i => i.Enabled))
             {
-                int slot = Store.AssignSlot(p.Manifest.Id);
-                if (slot >= 1 && slot <= Store.MaxSlots) bySlot[slot] = p;
+                var id = p.Manifest.Id;
+                Store.AssignSlot(id);
+                if (!_buttons.ContainsKey(id))
+                    try { if (NewButton(id, byId.Keys) is { } data) _buttons[id] = _fresh.AddPushButton(data); }
+                    catch (Exception ex) { Log($"功能区按钮（{id}）创建失败：{ex.GetType().Name}: {ex.Message}"); }
             }
-            bool needMore = bySlot.Keys.Any(s => s > Store.DirectSlots);
-            if (needMore) EnsureMore();
 
-            for (int slot = 1; slot <= Store.MaxSlots; slot++)
-            {
-                bool direct = slot <= Store.DirectSlots;
-                var map = direct ? _buttons : _moreButtons;
-                bySlot.TryGetValue(slot, out var p);
+            var visible = new HashSet<string>();
+            foreach (var kv in _buttons)
                 try
                 {
-                    if (p == null) { if (map.TryGetValue(slot, out var hide)) hide.Visible = false; continue; }
-                    if (!map.TryGetValue(slot, out var btn))
-                    {
-                        var data = new PushButtonData($"THL_Slot{slot:00}", p.Manifest.Name, _asmPath, $"THL.Host.Slot{slot:00}");
-                        btn = direct ? (PushButton)_panel!.AddItem(data) : _more!.AddPushButton(data);
-                        map[slot] = btn;
-                    }
-                    ConfigureButton(btn, p);
+                    if (byId.TryGetValue(kv.Key, out var p) && p.Enabled) ConfigureButton(kv.Value, p);
+                    else if (pending.FirstOrDefault(i => i.Id == kv.Key) is { } item) ConfigurePending(kv.Value, item);
+                    else { kv.Value.Visible = false; continue; }
+                    visible.Add(kv.Key);
                 }
-                catch (Exception ex) { Log($"功能区第 {slot} 个按钮（{p?.Manifest.Id}）更新失败：{ex.GetType().Name}: {ex.Message}"); }   // 一个插件出错不影响后面的按钮
+                catch (Exception ex) { Log($"功能区按钮（{kv.Key}）更新失败：{ex.GetType().Name}: {ex.Message}"); }   // 一个插件出错不影响后面的按钮
+
+            var placed = new HashSet<string>();
+            var hidden = Store.LoadConfig().HiddenPanels;
+            foreach (var (panel, ids, more, moreIds) in _panels)
+            {
+                placed.UnionWith(ids); placed.UnionWith(moreIds);
+                try
+                {
+                    bool anyMore = moreIds.Any(visible.Contains);
+                    if (more != null) more.Visible = anyMore;
+                    panel.Visible = !hidden.Contains(panel.Name) && (anyMore || ids.Any(visible.Contains));
+                }
+                catch { }
             }
-            if (_more != null) try { _more.Visible = needMore; } catch { }
+            try { _fresh.Visible = visible.Any(id => !placed.Contains(id)); } catch { }
         }
         catch (Exception ex) { Log("功能区同步失败（不影响插件中心）：" + ex); }
     }
 
-    /// <summary>第一次有插件溢出到第 19 位时，建一个「更多 ▾」下拉按钮。</summary>
-    static void EnsureMore()
+    static void ConfigurePending(PushButton btn, Preset.Item item)
     {
-        if (_more != null || _panel == null) return;
-        var data = new PulldownButtonData("THL_More", "更多 ▾") { ToolTip = "更多已装插件（在插件中心拖动可调整哪些直显）" };
-        _more = (PulldownButton)_panel.AddItem(data);
-        try { _more.LargeImage = Icons.Logo(32); _more.Image = Icons.Logo(16); } catch { }
+        btn.ItemText = Preset.ButtonText(item.Id, item.Name);
+        btn.ToolTip = item.Name + "\n常用插件，正在后台下载；点一下会立即下载并运行。";
+        try { var m = item.AsManifest(); btn.LargeImage = Icons.Generate(m, 32); btn.Image = Icons.Generate(m, 16); } catch { }
+        btn.Visible = true;
     }
 
     static void ConfigureButton(PushButton btn, Installed p)
@@ -215,10 +389,11 @@ public class App : IExternalApplication
         var name = Store.DisplayName(p.Manifest);
         var pitch = Store.PitchOf(p.Manifest.Id);
         var author = Store.AuthorOf(p.Manifest);
-        btn.ItemText = name;
+        btn.ItemText = Store.RibbonName(p.Manifest);
         // 提示第一行就是一句话看懂；附上作者；详细说明放到按住不放才出来的长说明里
         var tip = pitch?.Tip ?? (string.IsNullOrWhiteSpace(p.Manifest.Description) ? name : p.Manifest.Description);
         if (!string.IsNullOrWhiteSpace(author)) tip += $"\n作者：{author}";
+        if (btn.ItemText != name) tip = name + "\n" + tip;      // 按钮上是短名，提示里给全名
         btn.ToolTip = tip;
         if (pitch != null && !string.IsNullOrWhiteSpace(p.Manifest.Description)) btn.LongDescription = p.Manifest.Description;
         try { btn.LargeImage = Icons.ForPlugin(p, 32); btn.Image = Icons.ForPlugin(p, 16); } catch { }

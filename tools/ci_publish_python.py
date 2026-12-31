@@ -115,6 +115,9 @@ def merge_entry(old, new, fresh=False):
             continue
         if old.get(k) not in (None, "", []):
             out[k] = old[k]
+    if new.get("closed"):        # 改为不公开源码的老插件：不再带源码链接；许可证只留第三方代码（如 Sendit）自己的
+        out.pop("source", None)
+        out["license"] = new.get("license", "")
     return out
 
 

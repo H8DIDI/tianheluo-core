@@ -17,6 +17,8 @@ internal static class HotLoader
 #if NETFRAMEWORK
     static readonly Dictionary<string, Assembly> Loaded = new(StringComparer.OrdinalIgnoreCase);
 
+    internal static bool IsLoaded(Assembly a) { lock (Loaded) return Loaded.ContainsValue(a); }
+
     /// <summary>读文件字节并加载；同一路径、同一内容只加载一次。</summary>
     static Assembly LoadBytes(string path)
     {
@@ -35,6 +37,7 @@ internal static class HotLoader
     public static Result Run(Installed p, ExternalCommandData data, ref string message, ElementSet elements, bool startup = false)
     {
         if (p.Manifest.HostApi > Store.HostApiVersion) { message = $"「{p.Manifest.Name}」需要更新的宿主（插件接口 v{p.Manifest.HostApi}）。请在插件中心更新宿主。"; return Result.Failed; }
+        using var guard = Guard.Enter();   // 插件窗口里的错误由宿主接住，不让 Revit 跟着退出
         if (p.Manifest.IsPython) return PyRunner.Run(p, data, ref message, startup);
         if (!File.Exists(p.DllPath)) { message = "找不到 " + p.DllPath; return Result.Failed; }
 
@@ -98,10 +101,21 @@ internal static class HotLoader
 
 public static class Launcher
 {
-    /// <summary>功能区槽位按钮 → 第 n 个已启用的插件。</summary>
+    /// <summary>功能区槽位按钮 → 启动时分给它的那个插件。</summary>
     public static Result RunSlot(int slot, ExternalCommandData data, ref string message, ElementSet elements)
     {
-        var id = Store.PluginInSlot(slot);
+        var id = App.PluginOfButton(slot);
+        // 常用插件还没下载完就点了：当场装上再运行
+        if (id != null && Preset.Pending().Any(i => i.Id == id))
+        {
+            try { Task.Run(() => Preset.InstallOneAsync(id)).GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                TaskDialog.Show("天河落", $"「{Preset.Find(id)!.Name}」还没下载成功，请检查网络后再点一次。\n\n" + Store.Describe(ex));
+                return Result.Cancelled;
+            }
+            App.SyncRibbon();
+        }
         var plugin = id == null ? null : Store.List().FirstOrDefault(p => p.Manifest.Id == id && p.Enabled);
         if (plugin == null)
         {
@@ -166,6 +180,8 @@ public class OpenLauncher : IExternalCommand
 {
     public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
     {
+        // AI 端口开关在插件中心里：先告诉它当前是哪个文档
+        if (Mcp.McpHost.Server is { } server && data?.Application?.ActiveUIDocument?.Document is { } doc) server.CurrentDocTitle = doc.Title;
         var win = new LauncherWindow();
         PyBridge.AttachToRevit(win);
         try { win.ShowDialog(); }
@@ -177,6 +193,7 @@ public class OpenLauncher : IExternalCommand
         }
         App.SyncRibbon(); // 装/卸/停用后，功能区立刻跟上，不用重启
         if (win.EggRequested) return Egg.Launch(data, ref message);   // 彩蛋：连点 Logo 5 次
+        if (win.AiPanelRequested) return new Mcp.OpenAiPortCommand().Execute(data, ref message, elements);
         if (win.RunTarget is { } p) return PluginLauncher.RunWithNext(p, data, ref message, elements);
         return Result.Succeeded;
     }

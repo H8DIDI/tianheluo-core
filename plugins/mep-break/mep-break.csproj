@@ -6,13 +6,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\_shared\DpiFit.cs" Link="DpiFit.cs" />
-    <Compile Include="..\duct-route\Model.cs" Link="Model.cs" />
-    <Compile Include="..\duct-route\Extract.cs" Link="Extract.cs" />
-    <Compile Include="..\duct-route\Writer.cs" Link="Writer.cs" />
-    <Compile Include="..\duct-route\GeneralCheck.cs" Link="GeneralCheck.cs" />
-    <Compile Include="..\duct-route\Jogger.cs" Link="Jogger.cs" />
-    <Compile Include="..\duct-route\JoggerPath.cs" Link="JoggerPath.cs" />
-    <Compile Include="..\duct-route\JoggerBreak.cs" Link="JoggerBreak.cs" />
-    <Compile Include="..\duct-route\MepTools.cs" Link="MepTools.cs" />
+    <Compile Include="..\_shared\DuctCore\Model.cs" Link="Model.cs" />
+    <Compile Include="..\_shared\DuctCore\Extract.cs" Link="Extract.cs" />
+    <Compile Include="..\_shared\DuctCore\Writer.cs" Link="Writer.cs" />
+    <Compile Include="..\_shared\DuctCore\GeneralCheck.cs" Link="GeneralCheck.cs" />
+    <Compile Include="..\_shared\DuctCore\Jogger.cs" Link="Jogger.cs" />
+    <Compile Include="..\_shared\DuctCore\JoggerPath.cs" Link="JoggerPath.cs" />
+    <Compile Include="..\_shared\DuctCore\JoggerBreak.cs" Link="JoggerBreak.cs" />
+    <Compile Include="..\_shared\DuctCore\MepTools.cs" Link="MepTools.cs" />
   </ItemGroup>
 </Project>

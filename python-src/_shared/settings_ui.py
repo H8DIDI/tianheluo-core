@@ -587,6 +587,9 @@ def su_fields_dialog(title, intro, fields, values, defaults=None, extra_buttons=
         f.Close()
     b_ok.Click += _on_ok
     b_ca.Click += (lambda s, e: f.Close())
+    main = globals().get('lk_main')
+    if main:
+        main(b_ok)
     ff_fit(f)
     f.MinimumSize = _SUD.Size(min(f.Width, int(W * k * 0.75)), min(f.Height, int(420 * k)))
     try:

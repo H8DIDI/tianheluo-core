@@ -150,11 +150,28 @@ public static class Store
         /// <summary>宿主最新版本信息（可改成本地路径或内网地址，便于离线/测试）。</summary>
         [JsonPropertyName("hostUpdateUrl")] public string HostUpdateUrl { get; set; } = DefaultHostUpdateUrl;
         [JsonPropertyName("disabled")] public List<string> Disabled { get; set; } = new();
+        /// <summary>已经自动装过一次的常用插件（见 Preset）；卸载后不会再装回来。</summary>
+        [JsonPropertyName("presetDone")] public List<string> PresetDone { get; set; } = new();
+        /// <summary>已经自动停用过一次的旧插件（见 Preset.Merged）。</summary>
+        [JsonPropertyName("mergedDone")] public List<string> MergedDone { get; set; } = new();
+        /// <summary>设置里关掉的功能区面板。</summary>
+        [JsonPropertyName("hiddenPanels")] public List<string> HiddenPanels { get; set; } = new();
+        /// <summary>设置里关掉了默认快捷键（以后不再新增）。</summary>
+        [JsonPropertyName("noShortcuts")] public bool NoShortcuts { get; set; }
+        /// <summary>平时处理的构件（见 Obj）；null 表示还没问过。决定默认装哪些插件。</summary>
+        [JsonPropertyName("objects")] public List<string>? Objects { get; set; }
+        /// <summary>插件 id → 功能区按钮编号。固定不变，快捷键才不会串到别的插件上。</summary>
+        [JsonPropertyName("buttons")] public Dictionary<string, int> Buttons { get; set; } = new();
+        /// <summary>插件 id → 上次启动时按钮的控件路径；默认快捷键已经设过的插件（见 Shortcuts）。</summary>
+        [JsonPropertyName("commandIds")] public Dictionary<string, string> CommandIds { get; set; } = new();
+        [JsonPropertyName("shortcutDone")] public List<string> ShortcutDone { get; set; } = new();
         /// <summary>用户打开了「随 Revit 启动」的插件 id；出错被关掉的记在 startupErrors（id → 原因）。</summary>
         [JsonPropertyName("startup")] public List<string> Startup { get; set; } = new();
         [JsonPropertyName("startupErrors")] public Dictionary<string, string> StartupErrors { get; set; } = new();
         /// <summary>功能区槽位 → 插件 id。装卸插件后槽位保持稳定，按钮不会串。</summary>
         [JsonPropertyName("slots")] public Dictionary<string, string> Slots { get; set; } = new();
+        /// <summary>按钮顺序是按哪一版默认布局排的（见 Store.AdoptNewLayout）。</summary>
+        [JsonPropertyName("layoutVersion")] public int LayoutVersion { get; set; }
         /// <summary>服务端 API 根地址（反馈、将来的授权/云端插件都走它）。可改成内网或测试地址。</summary>
         [JsonPropertyName("apiBase")] public string ApiBase { get; set; } = "https://tianheluo.com";
     }
@@ -162,10 +179,8 @@ public static class Store
     /// <summary>服务端 API 根地址（去掉结尾斜杠）。</summary>
     public static string ApiBase => LoadConfig().ApiBase.TrimEnd('/');
 
-    /// <summary>功能区「直接显示」的按钮数；其余的进「更多 ▾」下拉。</summary>
-    public const int DirectSlots = 18;
-    /// <summary>功能区可达（直显 + 下拉）的插件总数，等于预置的 SlotNN 类数量。超出的只能在插件中心运行。</summary>
-    public const int MaxSlots = 40;
+    /// <summary>功能区可达（直接显示 + 下拉）的插件总数，等于预置的 SlotNN 类数量。超出的只能在插件中心运行。</summary>
+    public const int MaxSlots = 200;
 
     /// <summary>这个宿主跑在哪个 Revit 年份上（运行时取：RevitAPI.dll 的主版本号 18~26 → 2018~2026）。
     /// net472 一套编译用于 2018~2024，net8 用于 2025 和 2026.0~2026.4，net10 用于 2026.5+，所以年份不能写死。
@@ -223,6 +238,30 @@ public static class Store
         foreach (var k in cfg.Slots.Keys) if (int.TryParse(k, out var v) && v >= next) next = v + 1;
         if (next > MaxSlots) return 0;
         cfg.Slots[next.ToString()] = id; SaveConfig(cfg); return next;
+    }
+
+    /// <summary>插件固定的按钮编号（1～MaxSlots）。常用插件优先用名单里的位置，被占了（名单改过、老用户的旧编号）就另找空号；号用完时回收 alive 以外的；实在没有返回 0。</summary>
+    public static int ButtonNumber(string id, ICollection<string> alive)
+    {
+        var cfg = LoadConfig();
+        // 两个插件记成同一个号时（旧版本留下的），先来的保留，后来的重新分
+        if (cfg.Buttons.TryGetValue(id, out var have) && cfg.Buttons.First(kv => kv.Value == have).Key == id) return have;
+        // 撞过号的，记下的按钮路径和快捷键其实是别人的，一起忘掉，按默认重新设
+        if (cfg.Buttons.Remove(id)) { cfg.CommandIds.Remove(id); cfg.ShortcutDone.Remove(id); }
+        var used = new HashSet<int>(cfg.Buttons.Values);
+        int n = Array.FindIndex(Preset.Items, x => x.Id == id) + 1;
+        if (n == 0 || used.Contains(n))
+        {
+            n = Preset.Items.Length + 1;
+            while (used.Contains(n)) n++;
+            if (n > MaxSlots)
+            {
+                var gone = cfg.Buttons.FirstOrDefault(kv => kv.Value > Preset.Items.Length && !alive.Contains(kv.Key));
+                if (gone.Key == null) return 0;
+                n = gone.Value; cfg.Buttons.Remove(gone.Key); cfg.CommandIds.Remove(gone.Key);
+            }
+        }
+        cfg.Buttons[id] = n; SaveConfig(cfg); return n;
     }
 
     /// <summary>按给定顺序重排功能区槽位（插件中心拖动排序用）。只排传入的 id，1 号起连续编号。</summary>
@@ -823,9 +862,49 @@ public static class Store
         return cached.TryGetValue(id, out var item) ? item : null;
     }
 
+    /// <summary>功能区按钮上的名字：有短名用短名。</summary>
+    public static string RibbonName(Manifest m) => Preset.ButtonText(m.Id, DisplayName(m));
+
+    /// <summary>默认布局大改过时加一。旧布局排的顺序套在新面板上会乱，升级后按新默认顺序排一次，之后用户再排的不动。</summary>
+    public const int LayoutVersion = 2;
+
+    public static void AdoptNewLayout()
+    {
+        var c = LoadConfig();
+        if (c.LayoutVersion >= LayoutVersion) return;
+        c.Slots.Clear(); c.LayoutVersion = LayoutVersion; SaveConfig(c);
+    }
+
+    /// <summary>面板全开，按钮顺序回默认（下次启动生效）。</summary>
+    public static void ResetLayout() { var c = LoadConfig(); c.HiddenPanels.Clear(); c.Slots.Clear(); SaveConfig(c); }
+
+    public static void ExportSettings(string path) => File.WriteAllText(path, JsonSerializer.Serialize(LoadConfig(), Json));
+
+    /// <summary>只带进「个人偏好」的几项；服务器地址、按钮编号这些跟本机走，不从文件里读。</summary>
+    public static void ImportSettings(string path)
+    {
+        var from = JsonSerializer.Deserialize<Config>(File.ReadAllText(path), Json) ?? throw new InvalidDataException("不是天河落的设置文件");
+        var c = LoadConfig();
+        c.Objects = from.Objects; c.HiddenPanels = from.HiddenPanels ?? new(); c.NoShortcuts = from.NoShortcuts;
+        c.Disabled = from.Disabled ?? new(); c.Slots = from.Slots ?? new(); c.LayoutVersion = from.LayoutVersion;
+        SaveConfig(c);
+    }
+
+    /// <summary>被新工具合并掉的旧插件停用一次（可在插件中心再打开）。</summary>
+    public static void RetireMerged(Action<string>? log = null)
+    {
+        var cfg = LoadConfig();
+        var enabled = List().Where(p => p.Enabled).Select(p => (p.Manifest.Id, p.Manifest.Version)).ToList();
+        var old = Preset.ToRetire(enabled, cfg.MergedDone);
+        if (old.Count == 0) return;
+        foreach (var id in old) { SetEnabled(id, false); log?.Invoke($"旧插件 {id} 已并进新工具，自动停用（插件中心里可再打开）。"); }
+        cfg = LoadConfig(); cfg.MergedDone.AddRange(old); SaveConfig(cfg);
+    }
+
     /// <summary>显示用的名字：商店里改过名就用新名字，否则用插件包里的名字。</summary>
     public static string DisplayName(Manifest m)
     {
+        if (Preset.Find(m.Id) is { Rename: true } renamed) return renamed.Name;
         var c = Cached(m.Id);
         return c != null && !string.IsNullOrWhiteSpace(c.Name) ? c.Name : m.Name;
     }

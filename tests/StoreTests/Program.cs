@@ -133,7 +133,7 @@ File.AppendAllText(Path.Combine(goodInst.Dir, goodInst.MainFile), " ");
 Check("改了主文件显示被改过", Store.SignatureOf(goodInst).Level == SigLevel.Bad);
 
 // 功能区槽位：顺序、分配、紧凑
-Check("直显 18 / 可达 40", Store.DirectSlots == 18 && Store.MaxSlots == 40);
+Check("可达 200", Store.MaxSlots == 200);
 Store.SetSlotOrder(new[] { "a", "b", "c" });
 Check("SetSlotOrder 决定顺序", Store.SlotOf("a") == 1 && Store.SlotOf("b") == 2 && Store.SlotOf("c") == 3);
 Check("AssignSlot 已有返回原槽", Store.AssignSlot("b") == 2);
@@ -142,10 +142,93 @@ Store.ReleaseMissingSlots(new[] { "a", "c", "d" }); // 移除 b
 Check("ReleaseMissingSlots 去洞紧凑重排", Store.SlotOf("a") == 1 && Store.SlotOf("c") == 2 && Store.SlotOf("d") == 3 && Store.SlotOf("b") == 0);
 Store.MakeRoomForEnabled(new[] { "a", "d", "e" });
 Check("位置够时停用的插件保留原位置", Store.SlotOf("c") == 2);
-Store.SetSlotOrder(Enumerable.Range(1, Store.MaxSlots).Select(i => "p" + i));   // 40 个占满，p2 停用，再装一个 new
+Store.SetSlotOrder(Enumerable.Range(1, Store.MaxSlots).Select(i => "p" + i));   // 200 个占满，p2 停用，再装一个 new
 Store.MakeRoomForEnabled(Enumerable.Range(1, Store.MaxSlots).Where(i => i != 2).Select(i => "p" + i).Concat(new[] { "new" }));
 Check("位置满时停用的让出来，新装的有按钮", Store.SlotOf("p2") == 0 && Store.SlotOf("p3") == 2 && Store.AssignSlot("new") == Store.MaxSlots);
 Store.SetSlotOrder(new[] { "a", "c", "d" });
+
+// 默认常用插件与功能区布局
+Check("常用插件编号不重复", Preset.Items.Select(i => i.Id).Distinct().Count() == Preset.Items.Length);
+Check("归类表里的面板都有效", Preset.Items.All(i => Layout.Panels.Contains(i.Panel) && Taxonomy.PanelOf(i.Id) == i.Panel));
+Check("默认名单用的构件类别都有效", Preset.Items.SelectMany(i => i.Objects).All(o => Obj.All.Any(x => x.Name == o)));
+Check("没勾构件时只装通用的", Preset.Pending().Count > 0 && Preset.Pending().All(i => i.Objects.Length == 0));
+Check("连接、打断、整理默认就装", new[] { "mep-bridge", "break-tool", "mep-tidy" }.All(id => Preset.Pending().Any(i => i.Id == id)));
+Preset.Choose(new[] { Obj.Well });
+Check("勾了井与排管就带上井类插件", Preset.Pending().Any(i => i.Id == "well-depth") && Preset.Pending().All(i => i.Id != "room-finish"));
+Preset.Choose(Obj.All.Select(x => x.Name));
+Check("全勾就装全部默认插件", Preset.Pending().Count == Preset.Items.Count(i => Store.List().All(p => p.Manifest.Id != i.Id)));
+var plans = Layout.Plan(Preset.Items.Select(i => (i.Id, "")));
+Check("面板顺序固定", plans.Select(p => p.Title).SequenceEqual(Layout.Panels.Where(t => Preset.Items.Any(i => i.Panel == t))));
+Check("每列 1～3 个、每面板最多两列", plans.All(p => p.Columns.Count <= 2 && p.Columns.All(c => c.Count is >= 1 and <= 3)));
+var many = Layout.Plan(Enumerable.Range(1, 9).Select(i => ("x" + i, "机电管线"))).Single();
+Check("超过 6 个：前 5 个直显，其余进「更多」", many.Columns.SelectMany(c => c).Count() == 6 && many.Columns[1][2] == null && many.More.SequenceEqual(new[] { "x6", "x7", "x8", "x9" }));
+Check("4 个排成 2+2", Layout.Plan(Enumerable.Range(1, 4).Select(i => ("y" + i, "机电管线"))).Single().Columns.Select(c => c.Count).SequenceEqual(new[] { 2, 2 }));
+string Btn(string id) => Preset.ButtonText(id, Preset.Find(id)?.Name ?? id);
+double Total(List<Layout.PanelPlan> ps) => ps.Sum(p => Layout.Width(p, Btn));
+var everything = Preset.Items.Select(i => (i.Id, "")).ToList();
+foreach (var room in new[] { 1280.0, 1366, 1536, 1920 })
+    Check($"屏宽 {room} 放得下全部面板", Total(Layout.Fit(everything, room, Btn)) <= room - 90 && Layout.Fit(everything, room, Btn).Count == plans.Count
+        && Layout.Fit(everything, room, Btn).Sum(p => p.Columns.Sum(c => c.Count(x => x != null)) + p.More.Count) == everything.Count);
+Check("够宽就不收", Total(Layout.Fit(everything, 4000, Btn)) == Total(plans) && Total(Layout.Fit(everything, 0, Btn)) == Total(plans));
+Check("没有短名的长名字会截短", Preset.ButtonText("q1", "机电过滤器与视图样板") == "机电过滤器…" && Preset.ButtonText("q2", "构件换标高（位置不动）") == "构件换标高" && Preset.ButtonText("q3", "") == "q3");
+Check("协同交付的顺序", Preset.Items.Where(i => i.Panel == Layout.Share).Select(i => i.Id).SequenceEqual(new[] { "web-preview", "lan-view", "model-export" }));
+Check("管线碰撞并进碰撞检查", Preset.ToRetire(new List<(string, string)> { ("clash-any", "0.3.0"), ("mep-clash", "0.2.0") }, new List<string>()).SequenceEqual(new[] { "mep-clash" })
+    && Preset.ToRetire(new List<(string, string)> { ("clash-any", "0.2.0"), ("mep-clash", "0.2.0") }, new List<string>()).Count == 0);
+{
+    var keep = Store.LoadConfig().Slots;
+    Store.SetSlotOrder(new[] { "b", "a" }); Store.AdoptNewLayout();
+    Check("换新布局时顺序重排一次", Store.SlotMap().Count == 0);
+    Store.SetSlotOrder(new[] { "b", "a" }); Store.AdoptNewLayout();
+    Check("之后用户排的不动", Store.SlotOf("b") == 1);
+    var c = Store.LoadConfig(); c.Slots = keep; Store.SaveConfig(c);
+}
+Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools && Preset.Items.All(i => !Store.DisplayName(i.AsManifest()).Contains("摸鱼")));
+
+// 快捷键
+// Revit 自己的命令表（含默认键）：按按钮名认命令、不动别人的键、换面板带走用户的键
+var live = new Dictionary<string, List<string>> { ["ID_ALIGN"] = new() { "AL" }, ["mine"] = new() { "DD" }, ["X_%天河落%编辑修改%THL_Slot1001"] = new(), ["X_%天河落%编辑修改%THL_Slot1002"] = new(), ["X_%天河落%新面板%THL_Slot1003"] = new() };
+var liveIds = new Dictionary<string, string> { ["mep-tidy"] = "old-tidy" }; var liveDone = new List<string> { "mep-tidy" };
+var liveSaved = System.Xml.Linq.XElement.Parse("<Shortcuts><ShortcutItem CommandId=\"old-tidy\" Shortcuts=\"QQ\"/></Shortcuts>");
+var liveChanged = Shortcuts.Merge(live, new[] { B("mep-bridge", "a%THL_Slot1001"), B("break-tool", "a%THL_Slot1002"), B("mep-tidy", "a%THL_Slot1003"), B("mep-focus", "a%THL_Slot1999") }, liveSaved, liveIds, liveDone);
+Check("命令表上写默认键、冲突的不写", live["X_%天河落%编辑修改%THL_Slot1001"].SequenceEqual(new[] { "LJ" }) && live["X_%天河落%编辑修改%THL_Slot1002"].Count == 0 && live["ID_ALIGN"].SequenceEqual(new[] { "AL" }));
+Check("换面板的按钮带走原来的键", live["X_%天河落%新面板%THL_Slot1003"].SequenceEqual(new[] { "QQ" }) && liveChanged.Count == 2);
+
+// 合并掉的旧插件：新工具装着且版本够才停用，停用过的不再动
+var have = new List<(string, string)> { ("break-tool", "0.3.1"), ("mep-break", "0.1.4"), ("bank-break", "0.1.0"), ("mep-hop", "0.1.0") };
+Check("旧打断插件自动停用", Preset.ToRetire(have, new List<string>()).SequenceEqual(new[] { "mep-break", "bank-break" }));
+Check("用户又打开的不再停用", Preset.ToRetire(have, new List<string> { "mep-break" }).SequenceEqual(new[] { "bank-break" }));
+Check("太旧的打断工具功能不全，先不停用", Preset.ToRetire(new List<(string, string)> { ("break-tool", "0.1.1"), ("mep-break", "0.1.4") }, new List<string>()).Count == 0);
+Check("功能区短名不超过五个字", Preset.Short.Values.All(v => v.Length <= 5) && Layout.Panels.All(v => v.Length == 4));
+Check("关掉默认快捷键后不再新增", !Shortcuts.Apply(System.Xml.Linq.XElement.Parse("<Shortcuts/>"), new[] { new Shortcuts.Button("break-tool", "c", "打断工具", "天河落") }, new Dictionary<string, string>(), new List<string>(), add: false));
+
+var table = System.Xml.Linq.XElement.Parse("<Shortcuts><ShortcutItem CommandId=\"ID_ALIGN\" Shortcuts=\"AL\"/><ShortcutItem CommandId=\"mine\" Shortcuts=\"DD\"/><ShortcutItem CommandId=\"c-tidy\" Shortcuts=\"QQ\"/></Shortcuts>");
+Shortcuts.Button B(string id, string cmd) => new(id, cmd, id, "天河落");
+var cmds = new Dictionary<string, string>(); var keysDone = new List<string>();
+string KeyOf(string cmd) => (string?)table.Elements().FirstOrDefault(e => (string?)e.Attribute("CommandId") == cmd)?.Attribute("Shortcuts") ?? "";
+var btns = new[] { B("mep-bridge", "c-bridge"), B("break-tool", "c-break"), B("mep-tidy", "c-tidy"), B("season-fx", "c-plan") };
+Check("写默认快捷键", Shortcuts.Apply(table, btns, cmds, keysDone) && KeyOf("c-bridge") == "LJ");
+Check("和已有的冲突就不设，也不改别人的", KeyOf("c-break") == "" && KeyOf("mine") == "DD" && KeyOf("ID_ALIGN") == "AL");
+Check("用户给插件设过的不覆盖", KeyOf("c-tidy") == "QQ");
+Check("不常用的不设", KeyOf("c-plan") == "");
+Check("第二次启动没有改动", !Shortcuts.Apply(table, btns, cmds, keysDone) && keysDone.Contains("mep-bridge"));
+table.Elements().First(e => (string?)e.Attribute("CommandId") == "c-bridge").SetAttributeValue("Shortcuts", null);
+Check("用户删掉后不再设回", !Shortcuts.Apply(table, btns, cmds, keysDone) && KeyOf("c-bridge") == "");
+Check("按钮换位置，快捷键跟着走", Shortcuts.Apply(table, new[] { B("mep-tidy", "c-tidy-more") }, cmds, keysDone) && KeyOf("c-tidy-more") == "QQ" && KeyOf("c-tidy") == "");
+var native = "32 3F 3O 3W AA AC AD AF AL AP AR AT AW BM BR BS BT BX CA CC CD CE CF CFG CFS CG CL CM CN CO CP CS CT CU CV CX DA DC DE DF DI DL DM DR DT EC EE EG EH EL EOD EOG EOH EOT EP ER ES EU EW EX FD FF FG FL FN11 FN9 FP FR FS FT GD GL GP GR HC HH HI HL HR HT IC JP JY JZ KS LC LD LF LG LH LI LL LM LO LW MA MD ME MM MN MP MR MS MV NF OF PA PB PC PD PE PF PI PK PL PM PN PP PS PT PV PX R3 RA RB RC RD RE RF RG RH RI RL RM RN RO RP RR RT RW RY S2 SA SB SC SD SE SF SH SI SK SL SM SN SO SP SQ SR SS ST SU SW SX SZ TF TG TL TR TV TW TX UG UN UP VG VH VOG VOH VOT VP VR VU VV WA WF WN WT ZA ZC ZE ZF ZO ZP ZR ZS ZV ZX ZZ".Split(' ');   // Revit 2021/2024/2025 自带快捷键
+Check("默认键和 Revit 自带的、彼此之间都不重合也不为前缀", Shortcuts.Defaults.All(a => !native.Any(n => n.StartsWith(a.Key) || a.Key.StartsWith(n)) && Shortcuts.Defaults.All(c => a.Id == c.Id || !a.Key.StartsWith(c.Key))));
+Check("每个常用插件都有默认键", Preset.Items.All(i => Shortcuts.Defaults.Any(d => d.Id == i.Id)) && Shortcuts.Defaults.All(d => d.Key.Length is >= 2 and <= 5));
+Check("按钮编号固定", Store.ButtonNumber(Preset.Items[0].Id, new[] { Preset.Items[0].Id }) == 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1);
+{   // 名单改过以后，老用户的旧编号不能和新插件撞（12-31 实机：点「模型导出」弹出工位猫）
+    var c = Store.LoadConfig(); c.Buttons.Clear();
+    var (cat, web) = ("desk-cat", Preset.Items[4].Id); c.Buttons[cat] = 5; Store.SaveConfig(c);
+    var got = Store.ButtonNumber(web, new[] { cat, web });
+    Check("预留的按钮号被占就另分", got != 5 && Store.ButtonNumber(cat, new[] { cat, web }) == 5);
+    c = Store.LoadConfig(); c.Buttons[web] = 5; c.CommandIds[web] = "cat-path"; c.ShortcutDone.Add(web); Store.SaveConfig(c);
+    Check("已经撞号的自动修好", Store.ButtonNumber(web, new[] { cat, web }) != 5 && Store.ButtonNumber(cat, new[] { cat, web }) == 5);
+    Check("撞号修好后不带走别人的快捷键", !Store.LoadConfig().CommandIds.ContainsKey(web) && !Store.LoadConfig().ShortcutDone.Contains(web));
+    foreach (var x in Preset.Items) Store.ButtonNumber(x.Id, new[] { cat, web });
+    Check("按钮号两两不同", Store.LoadConfig().Buttons.Values.Distinct().Count() == Store.LoadConfig().Buttons.Count);
+}
 
 Check("版本比较 0.2.0 > 0.1.0", Store.IsNewer("0.2.0", "0.1.0"));
 Check("版本比较 0.1.0 不大于 0.1.0", !Store.IsNewer("0.1.0", "0.1.0"));
