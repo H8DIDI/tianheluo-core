@@ -54,6 +54,17 @@ public class App : IExternalApplication
         try { return $"{app.ControlledApplication.VersionNumber} ({app.ControlledApplication.VersionBuild})"; } catch { return "?"; }
     }
 
+    /// <summary>出错时记下同名依赖到底加载了哪一份（别家附加模块常带旧版）。</summary>
+    static string LoadedDeps()
+    {
+        try
+        {
+            var names = new[] { "System.Runtime.CompilerServices.Unsafe", "System.Memory", "System.Text.Json", "System.Buffers" };
+            return string.Join("; ", AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && names.Contains(a.GetName().Name)).Select(a => $"{a.GetName().Name} {a.GetName().Version} {a.Location}"));
+        }
+        catch (Exception ex) { return ex.Message; }
+    }
+
     static string LogPath => Path.Combine(Store.Root, "logs", "startup.log");
 
     internal static void Log(string text)
@@ -96,7 +107,7 @@ public class App : IExternalApplication
         var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
         BuildHub(app, hub);
         try { HideHubText(); } catch (Exception ex) { Log("插件中心按钮的文字没藏掉（不影响使用）：" + ex.Message); }
-        try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex); }
+        try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex + "\n已加载的依赖：" + LoadedDeps()); }
         SyncRibbon();
         if (tab != null)   // 退到「附加模块」时控件路径不一样，不设默认快捷键
             try
@@ -243,11 +254,11 @@ public class App : IExternalApplication
     static void InstallDependencyResolver()
     {
         var dir = Path.GetDirectoryName(_asmPath)!;
-        AppDomain.CurrentDomain.AssemblyResolve += (_, args) =>
+        Assembly? Resolve(string fullName)
         {
             try
             {
-                var want = new AssemblyName(args.Name);
+                var want = new AssemblyName(fullName);
                 var name = want.Name;
                 if (name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase)) return null;
                 var f = Path.Combine(dir, name + ".dll");
@@ -264,7 +275,22 @@ public class App : IExternalApplication
                 return Assembly.LoadFrom(f);
             }
             catch { return null; }
-        };
+        }
+        // 谁先登记谁先答：Revit 自带或别家附加模块的处理器排在前面时，会把旧版 DLL 塞给我们
+        // （12-31 实机：Revit 2019 里拿到 Unsafe 4.0.2.0，存设置就报错）。我们自己的 DLL 要依赖时插到最前面答，别家的请求不碰。
+        bool Ours(Assembly? a)
+        {
+            try { return a is { IsDynamic: false } && (a == typeof(App).Assembly || string.Equals(Path.GetDirectoryName(a.Location), dir, StringComparison.OrdinalIgnoreCase)); }
+            catch { return false; }
+        }
+        try
+        {
+            var field = typeof(AppDomain).GetField("_AssemblyResolve", BindingFlags.Instance | BindingFlags.NonPublic);
+            ResolveEventHandler first = (_, args) => Ours(args.RequestingAssembly) ? Resolve(args.Name) : null;
+            field?.SetValue(AppDomain.CurrentDomain, Delegate.Combine(first, field.GetValue(AppDomain.CurrentDomain) as ResolveEventHandler));
+        }
+        catch (Exception ex) { Log("依赖加载顺序没调成（一般不影响）：" + ex.Message); }
+        AppDomain.CurrentDomain.AssemblyResolve += (_, args) => Resolve(args.Name);
     }
 #endif
 

@@ -164,16 +164,23 @@ public static class Shortcuts
     /// 返回 false 表示这个版本的 Revit 用不了这条路（改走写文件）。</summary>
     public static bool ApplyLive(int year, IReadOnlyList<Button> buttons, Action<string>? log = null)
     {
-        static Type? Find(string assembly, string type) => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == assembly)?.GetType(type);
+        // 有些年份启动时还没加载 UIFrameworkServices（用到才加载），没有就从 Revit 目录加载
+        Type? Find(string assembly, string type)
+        {
+            var a = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(x => x.GetName().Name == assembly);
+            try { a ??= System.Reflection.Assembly.Load(assembly); } catch (Exception ex) { log?.Invoke($"快捷键：加载不了 {assembly}：{ex.Message}"); }
+            return a?.GetType(type);
+        }
+        bool No(string why) { log?.Invoke("快捷键：Revit 自己的快捷键服务用不了（" + why + "），改走写文件。"); return false; }
         var helper = Find("UIFramework", "UIFramework.ShortcutsHelper");
         var service = Find("UIFrameworkServices", "UIFrameworkServices.KeyboardShortcutService");
         var load = helper?.GetMethod("LoadShortcuts", Type.EmptyTypes);
         var save = helper?.GetMethods().FirstOrDefault(m => m.Name == "SaveShortcuts" && m.GetParameters().Length == 1);
         var live = service?.GetMethod("applyShortcutChanges");
-        if (load == null || save == null || live == null) return false;
+        if (load == null || save == null || live == null) return No($"类 {helper != null}/{service != null}，方法 {load != null}/{save != null}/{live != null}");
 
         helper!.GetMethod("LoadCommands", Type.EmptyTypes)?.Invoke(null, null);
-        if (load.Invoke(null, null) is not System.Collections.IDictionary items) return false;
+        if (load.Invoke(null, null) is not System.Collections.IDictionary items) return No("读不到命令表");
         // LoadShortcuts 只给「已经有键」的命令（实测 2025：202 条，没有我们的按钮）；
         // 全部命令在 Commands 里，把我们的按钮从那里补进表。不能整张换成 Commands。
         if (helper.GetProperty("Commands")?.GetValue(null) is System.Collections.IDictionary all)
@@ -189,7 +196,8 @@ public static class Shortcuts
         foreach (System.Collections.DictionaryEntry e in items)
             if (e.Key is string id && KeysOf(e.Value) is { } keys) table[id] = keys.Cast<string>().ToList();
         // Revit 自带几十条默认键；表里看不到它们说明没读全，宁可不写，免得把默认键冲掉
-        if (table.Count(p => p.Key.StartsWith("ID_", StringComparison.Ordinal) && p.Value.Count > 0) < 20) return false;
+        int native = table.Count(p => p.Key.StartsWith("ID_", StringComparison.Ordinal) && p.Value.Count > 0);
+        if (native < 20) return No($"命令表 {table.Count} 条，自带键只有 {native} 条");
 
         var user = UserFile(year);
         var saved = File.Exists(user) ? XDocument.Load(user).Root : null;
