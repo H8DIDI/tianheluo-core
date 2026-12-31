@@ -152,6 +152,11 @@ public static class Store
         [JsonPropertyName("disabled")] public List<string> Disabled { get; set; } = new();
         /// <summary>已经自动装过一次的常用插件（见 Preset）；卸载后不会再装回来。</summary>
         [JsonPropertyName("presetDone")] public List<string> PresetDone { get; set; } = new();
+        /// <summary>插件 id → 功能区按钮编号。固定不变，快捷键才不会串到别的插件上。</summary>
+        [JsonPropertyName("buttons")] public Dictionary<string, int> Buttons { get; set; } = new();
+        /// <summary>插件 id → 上次启动时按钮的控件路径；默认快捷键已经设过的插件（见 Shortcuts）。</summary>
+        [JsonPropertyName("commandIds")] public Dictionary<string, string> CommandIds { get; set; } = new();
+        [JsonPropertyName("shortcutDone")] public List<string> ShortcutDone { get; set; } = new();
         /// <summary>用户打开了「随 Revit 启动」的插件 id；出错被关掉的记在 startupErrors（id → 原因）。</summary>
         [JsonPropertyName("startup")] public List<string> Startup { get; set; } = new();
         [JsonPropertyName("startupErrors")] public Dictionary<string, string> StartupErrors { get; set; } = new();
@@ -223,6 +228,27 @@ public static class Store
         foreach (var k in cfg.Slots.Keys) if (int.TryParse(k, out var v) && v >= next) next = v + 1;
         if (next > MaxSlots) return 0;
         cfg.Slots[next.ToString()] = id; SaveConfig(cfg); return next;
+    }
+
+    /// <summary>插件固定的按钮编号（1～MaxSlots）。常用插件按名单顺序预留；号用完时回收 alive 以外的；实在没有返回 0。</summary>
+    public static int ButtonNumber(string id, ICollection<string> alive)
+    {
+        var cfg = LoadConfig();
+        if (cfg.Buttons.TryGetValue(id, out var have)) return have;
+        int n = Array.FindIndex(Preset.Items, x => x.Id == id) + 1;
+        if (n == 0)
+        {
+            var used = new HashSet<int>(cfg.Buttons.Values);
+            n = Preset.Items.Length + 1;
+            while (used.Contains(n)) n++;
+            if (n > MaxSlots)
+            {
+                var gone = cfg.Buttons.FirstOrDefault(kv => kv.Value > Preset.Items.Length && !alive.Contains(kv.Key));
+                if (gone.Key == null) return 0;
+                n = gone.Value; cfg.Buttons.Remove(gone.Key); cfg.CommandIds.Remove(gone.Key);
+            }
+        }
+        cfg.Buttons[id] = n; SaveConfig(cfg); return n;
     }
 
     /// <summary>按给定顺序重排功能区槽位（插件中心拖动排序用）。只排传入的 id，1 号起连续编号。</summary>

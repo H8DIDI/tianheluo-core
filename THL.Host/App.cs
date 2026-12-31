@@ -13,6 +13,7 @@ public class App : IExternalApplication
     static readonly Dictionary<int, string> _slotIds = new();                     // SlotNN 的编号 → 插件 id
     static readonly List<(RibbonPanel Panel, List<string> Ids, PulldownButton? More, List<string> MoreIds)> _panels = new();
     static PulldownButton? _fresh;                                                // 本次运行中新装的插件
+    static readonly List<Shortcuts.Button> _shortcutButtons = new();
 
     internal static string? PluginOfButton(int slot) => _slotIds.TryGetValue(slot, out var id) ? id : null;
 
@@ -96,6 +97,13 @@ public class App : IExternalApplication
         BuildHub(app, hub);
         try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex); }
         SyncRibbon();
+        if (tab != null)   // 退到「附加模块」时控件路径不一样，不设默认快捷键
+            try
+            {
+                _shortcutButtons.Add(new Shortcuts.Button(Shortcuts.Center, $"CustomCtrl_%CustomCtrl_%{TabName}%天河落%THL_Open", "插件中心", TabName + ">天河落"));
+                Shortcuts.ApplyToRevit(Store.HostRevitYear, _shortcutButtons, Log);
+            }
+            catch (Exception ex) { Log("默认快捷键设置失败（不影响宿主）：" + ex.Message); }
         // 常用插件在后台下载，不拖慢 Revit 启动；这里不碰功能区（只能在 Revit 主线程改）
         Task.Run(async () => { try { await Preset.InstallMissingAsync(Log); } catch (Exception ex) { Log("常用插件自动安装出错：" + ex); } });
         return Result.Succeeded;
@@ -157,17 +165,17 @@ public class App : IExternalApplication
                 for (int c = 0; c < plan.Columns.Count; c++)
                 {
                     var column = plan.Columns[c];
-                    var data = column.Select(id => id == null ? MoreData(plan.Title) : (RibbonItemData)NewButton(id)).ToList();
+                    var data = column.Select(id => id == null ? MoreData(plan.Title) : (RibbonItemData)NewButton(id, alive)!).ToList();
                     bool alone = data.Count == 1;                  // 单独一个会变成大图标：垫一个看不见的格子
                     if (alone) data.Add(new PulldownButtonData("THL_Pad_" + plan.Title + c, "更多 ▾"));
                     var items = data.Count == 2 ? panel.AddStackedItems(data[0], data[1]) : panel.AddStackedItems(data[0], data[1], data[2]);
                     for (int k = 0; k < column.Count; k++)
-                        if (column[k] is { } id) { _buttons[id] = (PushButton)items[k]; ids.Add(id); }
+                        if (column[k] is { } id) { _buttons[id] = (PushButton)items[k]; ids.Add(id); Remember(id, plan.Title, inMore: false); }
                         else more = (PulldownButton)items[k];
                     if (alone) items[1].Visible = false;
                 }
                 if (more != null)
-                    foreach (var id in plan.More) _buttons[id] = more.AddPushButton(NewButton(id));
+                    foreach (var id in plan.More) { _buttons[id] = more.AddPushButton(NewButton(id, alive)!); Remember(id, plan.Title, inMore: true); }
                 _panels.Add((panel, ids, more, plan.More));
             }
             catch (Exception ex) { Log($"面板「{plan.Title}」创建失败：{ex.GetType().Name}: {ex.Message}"); }
@@ -181,11 +189,22 @@ public class App : IExternalApplication
         return data;
     }
 
-    /// <summary>给一个插件分配按钮类；名字和图标随后由 SyncRibbon 填。
-    /// 控件名从 1001 起：按钮编号不再等于配置里的槽位号，旧版「命令搜索」按槽位号认按钮，编号错开它就改用插件 id 运行，不会点错。</summary>
-    static PushButtonData NewButton(string id)
+    /// <summary>快捷键按控件路径认按钮，这里记下每个按钮的路径。</summary>
+    static void Remember(string id, string panel, bool inMore)
     {
-        int n = _slotIds.Count + 1;
+        var name = $"THL_Slot{1000 + Store.LoadConfig().Buttons[id]}";
+        var commandId = inMore
+            ? $"CustomCtrl_%CustomCtrl_%CustomCtrl_%{TabName}%{panel}%THL_More_{panel}%{name}"
+            : $"CustomCtrl_%CustomCtrl_%{TabName}%{panel}%{name}";
+        _shortcutButtons.Add(new Shortcuts.Button(id, commandId, Preset.Find(id)?.Name ?? Store.List().FirstOrDefault(p => p.Manifest.Id == id)?.Manifest.Name ?? id, TabName + ">" + panel));
+    }
+
+    /// <summary>给一个插件分配按钮类（每个插件编号固定）；名字和图标随后由 SyncRibbon 填。编号用完返回 null。
+    /// 控件名从 1001 起：旧版「命令搜索」按槽位号认按钮，编号错开它就改用插件 id 运行，不会点错。</summary>
+    static PushButtonData? NewButton(string id, ICollection<string> alive)
+    {
+        int n = Store.ButtonNumber(id, alive);
+        if (n == 0) return null;
         _slotIds[n] = id;
         return new PushButtonData($"THL_Slot{1000 + n}", Preset.Find(id)?.Name ?? id, _asmPath, $"THL.Host.Slot{n:00}");
     }
@@ -248,8 +267,8 @@ public class App : IExternalApplication
             {
                 var id = p.Manifest.Id;
                 Store.AssignSlot(id);
-                if (!_buttons.ContainsKey(id) && _slotIds.Count < Store.MaxSlots)
-                    try { _buttons[id] = _fresh.AddPushButton(NewButton(id)); }
+                if (!_buttons.ContainsKey(id))
+                    try { if (NewButton(id, byId.Keys) is { } data) _buttons[id] = _fresh.AddPushButton(data); }
                     catch (Exception ex) { Log($"功能区按钮（{id}）创建失败：{ex.GetType().Name}: {ex.Message}"); }
             }
 

@@ -159,6 +159,23 @@ Check("超过 6 个：前 5 个直显，其余进「更多」", many.Columns.Sel
 Check("4 个排成 2+2", Layout.Plan(Enumerable.Range(1, 4).Select(i => ("y" + i, "机电管线"))).Single().Columns.Select(c => c.Count).SequenceEqual(new[] { 2, 2 }));
 Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools);
 
+// 快捷键
+var table = System.Xml.Linq.XElement.Parse("<Shortcuts><ShortcutItem CommandId=\"ID_ALIGN\" Shortcuts=\"AL\"/><ShortcutItem CommandId=\"mine\" Shortcuts=\"THD\"/><ShortcutItem CommandId=\"c-tidy\" Shortcuts=\"QQ\"/></Shortcuts>");
+Shortcuts.Button B(string id, string cmd) => new(id, cmd, id, "天河落");
+var cmds = new Dictionary<string, string>(); var keysDone = new List<string>();
+string KeyOf(string cmd) => (string?)table.Elements().FirstOrDefault(e => (string?)e.Attribute("CommandId") == cmd)?.Attribute("Shortcuts") ?? "";
+var btns = new[] { B("mep-bridge", "c-bridge"), B("break-tool", "c-break"), B("mep-tidy", "c-tidy"), B("plan-batch", "c-plan") };
+Check("写默认快捷键", Shortcuts.Apply(table, btns, cmds, keysDone) && KeyOf("c-bridge") == "THL");
+Check("和已有的冲突就不设，也不改别人的", KeyOf("c-break") == "" && KeyOf("mine") == "THD" && KeyOf("ID_ALIGN") == "AL");
+Check("用户给插件设过的不覆盖", KeyOf("c-tidy") == "QQ");
+Check("不常用的不设", KeyOf("c-plan") == "");
+Check("第二次启动没有改动", !Shortcuts.Apply(table, btns, cmds, keysDone) && keysDone.Contains("mep-bridge"));
+table.Elements().First(e => (string?)e.Attribute("CommandId") == "c-bridge").SetAttributeValue("Shortcuts", null);
+Check("用户删掉后不再设回", !Shortcuts.Apply(table, btns, cmds, keysDone) && KeyOf("c-bridge") == "");
+Check("按钮换位置，快捷键跟着走", Shortcuts.Apply(table, new[] { B("mep-tidy", "c-tidy-more") }, cmds, keysDone) && KeyOf("c-tidy-more") == "QQ" && KeyOf("c-tidy") == "");
+Check("默认键互不为前缀", Shortcuts.Defaults.All(a => Shortcuts.Defaults.All(c => a.Id == c.Id || !a.Key.StartsWith(c.Key))));
+Check("按钮编号固定", Store.ButtonNumber("mep-bridge", new[] { "mep-bridge" }) == 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1);
+
 Check("版本比较 0.2.0 > 0.1.0", Store.IsNewer("0.2.0", "0.1.0"));
 Check("版本比较 0.1.0 不大于 0.1.0", !Store.IsNewer("0.1.0", "0.1.0"));
 
