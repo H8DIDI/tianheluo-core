@@ -21,7 +21,7 @@ internal abstract class Resident : Form, IExternalEventHandler
         if (AppDomain.CurrentDomain.GetData("thl.dock." + id) is not Form { IsDisposed: false } f) return false; if (f.GetType().Assembly.ManifestModule.ModuleVersionId == typeof(Resident).Assembly.ManifestModule.ModuleVersionId) { f.WindowState = FormWindowState.Normal; f.Activate(); return true; } f.Close(); return false;
     }
     /// <summary>在命令里调用：挂上事件并显示。</summary>
-    public void Open(UIApplication app) { AppDomain.CurrentDomain.SetData(_slot, this); Hook(app); DpiFit.Apply(this); Show(Kit.Owner.Me); }
+    public void Open(UIApplication app) { AppDomain.CurrentDomain.SetData(_slot, this); Hook(app); Look.Apply(this); DpiFit.Apply(this); Show(Kit.Owner.Me); }
     /// <summary>挂 Revit 事件，只能在 Revit 主线程里做，Open 和 Execute 已经保证。</summary>
     protected virtual void Hook(UIApplication app) { }
     protected virtual void Unhook(UIApplication app) { }
