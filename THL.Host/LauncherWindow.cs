@@ -34,7 +34,10 @@ public sealed class LauncherWindow : Window
     readonly TextBlock _bannerText = new();
     readonly Button _bannerBtn = MakeButton("下载更新", true);
     readonly Button _checkBtn = MakeButton("检查更新", false), _updateAll = MakeButton("全部更新", true);
-    readonly Button _objectsBtn = MakeButton("常做的构件…", false);
+    readonly Button _objectsBtn = MakeButton("设置", false);
+    readonly Button _aiBtn = MakeButton("AI 端口", false);
+    /// <summary>用户点了「AI 端口详细设置」：关窗后打开它的控制窗口。</summary>
+    public bool AiPanelRequested { get; private set; }
     bool _busy;
     /// <summary>这次打开窗口后是否已联网读过商店清单（读过就不再重复下载）。</summary>
     // 商店清单和下载数整个 Revit 进程共用：10 分钟内再打开插件中心不重复下载（手动「检查更新」除外）
@@ -81,7 +84,17 @@ public sealed class LauncherWindow : Window
         var searchGrid = new Grid { Children = { _search, ph } };
         var topRow = new DockPanel();
         DockPanel.SetDock(logo, Dock.Left);
-        topRow.Children.Add(logo); topRow.Children.Add(searchGrid);
+        var aiMore = MakeButton("…", false);
+        aiMore.ToolTip = "AI 端口详细设置：权限、复制接入说明";
+        aiMore.Click += (_, _) => { AiPanelRequested = true; Close(); };
+        aiMore.Margin = new Thickness(4, 0, 0, 0);
+        _aiBtn.Margin = new Thickness(12, 0, 0, 0);
+        _aiBtn.Click += (_, _) => ToggleAiPort();
+        var ai = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        ai.Children.Add(_aiBtn); ai.Children.Add(aiMore);
+        DockPanel.SetDock(ai, Dock.Right);
+        ShowAiState();
+        topRow.Children.Add(logo); topRow.Children.Add(ai); topRow.Children.Add(searchGrid);
         AttachEgg(logo);
         top.Child = topRow;
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
@@ -134,7 +147,7 @@ public sealed class LauncherWindow : Window
         DockPanel.SetDock(feedback, Dock.Right);
         _checkBtn.Click += async (_, _) => await CheckAllAsync(false);
         _updateAll.Visibility = Visibility.Collapsed;
-        _objectsBtn.ToolTip = "勾平时处理哪些构件，装上对应的默认插件";
+        _objectsBtn.ToolTip = "勾平时处理哪些构件，装上对应的插件";
         _objectsBtn.Click += async (_, _) => await ChooseObjectsAsync();
         _updateAll.Click += async (_, _) => await UpdateAllAsync();
         DockPanel.SetDock(_updateAll, Dock.Right); DockPanel.SetDock(_checkBtn, Dock.Right);
@@ -689,6 +702,33 @@ public sealed class LauncherWindow : Window
         try { var m = await InstallFreshAsync(c); Flash($"已更新「{m.Name}」到 v{m.Version}，现在就能用，无需重启。"); }
         catch (Exception ex) { Flash("更新失败：" + Store.Describe(ex)); }
         Render();
+    }
+
+    /// <summary>蓝底实心点＝开着；灰字空心点＝没开。点一下切换。</summary>
+    void ShowAiState()
+    {
+        var server = Mcp.McpHost.Server;
+        bool on = server?.IsRunning == true;
+        _aiBtn.Content = server == null ? "AI 端口不可用" : on ? "● AI 端口已开启" : "○ AI 端口未开启";
+        _aiBtn.IsEnabled = server != null;
+        _aiBtn.Background = on ? Blue : Brushes.Transparent;
+        _aiBtn.Foreground = on ? Brushes.White : Mute;
+        _aiBtn.BorderBrush = on ? Blue : Line;
+        _aiBtn.ToolTip = server == null ? "启动时出错，详见 startup.log" : on ? $"本地端口 127.0.0.1:{server.Port}，点一下关闭" : "点一下开启，让 Claude、Cursor 等 AI 连进来";
+    }
+
+    void ToggleAiPort()
+    {
+        try
+        {
+            var server = Mcp.McpHost.Server;
+            if (server == null) return;
+            if (server.IsRunning) server.Stop();
+            else server.Start();
+            Flash(server.IsRunning ? "AI 端口已开启。关掉插件中心后 AI 就能操作模型。" : "AI 端口已关闭。");
+        }
+        catch (Exception ex) { Flash("AI 端口开关失败：" + ex.Message); }
+        ShowAiState();
     }
 
     async Task ChooseObjectsAsync()

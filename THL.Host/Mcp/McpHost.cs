@@ -81,7 +81,7 @@ namespace THL.Host.Mcp
         }
     }
 
-    /// <summary>功能区「AI 端口」按钮：打开非模态控制窗口（不阻塞 Revit）。</summary>
+    /// <summary>插件中心里「AI 端口详细设置」打开的非模态控制窗口（不阻塞 Revit）。</summary>
     [Transaction(TransactionMode.Manual)]
     public class OpenAiPortCommand : IExternalCommand
     {

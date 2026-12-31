@@ -95,9 +95,6 @@ public class App : IExternalApplication
         }
         var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
         BuildHub(app, hub);
-        // 第一次启动先问平时处理哪些构件，问完再建面板，这次打开就是排好的
-        try { if (Store.LoadConfig().Objects == null) ObjectsWindow.Ask(); }
-        catch (Exception ex) { Log("构件勾选窗口出错（按只装通用处理）：" + ex); }
         try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex); }
         SyncRibbon();
         if (tab != null)   // 退到「附加模块」时控件路径不一样，不设默认快捷键
@@ -112,7 +109,7 @@ public class App : IExternalApplication
         return Result.Succeeded;
     }
 
-    /// <summary>第一个面板：插件中心（一个不带字的大图标）、旁边一列 AI 端口和新装（有新装插件时才出现）。</summary>
+    /// <summary>第一个面板：插件中心（一个不带字的大图标，AI 端口的开关在里面）；有新装插件时旁边出现「新装 ▾」。</summary>
     void BuildHub(UIControlledApplication app, RibbonPanel hub)
     {
         // 按钮上不写字，只放大图标；名字放在悬停提示里。Revit 不收空字符串，用一个空格。
@@ -123,27 +120,17 @@ public class App : IExternalApplication
         };
         try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
 
-        // AI 端口（MCP）：启动时只做准备，不开端口；出错不影响宿主其它功能
-        PushButtonData? ai = null;
-        try
-        {
-            Mcp.McpHost.Init(app);
-            ai = new PushButtonData("THL_AiPort", "AI 端口", _asmPath, typeof(Mcp.OpenAiPortCommand).FullName)
-            {
-                ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。点开后点「启动」即可；默认全权限，可在窗口里改成只读。",
-            };
-            try { var m = new Manifest { Id = "ai-port", Name = "AI 端口", Glyph = "AI" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
-        }
+        // AI 端口（MCP）：启动时只做准备，不开端口，开关在插件中心里；出错不影响宿主其它功能
+        try { Mcp.McpHost.Init(app); }
         catch (Exception ex) { Log("AI 端口初始化失败（不影响插件中心）：" + ex); }
 
         var fresh = new PulldownButtonData("THL_Fresh", "新装 ▾") { ToolTip = "这次打开 Revit 后新装的插件；重启 Revit 后归到各自的面板" };
         try { fresh.LargeImage = Icons.Logo(32); fresh.Image = Icons.Logo(16); } catch { }
         hub.AddItem(open);
-        // 堆叠至少要两个：AI 端口起不来时垫一个看不见的格子，免得「新装」变成大图标
-        RibbonItemData first = ai != null ? ai : new PulldownButtonData("THL_Pad_Hub", "更多 ▾");
-        var items = hub.AddStackedItems(first, fresh);
-        if (ai == null) items[0].Visible = false;
-        _fresh = (PulldownButton)items[1];
+        // 堆叠至少要两个：垫一个看不见的格子，免得「新装」变成大图标
+        var items = hub.AddStackedItems(fresh, new PulldownButtonData("THL_Pad_Hub", "更多 ▾"));
+        items[1].Visible = false;
+        _fresh = (PulldownButton)items[0];
         _fresh.Visible = false;
     }
 

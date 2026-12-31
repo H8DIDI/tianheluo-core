@@ -5,21 +5,21 @@ using System.Windows.Media;
 
 namespace THL.Host;
 
-/// <summary>问一句「平时处理哪些构件」。第一次启动弹一次，以后在插件中心里改。只用深色底、蓝、灰白三种颜色。</summary>
+/// <summary>设置里的「平时处理哪些构件」。从插件中心打开，只用深色底、蓝、灰白三种颜色。</summary>
 public static class ObjectsWindow
 {
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
 
-    /// <summary>返回用户是否点了「好了」。第一次问时关掉或点「跳过」记成空（只装通用），不再问。</summary>
-    public static bool Ask(Window? owner = null)
+    /// <summary>返回用户是否点了「好了」。</summary>
+    public static bool Ask(Window owner)
     {
         var current = Store.LoadConfig().Objects;
-        var picked = current ?? Preset.Guess();
+        var picked = current ?? Preset.Guess();   // 没设过：按已经装着的插件先勾上
         Brush bg = B("#0B0B0E"), card = B("#14141A"), line = B("#26262F"), fg = B("#F2F4F7"), mute = B("#8E96A3"), blue = B("#3B9BFF");
 
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock { Text = "平时处理哪些构件？", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = fg });
-        panel.Children.Add(new TextBlock { Text = "可以多选，决定默认装哪些插件。通用的都会装，以后在插件中心里能改。", FontSize = 12, Foreground = mute, Margin = new Thickness(0, 4, 0, 14), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "可以多选，勾上的会把对应插件装上。取消勾选不会卸载。", FontSize = 12, Foreground = mute, Margin = new Thickness(0, 4, 0, 14), TextWrapping = TextWrapping.Wrap });
 
         var chips = new WrapPanel();
         var boxes = new List<(string Name, ToggleButton Box)>();
@@ -41,22 +41,20 @@ public static class ObjectsWindow
             Background = primary ? blue : bg, BorderBrush = primary ? blue : line, Foreground = primary ? Brushes.White : mute, Template = Template(typeof(Button)),
         };
         var ok = Make("好了", true); ok.IsDefault = true;
-        var skip = Make(current == null ? "跳过" : "取消", false); skip.IsCancel = true;
+        var skip = Make("取消", false); skip.IsCancel = true;
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         row.Children.Add(skip); row.Children.Add(ok);
         panel.Children.Add(row);
 
         var win = new Window
         {
-            Title = "天河落", Width = 532, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Background = bg, Content = panel,
-            WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner, Topmost = owner == null,
+            Title = "设置", Width = 532, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Background = bg, Content = panel,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = owner,
         };
-        if (owner != null) win.Owner = owner;
         ok.Click += (_, _) => win.DialogResult = true;
 
         bool accepted = win.ShowDialog() == true;
         if (accepted) Preset.Choose(boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Name));
-        else if (current == null) Preset.Choose(Array.Empty<string>());
         return accepted;
     }
 

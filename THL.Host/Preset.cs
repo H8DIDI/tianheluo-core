@@ -2,7 +2,7 @@ namespace THL.Host;
 
 /// <summary>默认常用插件：装好宿主第一次打开时自动从商店装上，功能区的按钮从第一次启动就在。
 /// 每个只自动装一次（记在 config.json 的 presetDone），用户卸载后不会再装回来。
-/// 通用的人人装；处理特定构件的，只有第一次启动时勾了那类构件才装（config.json 的 objects）。</summary>
+/// 通用的装好就装；处理特定构件的，在插件中心「设置」里勾了那类构件才装（config.json 的 objects）。</summary>
 public static class Preset
 {
     /// <summary>这个插件在当前勾选下是否默认装。</summary>
@@ -53,9 +53,9 @@ public static class Preset
         I("road-builder", "道路生成", "道", "#006EDC", Layout.Build, Obj.SiteObj),
         I("site-layout", "施工场地布置", "施", "#006EDC", Layout.Build, Obj.SiteObj),
 
-        I("mep-bridge", "连接工具", "接", "#006EDC", Layout.Edit, Obj.Pipe, Obj.Elec, Obj.Well, Obj.Struct),
-        I("break-tool", "打断工具", "断", "#D9650A", Layout.Edit, Obj.Pipe, Obj.Elec, Obj.Well, Obj.Struct, Obj.Arch),
-        I("mep-tidy", "整理工具", "整", "#006EDC", Layout.Edit, Obj.Pipe, Obj.Elec, Obj.Struct),
+        I("mep-bridge", "连接工具", "接", "#006EDC", Layout.Edit),
+        I("break-tool", "打断工具", "断", "#D9650A", Layout.Edit),
+        I("mep-tidy", "整理工具", "整", "#006EDC", Layout.Edit),
         I("mep-opening", "管线开洞与套管", "管", "#006EDC", Layout.Edit, Obj.Pipe, Obj.Elec, Obj.Struct, Obj.Arch),
         I("duct-snap", "排管贴井内壁", "贴", "#006EDC", Layout.Edit, Obj.Well),
         I("duct-route", "排管竖向避让优化", "避", "#006EDC", Layout.Edit, Obj.Well),
@@ -169,7 +169,7 @@ public static class Preset
     }
 }
 
-/// <summary>构件类别：第一次启动时勾的就是这些。</summary>
+/// <summary>构件类别：插件中心「设置」里勾的就是这些。</summary>
 public static class Obj
 {
     public const string Pipe = "室内管线设备", Elec = "桥架电气", Well = "井与排管", Struct = "结构", Arch = "建筑", Finish = "装修", SiteObj = "场地";

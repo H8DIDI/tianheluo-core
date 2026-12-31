@@ -152,6 +152,7 @@ Check("常用插件编号不重复", Preset.Items.Select(i => i.Id).Distinct().C
 Check("归类表里的面板都有效", Preset.Items.All(i => Layout.Panels.Contains(i.Panel) && Taxonomy.PanelOf(i.Id) == i.Panel));
 Check("默认名单用的构件类别都有效", Preset.Items.SelectMany(i => i.Objects).All(o => Obj.All.Any(x => x.Name == o)));
 Check("没勾构件时只装通用的", Preset.Pending().Count > 0 && Preset.Pending().All(i => i.Objects.Length == 0));
+Check("连接、打断、整理默认就装", new[] { "mep-bridge", "break-tool", "mep-tidy" }.All(id => Preset.Pending().Any(i => i.Id == id)));
 Preset.Choose(new[] { Obj.Well });
 Check("勾了井与排管就带上井类插件", Preset.Pending().Any(i => i.Id == "well-depth") && Preset.Pending().All(i => i.Id != "room-finish"));
 Preset.Choose(Obj.All.Select(x => x.Name));

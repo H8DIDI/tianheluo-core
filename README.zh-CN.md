@@ -26,7 +26,7 @@
 
 ## 让 AI 操作 Revit（AI 端口）
 
-宿主自带 MCP 服务（功能区「天河落 → AI 端口」，51 个工具）。启动后，Claude、WorkBuddy、Cursor 等支持 MCP 的 AI 软件可以查构件、改参数、建墙板管线、出视图图纸，也能运行已安装的插件。
+宿主自带 MCP 服务（插件中心右上角的「AI 端口」开关，51 个工具）。启动后，Claude、WorkBuddy、Cursor 等支持 MCP 的 AI 软件可以查构件、改参数、建墙板管线、出视图图纸，也能运行已安装的插件。
 端口默认不开，只在本机开放，每次启动换新口令。权限分只读、读写、全权限三档，默认全权限，第一次建议先改成只读，并在模型副本上试。配置步骤见 [AI 端口教程](https://tianheluo.com/ai-port)。
 
 也可以让 AI 写插件：给它一份 [说明书](https://tianheluo.com/tianheluo-ai-spec.txt)，写出来的小工具大家都能一键安装。

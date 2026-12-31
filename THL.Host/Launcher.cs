@@ -177,6 +177,8 @@ public class OpenLauncher : IExternalCommand
 {
     public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
     {
+        // AI 端口开关在插件中心里：先告诉它当前是哪个文档
+        if (Mcp.McpHost.Server is { } server && data?.Application?.ActiveUIDocument?.Document is { } doc) server.CurrentDocTitle = doc.Title;
         var win = new LauncherWindow();
         PyBridge.AttachToRevit(win);
         try { win.ShowDialog(); }
@@ -188,6 +190,7 @@ public class OpenLauncher : IExternalCommand
         }
         App.SyncRibbon(); // 装/卸/停用后，功能区立刻跟上，不用重启
         if (win.EggRequested) return Egg.Launch(data, ref message);   // 彩蛋：连点 Logo 5 次
+        if (win.AiPanelRequested) return new Mcp.OpenAiPortCommand().Execute(data, ref message, elements);
         if (win.RunTarget is { } p) return PluginLauncher.RunWithNext(p, data, ref message, elements);
         return Result.Succeeded;
     }
