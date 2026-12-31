@@ -222,17 +222,10 @@ def save_state(d):
         pass
 
 
-def ask_settings(st, batch):
+def ask_settings(st):
     vers = [(k, t) for k, t in IFC_VERSIONS if hasattr(DB.IFCVersion, k)]
-    fl = [dict(kind="header", label="导出格式（可多选）"),
-          dict(key="ifc", label="IFC", kind="bool"), dict(key="glb", label="GLB（glTF，网页、Unity）", kind="bool"),
-          dict(key="obj", label="OBJ（带材质 mtl）", kind="bool"), dict(key="stl", label="STL（3D 打印、仿真）", kind="bool"),
-          dict(key="fbx", label="FBX（3ds Max，Revit 自带）", kind="bool"), dict(key="sat", label="SAT（ACIS 实体，Revit 自带）", kind="bool")]
-    if hasattr(DB, "STEPExportOptions"):
-        fl.append(dict(key="step", label="STEP（实体，Revit 自带）", kind="bool"))
-    if batch:
-        fl += [dict(kind="header", label="批量文件"),
-               dict(key="view_name", label="按哪个三维视图导", hint="填三维视图名字（各文件里同名的）；留空用 {三维} / {3D} 或第一个三维视图")]
+    fl = [dict(kind="header", label="批量导一批文件时"),
+          dict(key="view_name", label="按哪个三维视图导", hint="填三维视图名字（各文件里同名的）；留空用 {三维} / {3D} 或第一个三维视图")]
     fl += [dict(kind="header", label="IFC 选项"),
            dict(key="ver", label="IFC 版本", kind="choice", choices=vers),
            dict(key="ifc_view", label="导出范围", kind="bool", bool_text="只导视图里看得见的（不勾 = 整个模型）"),
@@ -245,14 +238,10 @@ def ask_settings(st, batch):
            dict(key="per", label="GLB 构件节点", kind="bool", bool_text="每个构件一个节点，带 ID 和类型（不勾 = 按类别合并，更小）"),
            dict(key="scale", label="OBJ / STL 单位", kind="choice", choices=SCALES),
            dict(key="yup", label="OBJ 朝向", kind="bool", bool_text="Y 轴朝上（3ds Max、Blender 等默认导入设置）")]
-    while True:
-        v = su_fields_dialog(TITLE, "选好格式后点「保存」进入下一步，设置会记住。", fl, st, DEF)
-        if v is None:
-            return False
+    v = su_fields_dialog(TITLE + " · 更多设置", "一般不用改。改完点保存，会记住。", fl, st, DEF)
+    if v is not None:
         st.update(v)
-        if any(st.get(k.lower()) for k in FORMATS):
-            return True
-        forms.alert("至少选一种格式。", title=TITLE)
+        save_state(st)
 
 
 def views3d(doc):
@@ -357,53 +346,6 @@ def export_view(doc, folder, name, view, st, log, bad):
             bad.append("%s 导 %s 失败：%s" % (name, kind, ("%s" % ex2).split("\n")[0][:140]))
 
 
-def pick_out(st):
-    folder = forms.pick_folder(title="导出到哪个文件夹（同名文件会被覆盖）")
-    if folder:
-        st["folder"] = folder
-        save_state(st)
-    return folder
-
-
-def finish(log, bad, folder):
-    msg = "已导出 %d 个文件到：\n%s\n\n%s" % (len(log), folder, "\n".join(log[:15]))
-    if len(log) > 15:
-        msg += "\n……"
-    if bad:
-        msg += "\n\n要注意 %d 处：\n%s" % (len(bad), "\n".join(bad[:12]))
-    forms.alert(msg, title=TITLE)
-
-
-def do_views(doc, st):
-    vs = views3d(doc)
-    if not vs:
-        forms.alert("模型里没有三维视图，请先建一个。", title=TITLE)
-        return
-    act = doc.ActiveView
-    names = [v.Name for v in vs]
-    if act is not None and act.Name in names and isinstance(act, DB.View3D):
-        names.remove(act.Name)
-        names.insert(0, act.Name)
-    pick = forms.SelectFromList.show(names, title="勾选要导出的三维视图（每个视图一份文件）", button_name="下一步", multiselect=True)
-    if not pick or not ask_settings(st, False):
-        return
-    folder = pick_out(st)
-    if not folder:
-        return
-    by = dict((v.Name, v) for v in vs)
-    title = doc.Title[:-4] if doc.Title.lower().endswith(".rvt") else doc.Title
-    log, bad = [], []
-    outs = out_names(title, pick)
-    with forms.ProgressBar(title="正在导出 {value}/{max_value}…", cancellable=True) as pb:
-        for i, n in enumerate(pick):
-            if pb.cancelled:
-                bad.append("已取消，后面 %d 个视图没有导出" % (len(pick) - i))
-                break
-            pb.update_progress(i, len(pick))
-            export_view(doc, folder, outs[i], by[n], st, log, bad)
-    finish(log, bad, folder)
-
-
 def choose_view(doc, want):
     vs = views3d(doc)
     if want:
@@ -417,71 +359,229 @@ def choose_view(doc, want):
     return vs[0] if vs else None
 
 
-def do_files(app, st):
-    d = WF.OpenFileDialog()
-    d.Title = "选要导出的 Revit 文件（可多选）"
-    d.Filter = "Revit 模型 (*.rvt)|*.rvt"
-    d.Multiselect = True
-    if d.ShowDialog() != WF.DialogResult.OK:
-        return
-    files = [f for f in d.FileNames]
-    if not ask_settings(st, True):
-        return
-    folder = pick_out(st)
-    if not folder:
-        return
+def result(log, bad, folder):
+    msg = ["导出了 %d 个文件，在：%s" % (len(log), folder), ""] + log
+    if bad:
+        msg += ["", "要注意 %d 处：" % len(bad)] + bad
+    return "\r\n".join(msg)
+
+
+def export_views(doc, names, by, st, folder, log, bad, step):
+    title = doc.Title[:-4] if doc.Title.lower().endswith(".rvt") else doc.Title
+    outs = out_names(title, names)
+    for i, n in enumerate(names):
+        if not step(i, len(names), n):
+            bad.append("已停止，后面 %d 个视图没有导出" % (len(names) - i))
+            return
+        export_view(doc, folder, outs[i], by[n], st, log, bad)
+
+
+def export_files(app, files, st, folder, log, bad, step):
     opened = set((x.PathName or "").lower() for x in app.Documents)
-    if not forms.alert("将在后台逐个打开 %d 个文件导出，导完关闭、不保存。\n低版本文件打开时会临时升级（不影响原文件），会慢一些。继续吗？" % len(files),
-                       title=TITLE, yes=True, no=True, ok=False):
-        return
-    log, bad = [], []
     outs = out_names("", [os.path.splitext(os.path.basename(p))[0] for p in files])
     outs = [n.lstrip("_") for n in outs]
-    with forms.ProgressBar(title="正在导出 {value}/{max_value} 个文件…", cancellable=True) as pb:
-        for i, p in enumerate(files):
-            if pb.cancelled:
-                bad.append("已取消，后面 %d 个文件没有导出" % (len(files) - i))
-                break
-            pb.update_progress(i, len(files))
-            nm = os.path.basename(p)
-            if p.lower() in opened:
-                bad.append(nm + "：已经在 Revit 里打开，请在那个窗口里用「导出当前模型」")
+    for i, p in enumerate(files):
+        nm = os.path.basename(p)
+        if not step(i, len(files), nm):
+            bad.append("已停止，后面 %d 个文件没有导出" % (len(files) - i))
+            return
+        if p.lower() in opened:
+            bad.append(nm + "：已经在 Revit 里打开，请改用「当前模型」导")
+            continue
+        fdoc = None
+        try:
+            mp = DB.ModelPathUtils.ConvertUserVisiblePathToModelPath(p)
+            oo = DB.OpenOptions()
+            if DB.BasicFileInfo.Extract(p).IsWorkshared:
+                oo.DetachFromCentralOption = DB.DetachFromCentralOption.DetachAndPreserveWorksets
+            fdoc = app.OpenDocumentFile(mp, oo)
+            v = choose_view(fdoc, (st.get("view_name") or "").strip())
+            if v is None and st.get("view_name"):
+                bad.append("%s：没有叫「%s」的三维视图，已跳过" % (nm, st["view_name"]))
                 continue
-            fdoc = None
-            try:
-                mp = DB.ModelPathUtils.ConvertUserVisiblePathToModelPath(p)
-                oo = DB.OpenOptions()
-                if DB.BasicFileInfo.Extract(p).IsWorkshared:
-                    oo.DetachFromCentralOption = DB.DetachFromCentralOption.DetachAndPreserveWorksets
-                fdoc = app.OpenDocumentFile(mp, oo)
-                v = choose_view(fdoc, (st.get("view_name") or "").strip())
-                if v is None and st.get("view_name"):
-                    bad.append("%s：没有叫「%s」的三维视图，已跳过" % (nm, st["view_name"]))
-                    continue
-                export_view(fdoc, folder, outs[i], v, st, log, bad)
-            except Exception as ex:
-                bad.append("%s：打不开或导出失败（%s）" % (nm, ("%s" % ex).split("\n")[0][:140]))
-            finally:
-                if fdoc is not None:
-                    try:
-                        fdoc.Close(False)
-                    except Exception:
-                        pass
-    finish(log, bad, folder)
+            export_view(fdoc, folder, outs[i], v, st, log, bad)
+        except Exception as ex:
+            bad.append("%s：打不开或导出失败（%s）" % (nm, ("%s" % ex).split("\n")[0][:140]))
+        finally:
+            if fdoc is not None:
+                try:
+                    fdoc.Close(False)
+                except Exception:
+                    pass
 
 
 def main():
     doc = revit.doc
-    st = load_state()
-    a, b = "导出当前模型（勾选多个三维视图）", "批量导出一批 .rvt 文件"
     if doc.IsFamilyDocument:
         forms.alert("请在项目文件里运行。", title=TITLE)
         return
-    pick = forms.CommandSwitchWindow.show([a, b], message="导出 IFC、GLB、OBJ、STL、FBX、SAT。从哪导？")
-    if pick == a:
-        do_views(doc, st)
-    elif pick == b:
-        do_files(doc.Application, st)
+    st = load_state()
+    vs = views3d(doc)
+    by = dict((v.Name, v) for v in vs)
+    files = []
+    stop = [False]
+    busy = [False]
+
+    f = WF.Form()
+    f.Text = TITLE
+    f.Font = SD.Font("Microsoft YaHei UI", 9.0)
+    f.StartPosition = WF.FormStartPosition.CenterScreen
+    f.FormBorderStyle = WF.FormBorderStyle.FixedDialog
+    f.MaximizeBox = f.MinimizeBox = False
+    f.ClientSize = SD.Size(580, 556)
+
+    def ctl(cls, x, y, w, h, text=None, parent=None):
+        c = cls()
+        if text is not None:
+            c.Text = text
+        c.Location = SD.Point(x, y)
+        c.Size = SD.Size(w, h)
+        (parent or f).Controls.Add(c)
+        return c
+
+    ctl(WF.Label, 14, 10, 552, 22, "把模型导成别的软件能打开的文件。只读，不改模型。")
+    r1 = ctl(WF.RadioButton, 14, 36, 200, 24, "当前模型的三维视图")
+    r2 = ctl(WF.RadioButton, 224, 36, 220, 24, "一批 Revit 文件（后台打开）")
+    add = ctl(WF.Button, 476, 34, 90, 28, "添加文件")
+    lst = ctl(WF.CheckedListBox, 14, 66, 552, 160)
+    lst.CheckOnClick = True
+    lst.IntegralHeight = False
+    ctl(WF.Label, 14, 236, 60, 22, "导成")
+    boxes = {}
+    x = 76
+    for kind in FORMATS:
+        if kind == "STEP" and not hasattr(DB, "STEPExportOptions"):
+            continue
+        c = ctl(WF.CheckBox, x, 234, 68, 24, kind)
+        c.Checked = bool(st.get(kind.lower()))
+        boxes[kind] = c
+        x += 70
+    ctl(WF.Label, 14, 268, 60, 22, "保存到")
+    folder = st.get("folder") or ""
+    if not os.path.isdir(folder):
+        folder = System.Environment.GetFolderPath(System.Environment.SpecialFolder.DesktopDirectory)
+    tf = ctl(WF.TextBox, 76, 265, 394, 24, folder)
+    tf.ReadOnly = True
+    ch = ctl(WF.Button, 476, 263, 90, 27, "换一个")
+    ctl(WF.Label, 76, 292, 490, 20, "同名文件会被覆盖。")
+    bar = ctl(WF.ProgressBar, 14, 316, 552, 8)
+    out = ctl(WF.TextBox, 14, 332, 552, 170)
+    out.Multiline = True
+    out.ReadOnly = True
+    out.ScrollBars = WF.ScrollBars.Vertical
+    more = ctl(WF.Button, 14, 512, 100, 32, "更多设置")
+    openb = ctl(WF.Button, 246, 512, 100, 32, "打开文件夹")
+    openb.Visible = False
+    close = ctl(WF.Button, 354, 512, 100, 32, "关闭")
+    ok = ctl(WF.Button, 462, 512, 104, 32, "开始导出")
+
+    def fill():
+        lst.Items.Clear()
+        if r2.Checked:
+            for p in files:
+                lst.Items.Add(os.path.basename(p), True)
+            out.Text = "点「添加文件」选要导的 .rvt。低版本文件打开时临时升级，不影响原文件。" if not files else ""
+        else:
+            act = doc.ActiveView
+            cur = act.Name if isinstance(act, DB.View3D) and act.Name in by else None
+            names = [v.Name for v in vs]
+            if cur:
+                names.remove(cur)
+                names.insert(0, cur)
+            for n in names:
+                lst.Items.Add(n, n == cur or (cur is None and n in ("{三维}", "{3D}")))
+            out.Text = "勾选要导的视图，每个视图一份文件。" if vs else "这个模型里没有三维视图，请先建一个。"
+        add.Visible = r2.Checked
+
+    def add_files(s, e):
+        d = WF.OpenFileDialog()
+        d.Title = "选要导出的 Revit 文件（可多选）"
+        d.Filter = "Revit 模型 (*.rvt)|*.rvt"
+        d.Multiselect = True
+        if d.ShowDialog() == WF.DialogResult.OK:
+            for p in d.FileNames:
+                if p not in files:
+                    files.append(p)
+            fill()
+
+    def choose(s, e):
+        d = WF.FolderBrowserDialog()
+        d.SelectedPath = tf.Text
+        if d.ShowDialog() == WF.DialogResult.OK:
+            tf.Text = d.SelectedPath
+
+    def remember():
+        for kind, c in boxes.items():
+            st[kind.lower()] = bool(c.Checked)
+        st["folder"] = tf.Text
+        save_state(st)
+
+    def settings(s, e):
+        remember()
+        ask_settings(st)
+
+    def step(i, n, name):
+        bar.Maximum = max(1, n)
+        bar.Value = min(i, bar.Maximum)
+        out.Text = "正在导出 %d / %d：%s" % (i + 1, n, name)
+        WF.Application.DoEvents()
+        return not stop[0]
+
+    def run(s, e):
+        remember()
+        picked = [i for i in lst.CheckedIndices]
+        if not picked:
+            out.Text = "先勾上要导的视图或文件。"
+            return
+        if not any(st.get(k.lower()) for k in FORMATS):
+            out.Text = "至少勾一种格式。"
+            return
+        names = [lst.Items[i] for i in picked]
+        log, bad = [], []
+        busy[0], stop[0] = True, False
+        for c in (ok, add, ch, more, r1, r2, lst):
+            c.Enabled = False
+        openb.Visible = False
+        close.Text = "停止"
+        try:
+            if r2.Checked:
+                export_files(doc.Application, [files[i] for i in picked], st, tf.Text, log, bad, step)
+            else:
+                export_views(doc, names, by, st, tf.Text, log, bad, step)
+            bar.Value = bar.Maximum
+        except Exception as ex:
+            bad.append("出错了：%s" % ex)
+        busy[0] = False
+        for c in (ok, add, ch, more, r1, r2, lst):
+            c.Enabled = True
+        close.Text = "关闭"
+        openb.Visible = bool(log)
+        out.Text = result(log, bad, tf.Text)
+
+    def close_click(s, e):
+        if busy[0]:
+            stop[0] = True
+        else:
+            f.Close()
+
+    def closing(s, e):
+        if busy[0]:
+            stop[0] = True
+            e.Cancel = True
+
+    r1.Checked = True
+    fill()
+    r2.CheckedChanged += lambda s, e: fill()
+    add.Click += add_files
+    ch.Click += choose
+    more.Click += settings
+    ok.Click += run
+    close.Click += close_click
+    openb.Click += lambda s, e: System.Diagnostics.Process.Start("explorer.exe", "\"%s\"" % tf.Text)
+    f.FormClosing += closing
+    f.AcceptButton = ok
+    ff_fit(f)
+    f.ShowDialog()
 
 
 if __name__ == "__main__":

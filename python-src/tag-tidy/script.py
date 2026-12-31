@@ -19,6 +19,10 @@ import traceback
 import clr
 import System
 clr.AddReference('RevitAPI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+import System.Windows.Forms as WF
+import System.Drawing as SD
 from Autodesk.Revit import DB
 from System.Collections.Generic import List
 from pyrevit import revit, forms
@@ -1182,52 +1186,109 @@ def untagged_text(view, cfg, pl):
     return '\n'.join(lines)
 
 
+def summary(view, cfg):
+    """要做什么的说明；没有可整理的返回 None。"""
+    pl = plan(view, cfg)
+    if not pl['items'] and not pl['orphans']:
+        return None
+    add_list = missing_elements(view, cfg, pl['items']) if cfg['add_missing'] else []
+    if cfg['add_missing']:
+        multi_ids = set()
+        for t_ in view_tags(view):
+            ids_ = thl2_tagged_ids(t_)
+            if len(ids_) > 1:
+                multi_ids.update(thl_eid(i) for i in ids_)
+        add_list = [a for a in add_list if thl_eid(a[0].Id) not in multi_ids and thl_eid(a[0].Id) not in pl['locked_tagged']]
+    lines = ['当前视图，比例 1:%d' % pl['scale'], '',
+             '要整理的标记：%d 个' % len(pl['items']),
+             '要删掉的：悬空 %d 个，重复 %d 个%s' % (len(pl['orphans']), len(pl['dups']), '' if cfg['delete_orphans'] else '（设置里关了删除，不删）'),
+             '要补标的构件：%d 个%s' % (len(add_list), '' if cfg['add_missing'] else '（设置里没开补标）'),
+             '不动的：多构件标记 %d 个，组里的标记 %d 个' % (pl['multi'], pl['in_group']),
+             '', untagged_text(view, cfg, pl),
+             '', '整理后预计：压到构件 %d 个，标记互相重叠 %d 对，引线过长 %d 个。' % (pl['over_el'], pl['over_tag'], pl['far'])]
+    return '\r\n'.join('\r\n'.join(x.split('\n')) for x in lines)
+
+
 def main():
-    try:
-        view = uidoc.ActiveView
-        if not isinstance(view, DB.ViewPlan):
-            forms.alert('请在平面视图里运行（当前是「%s」）。' % view.Name, title=TITLE)
-            return
-        pick = forms.CommandSwitchWindow.show(['整理当前视图的构件标记', '⚙ 设置…'], message=TITLE)
-        if not pick:
-            return
-        if pick.startswith('⚙'):
-            if open_settings():
-                forms.alert('设置已保存，下次运行生效。', title=TITLE)
-            return
-        cfg = load()
-        pl = plan(view, cfg)
-        if not pl['items'] and not pl['orphans']:
-            forms.alert('当前视图里没有单构件标记可整理。', title=TITLE)
-            return
-        add_list = missing_elements(view, cfg, pl['items']) if cfg['add_missing'] else []
-        if cfg['add_missing']:
-            multi_ids = set()
-            for t_ in view_tags(view):
-                ids_ = thl2_tagged_ids(t_)
-                if len(ids_) > 1:
-                    multi_ids.update(thl_eid(i) for i in ids_)
-            add_list = [a for a in add_list if thl_eid(a[0].Id) not in multi_ids and thl_eid(a[0].Id) not in pl['locked_tagged']]
-        msg = ('当前视图（比例 1:%d）：\n'
-               '  单构件标记 %d 个：引线末端设到构件中心，标记头选空的一侧、不压任何构件、同侧平齐（已吸附 %d 个）\n'
-               '  悬空标记 %d 个、同一构件上的重复标记 %d 个%s\n'
-               '  缺标构件 %d 个%s（同族已有标记的才补，补完一起重新排布）\n'
-               '  多构件标记 %d 个、组内标记 %d 个（不动，当作障碍）\n%s\n'
-               '整理后预计：压到构件的标记 %d 个；标记互相重叠 %d 对；引线超过上限 %d 个。\n'
-               '整次一个事务，写入后回读核对，Ctrl+Z 可撤销。执行？') % (
-            pl['scale'], len(pl['items']), pl['snapped'], len(pl['orphans']), len(pl['dups']), '（将删除）' if cfg['delete_orphans'] else '（不删）',
-            len(add_list), '（将补标）' if cfg['add_missing'] else '（设置里勾选才补标）', pl['multi'], pl['in_group'], untagged_text(view, cfg, pl),
-            pl['over_el'], pl['over_tag'], pl['far'])
-        if not forms.alert(msg, title=TITLE, ok=False, yes=True, no=True):
-            return
-        n_items, n_del, n_add, pl2 = run_all(view, cfg)
-        msg2 = '完成：整理 %d 个标记，删除悬空/重复 %d 个，补标成功 %d 个（补标后已一起重新排布）。\n整理后：压到构件 %d 个、标记重叠 %d 对、引线超限 %d 个。Ctrl+Z 可整次撤销。' % (
-            n_items, n_del, n_add, pl2['over_el'], pl2['over_tag'], pl2['far'])
-        if pl2.get('add_fails'):
-            msg2 += '\n\n有 %d 个构件补标失败：\n' % len(pl2['add_fails']) + '\n'.join('  %d：%s' % f for f in pl2['add_fails'][:8])
-        forms.alert(msg2, title=TITLE)
-    except Exception:
-        forms.alert('出错了（已回滚，模型没被改）：\n' + traceback.format_exc(), title=TITLE)
+    view = uidoc.ActiveView
+    if not isinstance(view, DB.ViewPlan):
+        forms.alert('请在平面视图里运行（当前是「%s」）。' % view.Name, title=TITLE)
+        return
+    f = WF.Form()
+    f.Text = TITLE
+    f.Font = SD.Font('Microsoft YaHei UI', 9.0)
+    f.StartPosition = WF.FormStartPosition.CenterScreen
+    f.FormBorderStyle = WF.FormBorderStyle.FixedDialog
+    f.MaximizeBox = f.MinimizeBox = False
+    f.ClientSize = SD.Size(520, 420)
+
+    def ctl(cls, x, y, w, h, text=None):
+        c = cls()
+        if text is not None:
+            c.Text = text
+        c.Location = SD.Point(x, y)
+        c.Size = SD.Size(w, h)
+        f.Controls.Add(c)
+        return c
+
+    ctl(WF.Label, 14, 12, 492, 40, '一根构件只留一个标记，放到空的一侧并对齐，引线指回自己的构件。整理完不满意按 Ctrl+Z 就能撤销。')
+    box = ctl(WF.TextBox, 14, 56, 492, 308)
+    box.Multiline = True
+    box.ReadOnly = True
+    box.ScrollBars = WF.ScrollBars.Vertical
+    box.BackColor = SD.SystemColors.Window
+    setb = ctl(WF.Button, 14, 376, 90, 32, '设置…')
+    close = ctl(WF.Button, 312, 376, 90, 32, '关闭')
+    ok = ctl(WF.Button, 408, 376, 98, 32, '开始整理')
+    close.DialogResult = WF.DialogResult.Cancel
+    f.CancelButton = close
+    f.AcceptButton = ok
+
+    def fail():
+        box.Text = '出错了（已回滚，模型没被改）：\r\n' + '\r\n'.join(traceback.format_exc().split('\n'))
+        ok.Enabled = False
+
+    def refresh():
+        ok.Enabled = False
+        box.Text = '正在读视图…'
+        box.Refresh()
+        try:
+            text = summary(view, load())
+            box.Text = text or '当前视图里没有单构件标记可整理。'
+            ok.Enabled = text is not None
+        except Exception:
+            fail()
+        box.Select(0, 0)
+
+    def settings(s, e):
+        if open_settings():
+            refresh()
+
+    def run(s, e):
+        ok.Enabled = setb.Enabled = False
+        box.Text = '正在整理…'
+        box.Refresh()
+        try:
+            cfg = load()
+            n_items, n_del, n_add, pl = run_all(view, cfg)
+            msg = ['整理好了。', '', '整理标记：%d 个' % n_items, '删掉悬空和重复：%d 个' % n_del, '补标：%d 个' % n_add, '',
+                   '现在还有：压到构件 %d 个，标记重叠 %d 对，引线过长 %d 个。' % (pl['over_el'], pl['over_tag'], pl['far']),
+                   '不满意按 Ctrl+Z，一次就能撤销。']
+            if pl.get('add_fails'):
+                msg += ['', '有 %d 个构件补标失败：' % len(pl['add_fails'])] + ['  %d：%s' % x for x in pl['add_fails'][:8]]
+            box.Text = '\r\n'.join(msg)
+            uidoc.RefreshActiveView()
+        except Exception:
+            fail()
+        setb.Enabled = True
+        close.Text = '完成'
+        box.Select(0, 0)
+
+    setb.Click += settings
+    ok.Click += run
+    f.Shown += lambda s, e: refresh()      # 先出窗口，再读视图
+    ff_fit(f)
+    f.ShowDialog()
 
 
 if __name__ == '__main__':

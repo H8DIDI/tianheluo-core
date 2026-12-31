@@ -124,10 +124,15 @@ import os
 import datetime
 import clr
 clr.AddReference('RevitAPI')
-from pyrevit import revit, DB, forms
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, forms, script
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/web_viewer.py
+# @include _shared/form_fit.py
 
 import System
 
@@ -280,70 +285,146 @@ class Exporter(object):
             self.elems.append([thl_eid(e.Id), ci, fam, _level_name(self.doc, e), _p(e, "ALL_MODEL_MARK")])
 
 
-def pick_view(doc):
-    v = doc.ActiveView
-    if isinstance(v, DB.View3D) and not v.IsTemplate:
-        return v
-    views = [x for x in DB.FilteredElementCollector(doc).OfClass(DB.View3D) if not x.IsTemplate and not x.IsPerspective]
-    if not views:
-        forms.alert("当前不是三维视图，工程里也没有可用的三维视图。请先打开一个三维视图再运行。", title=TITLE)
-        return None
-    names = sorted(x.Name for x in views)
-    got = forms.SelectFromList.show(names, title="当前不是三维视图，选一个三维视图导出", multiselect=False)
-    if not got:
-        return None
-    return [x for x in views if x.Name == got][0]
+SIZES = [("标准：适合发手机", 600000), ("精细：文件较大", 1500000), ("草图：几秒就好", 200000)]
 
 
-def main():
-    doc = revit.doc
-    view = pick_view(doc)
-    if view is None:
-        return
-    size = forms.CommandSwitchWindow.show(
-        ["标准（最多 60 万个三角面，适合发手机）", "精细（最多 150 万个，文件较大）", "草图（最多 20 万个，秒开）"],
-        message="导出视图「%s」里看得见的模型。选精细程度：" % view.Name)
-    if not size:
-        return
-    budget = 600000 if size.startswith("标准") else (1500000 if size.startswith("精细") else 200000)
+def export(doc, view, budget, path, progress):
+    """导出到 path；progress(已做, 总数)。返回结果说明。"""
     proj = ""
     try:
         proj = doc.ProjectInformation.Name or ""
     except Exception:
         pass
     title = (proj or doc.Title) + " · " + view.Name
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
-    path = forms.save_file(file_ext="html", default_name="%s_%s.html" % (doc.Title, stamp), title=TITLE)
-    if not path:
-        return
     els = list(DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
     ex = Exporter(doc, view, budget)
-    with forms.ProgressBar(title="正在导出三角面…", cancellable=True) as pb:
-        for i, e in enumerate(els):
-            if pb.cancelled:
-                return
-            if i % 50 == 0:
-                pb.update_progress(i, len(els))
-            try:
-                ex.add(e)
-            except Exception:
-                pass
-            if ex.truncated:
-                break
+    for i, e in enumerate(els):
+        if i % 50 == 0:
+            progress(i, len(els))
+        try:
+            ex.add(e)
+        except Exception:
+            pass
+        if ex.truncated:
+            break
     if not ex.elems:
-        forms.alert("视图里没有可导出的模型构件。", title=TITLE)
-        return
+        raise ValueError("这个视图里没有可导出的模型构件。")
     html = wv_html(pack(ex.groups, ex.cats, ex.elems, title), title)
     with io.open(path, "w", encoding="utf-8") as f:
         f.write(html)
-    msg = "已导出 %d 个构件、%d 个三角面，文件 %s：\n%s" % (len(ex.elems), ex.ntri, human_size(len(html.encode("utf-8"))), path)
+    msg = "导出完成：%d 个构件，%s。" % (len(ex.elems), human_size(len(html.encode("utf-8"))))
     if ex.truncated:
-        msg += "\n\n模型太大，到上限就停了（后面的构件没导出）。可以用剖面框/隐藏类别缩小范围，或选「精细」。"
-    if forms.alert(msg + "\n\n现在用浏览器打开吗？", title=TITLE, yes=True, no=True, ok=False):
+        msg += "模型太大，只导了一部分，可以用剖面框缩小范围或选「精细」。"
+    return msg
+
+
+def main():
+    doc = revit.doc
+    views = sorted((x for x in DB.FilteredElementCollector(doc).OfClass(DB.View3D) if not x.IsTemplate),
+                   key=lambda x: x.Name)
+    if not views:
+        forms.alert("工程里还没有三维视图，请先点一下「默认三维视图」再运行。", title=TITLE)
+        return
+    store = script.get_universal_data_file("web-preview", "json")
+    try:
+        with io.open(store, "r", encoding="utf-8") as fp:
+            st = json.load(fp)
+    except Exception:
+        st = {}
+    folder = [st.get("folder") or ""]
+    if not os.path.isdir(folder[0]):
+        folder[0] = System.Environment.GetFolderPath(System.Environment.SpecialFolder.DesktopDirectory)
+    last = [None]
+
+    f = WF.Form()
+    f.Text = TITLE
+    f.Font = SD.Font("Microsoft YaHei UI", 9.0)
+    f.StartPosition = WF.FormStartPosition.CenterScreen
+    f.FormBorderStyle = WF.FormBorderStyle.FixedDialog
+    f.MaximizeBox = f.MinimizeBox = False
+    f.ClientSize = SD.Size(520, 262)
+
+    def ctl(cls, x, y, w, h, text=None):
+        c = cls()
+        if text is not None:
+            c.Text = text
+        c.Location = SD.Point(x, y)
+        c.Size = SD.Size(w, h)
+        f.Controls.Add(c)
+        return c
+
+    ctl(WF.Label, 14, 12, 492, 36, "把三维视图里看得见的模型做成一个网页文件。发给别人，电脑、手机打开就能转着看。")
+    ctl(WF.Label, 14, 58, 70, 22, "三维视图")
+    cv = ctl(WF.ComboBox, 90, 55, 416, 24)
+    cv.DropDownStyle = WF.ComboBoxStyle.DropDownList
+    for v in views:
+        cv.Items.Add(v.Name)
+    act = doc.ActiveView
+    cur = [i for i, v in enumerate(views) if v.Id == act.Id]
+    cur = cur or [i for i, v in enumerate(views) if v.Name in ("{三维}", "{3D}")]
+    cv.SelectedIndex = cur[0] if cur else 0
+    ctl(WF.Label, 14, 90, 70, 22, "精细程度")
+    cs = ctl(WF.ComboBox, 90, 87, 416, 24)
+    cs.DropDownStyle = WF.ComboBoxStyle.DropDownList
+    for t, _ in SIZES:
+        cs.Items.Add(t)
+    size = st.get("size", 0)
+    cs.SelectedIndex = size if size in (0, 1, 2) else 0
+    ctl(WF.Label, 14, 122, 70, 22, "保存到")
+    tf = ctl(WF.TextBox, 90, 119, 330, 24, folder[0])
+    tf.ReadOnly = True
+    bf = ctl(WF.Button, 426, 117, 80, 27, "换一个")
+    ck = ctl(WF.CheckBox, 90, 150, 300, 24, "导出后直接打开看看")
+    ck.Checked = st.get("open", True)
+    bar = ctl(WF.ProgressBar, 14, 182, 492, 8)
+    msg = ctl(WF.Label, 14, 196, 300, 58, "")
+    again = ctl(WF.Button, 326, 214, 84, 30, "打开文件夹")
+    again.Visible = False
+    ok = ctl(WF.Button, 416, 214, 90, 30, "导出")
+
+    def choose(s, e):
+        d = WF.FolderBrowserDialog()
+        d.SelectedPath = tf.Text
+        if d.ShowDialog() == WF.DialogResult.OK:
+            tf.Text = d.SelectedPath
+
+    def progress(i, n):
+        bar.Maximum = max(1, n)
+        bar.Value = min(i, bar.Maximum)
+        msg.Text = "正在导出 %d / %d…" % (i, n)
+        WF.Application.DoEvents()
+
+    def run(s, e):
+        view = views[cv.SelectedIndex]
+        name = "".join("_" if ch in '\\/:*?"<>|{}' else ch for ch in "%s_%s" % (doc.Title, view.Name))
+        path = os.path.join(tf.Text, "%s_%s.html" % (name, datetime.datetime.now().strftime("%m%d-%H%M")))
+        ok.Enabled = False
+        again.Visible = False
         try:
-            System.Diagnostics.Process.Start(path)
-        except Exception:
-            pass
+            msg.Text = "正在读模型…"
+            WF.Application.DoEvents()
+            msg.Text = export(doc, view, SIZES[cs.SelectedIndex][1], path, progress)
+            bar.Value = bar.Maximum
+            last[0] = path
+            again.Visible = True
+            try:
+                with io.open(store, "w", encoding="utf-8") as fp:
+                    fp.write("%s" % json.dumps({"folder": tf.Text, "size": cs.SelectedIndex, "open": bool(ck.Checked)}, ensure_ascii=False))
+            except Exception:
+                pass
+            if ck.Checked:
+                System.Diagnostics.Process.Start(path)
+        except Exception as ex:
+            msg.Text = "没导出成功：%s" % ex
+        finally:
+            ok.Enabled = True
+
+    bf.Click += choose
+    again.Click += lambda s, e: System.Diagnostics.Process.Start("explorer.exe", "/select,\"%s\"" % last[0])
+    ok.Click += run
+    f.AcceptButton = ok
+    ff_fit(f)
+    f.ShowDialog()
 
 
 if __name__ == "__main__":

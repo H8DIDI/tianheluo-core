@@ -148,7 +148,8 @@ function setMode(m){mode=m;$("bOrbit").className=m==="orbit"?"on":"";$("bWalk").
  help.textContent=m==="orbit"?"左键拖动旋转 · 右键/Shift 拖动平移 · 滚轮缩放 · 点构件看属性 · 手机：单指转、双指缩放平移":
   "W A S D 走动 · Q/E 升降 · Shift 跑 · 拖动转头 · 手机：单指转头、双指上推前进下拉后退";dirty=true;}
 $("bOrbit").onclick=function(){setMode("orbit");};$("bWalk").onclick=function(){setMode("walk");};
-$("bHome").onclick=function(){home();setMode("orbit");};
+$("bHome").onclick=function(){hidden={};xray=false;clipZ=1e9;$("bXray").className="";$("clip").value=1000;showInfo(-1);
+ [].forEach.call($("cats").querySelectorAll("input"),function(c){c.checked=true;});home();setMode("orbit");};
 $("bXray").onclick=function(){xray=!xray;this.className=xray?"on":"";dirty=true;};
 var cats=$("cats");$("bCats").onclick=function(){var s=cats.style.display==="block";cats.style.display=s?"none":"block";this.className=s?"":"on";};
 var used={};THL.batches.forEach(function(b){used[b.cat]=(used[b.cat]||0)+1;});

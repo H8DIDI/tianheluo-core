@@ -90,12 +90,20 @@ def set_box(view, lo, hi):
         view.IsSectionBoxActive = True
 
 
-def ask_margin():
-    s = forms.ask_for_string(default=rk_load("section-box-fit", {}).get("m", "500"), prompt="剖切框外扩边距（毫米）", title=TITLE)
-    v = rk_num(s, "边距", 0) if s is not None else None
-    if v is not None:
+def margin():
+    """外扩边距（英尺），用上次设的值，默认 500 毫米。"""
+    try:
+        v = float(rk_load("section-box-fit", {}).get("m", "500"))
+    except ValueError:
+        v = 500.0
+    return max(v, 0.0) / RK_FT
+
+
+def set_margin():
+    s = forms.ask_for_string(default=rk_load("section-box-fit", {}).get("m", "500"), prompt="剖切框比构件往外多留多少（毫米）\n设一次就记住了。", title=TITLE)
+    if s is not None and rk_num(s, "边距", 0) is not None:
         rk_save("section-box-fit", {"m": s})
-    return None if v is None else v / RK_FT
+        main()
 
 
 def show(uidoc, view):
@@ -131,9 +139,7 @@ def sel_boxes(es):
 
 def do_sel(es):
     got = sel_boxes(es)
-    m = ask_margin()
-    if m is not None:
-        go_box([b for _, b in got], m)
+    go_box([b for _, b in got], margin())
 
 
 def do_each(es):
@@ -141,9 +147,7 @@ def do_each(es):
     got = sel_boxes(es)
     if len(got) > 50 and not rk_yes("要建 %d 个三维视图，继续吗？" % len(got), TITLE):
         return
-    m = ask_margin()
-    if m is None:
-        return
+    m = margin()
 
     def go(it):
         e, b = it
@@ -216,9 +220,8 @@ def do_link():
         bb = e.get_BoundingBox(None) if e is not None else None
         if bb is not None:
             bs.append(box_of(bb, l.GetTotalTransform()))
-    m = ask_margin() if bs else None
-    if m is not None:
-        go_box(bs, m)
+    if bs:
+        go_box(bs, margin())
 
 
 def main():
@@ -235,7 +238,8 @@ def main():
         acts.append(("在平面里框一块，生成本层局部三维", do_region))
     if isinstance(v, DB.ViewSection):
         acts.append(("按当前剖面 / 立面的范围生成三维", do_section))
-    acts += [("连续几个楼层的三维", do_floors), ("点选链接模型里的构件", do_link)]
+    acts += [("连续几个楼层的三维", do_floors), ("点选链接模型里的构件", do_link),
+             ("改边距（现在 %s 毫米）" % rk_load("section-box-fit", {}).get("m", "500"), set_margin)]
     rk_menu(TITLE, acts)
 
 
