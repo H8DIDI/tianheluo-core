@@ -18,13 +18,15 @@ public static class Shortcuts
         ("break-tool", "DD"),
         ("mep-tidy", "ZL"),
         ("mep-focus", "GZSW"),
+        ("link-bar", "KGT"),   // 开关条：LJ 是连接工具
+        ("id-walk", "IDDW"),
+        ("spot-level", "GXGC"),
         ("mep-clash", "GXPZ"),
         ("hanger-auto", "ZDJ"),
         ("duct-snap", "PGTB"),
         ("duct-route", "PGBR"),
         ("duct-elev", "PGBG"),
         ("bank-clash", "PGPZ"),
-        ("bank-restore", "PGHY"),
         ("well-depth", "JSJZ"),
         ("well-annotate", "JDY"),
         ("well-sheets", "ZKT"),   // 井展开图：JZ 被 Revit 占了
@@ -34,7 +36,6 @@ public static class Shortcuts
         ("sheet-manager", "TZGL"),
         ("tag-tidy", "BJZL"),
         ("anno-avoid", "BZBR"),
-        ("tag-check", "LBJC"),
         ("plan-batch", "LPM"),   // 批量平面：PL、PM 被占
         ("view-manager", "SGL"),   // 视图管理：ST 被占
         ("schedule-excel", "MXB"),
@@ -42,6 +43,11 @@ public static class Shortcuts
         ("quantity-export", "KXTL"),
         ("model-cleanup", "MXQL"),
         ("cmd-search", "MLSS"),
+        ("desk-cat", "GWM"),
+        ("news-nook", "JRCC"),
+        ("desk-pulse", "GWC"),
+        ("task-hud", "DSDB"),
+        ("word-float", "NDC"),   // 单词扭蛋：DC 被 Revit 占了
     };
 
     public sealed record Button(string Id, string CommandId, string Name, string Path);

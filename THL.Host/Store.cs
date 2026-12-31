@@ -852,6 +852,7 @@ public static class Store
     /// <summary>显示用的名字：商店里改过名就用新名字，否则用插件包里的名字。</summary>
     public static string DisplayName(Manifest m)
     {
+        if (Preset.Find(m.Id) is { Rename: true } renamed) return renamed.Name;
         var c = Cached(m.Id);
         return c != null && !string.IsNullOrWhiteSpace(c.Name) ? c.Name : m.Name;
     }

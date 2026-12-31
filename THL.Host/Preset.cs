@@ -7,10 +7,14 @@ public static class Preset
     public sealed class Item
     {
         public string Id = "", Name = "", Glyph = "", Color = "", Panel = "";
+        /// <summary>功能区和插件中心用这个名字，不用商店里的（商店改名之前先这样顶上）。</summary>
+        public bool Rename;
         public Manifest AsManifest() => new() { Id = Id, Name = Name, Glyph = Glyph, Color = Color };
     }
 
     static Item I(string id, string name, string glyph, string color, string panel) => new() { Id = id, Name = name, Glyph = glyph, Color = color, Panel = panel };
+
+    static Item Renamed(Item i) { i.Rename = true; return i; }
 
     /// <summary>顺序就是面板里的默认顺序。这里的编号必须在两份商店清单里都有。</summary>
     public static readonly Item[] Items =
@@ -18,15 +22,21 @@ public static class Preset
         I("mep-bridge", "连接工具", "接", "#006EDC", Layout.Mep),
         I("break-tool", "打断工具", "断", "#D9650A", Layout.Mep),
         I("mep-tidy", "整理工具", "整", "#006EDC", Layout.Mep),
-        I("mep-focus", "管综三维助手", "聚", "#006EDC", Layout.Mep),
         I("mep-clash", "管线碰撞检查", "撞", "#006EDC", Layout.Mep),
         I("hanger-auto", "支吊架布置", "架", "#006EDC", Layout.Mep),
+
+        I("mep-focus", "管综三维助手", "聚", "#006EDC", Layout.Look),
+        I("link-bar", "链接开关条", "链", "#006EDC", Layout.Look),
+        I("id-walk", "ID 清单定位", "I", "#006EDC", Layout.Look),
+
+        I("spot-level", "管线高程点", "高", "#006EDC", Layout.Anno),
+        I("anno-avoid", "标注综合避让", "让", "#006EDC", Layout.Anno),
+        I("tag-tidy", "标记整理", "整", "#006EDC", Layout.Anno),
 
         I("duct-snap", "排管贴井内壁", "贴", "#006EDC", Layout.Duct),
         I("duct-route", "排管竖向避让优化", "避", "#006EDC", Layout.Duct),
         I("duct-elev", "排管标高批量调整", "标", "#006EDC", Layout.Duct),
         I("bank-clash", "排管碰撞检查", "撞", "#006EDC", Layout.Duct),
-        I("bank-restore", "排管还原", "还", "#006EDC", Layout.Duct),
         I("well-depth", "井深校正", "深", "#006EDC", Layout.Duct),
 
         I("well-annotate", "井大样标注", "标", "#006EDC", Layout.Well),
@@ -36,18 +46,20 @@ public static class Preset
         I("export-dwg", "图纸批量导出", "DWG", "#006EDC", Layout.Sheet),
         I("export-nwc", "模型导出 NWC", "NWC", "#006EDC", Layout.Sheet),
         I("sheet-manager", "图纸管理", "图", "#006EDC", Layout.Sheet),
-        I("tag-tidy", "标记整理", "整", "#006EDC", Layout.Sheet),
-        I("anno-avoid", "标注综合避让", "让", "#006EDC", Layout.Sheet),
-        I("tag-check", "漏标检查", "检", "#006EDC", Layout.Sheet),
+        I("plan-batch", "批量生成平面图", "平", "#006EDC", Layout.Sheet),
+        I("view-manager", "视图管理", "视", "#006EDC", Layout.Sheet),
 
-        I("plan-batch", "批量生成平面图", "平", "#006EDC", Layout.View),
-        I("view-manager", "视图管理", "视", "#006EDC", Layout.View),
-        I("schedule-excel", "明细表Excel互导", "表", "#006EDC", Layout.View),
-        I("family-rename", "族与类型批量改名", "名", "#006EDC", Layout.View),
+        I("quantity-export", "框选提量", "量", "#006EDC", Layout.Data),
+        I("schedule-excel", "明细表Excel互导", "表", "#006EDC", Layout.Data),
+        I("family-rename", "族与类型批量改名", "名", "#006EDC", Layout.Data),
+        I("model-cleanup", "模型清理瘦身", "清", "#006EDC", Layout.Data),
 
-        I("quantity-export", "框选提量", "量", "#006EDC", Layout.Check),
-        I("model-cleanup", "模型清理瘦身", "清", "#006EDC", Layout.Check),
-        I("cmd-search", "命令搜索", "搜", "#006EDC", Layout.Check),
+        I("desk-cat", "工位猫", "猫", "#006EDC", Layout.Tools),
+        Renamed(I("news-nook", "今日瞅瞅", "瞅", "#006EDC", Layout.Tools)),
+        I("desk-pulse", "工位操", "操", "#006EDC", Layout.Tools),
+        I("task-hud", "毒舌待办", "毒", "#006EDC", Layout.Tools),
+        Renamed(I("word-float", "单词扭蛋", "蛋", "#006EDC", Layout.Tools)),
+        I("cmd-search", "命令搜索", "搜", "#006EDC", Layout.Tools),
     };
 
     public static Item? Find(string id) => Items.FirstOrDefault(i => i.Id == id);

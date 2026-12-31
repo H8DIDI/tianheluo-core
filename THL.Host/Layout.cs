@@ -4,11 +4,11 @@ namespace THL.Host;
 /// 按用途分面板，小按钮三个一列堆叠；一个面板超过 6 个时，第 6 格是「更多 ▾」下拉。</summary>
 public static class Layout
 {
-    public const string Mep = "机电管线", Duct = "井与排管", Well = "井大样", Sheet = "出图标注",
-        View = "视图参数", Site = "场地土建", Check = "算量检查", Tools = "工具";
+    public const string Mep = "机电管线", Look = "看图定位", Anno = "标注", Duct = "井与排管", Well = "井大样",
+        Sheet = "出图", Data = "算量与参数", Site = "场地土建", Tools = "工位工具";
 
-    /// <summary>面板从左到右的顺序。</summary>
-    public static readonly string[] Panels = { Mep, Duct, Well, Sheet, View, Site, Check, Tools };
+    /// <summary>面板从左到右的顺序：按实际建模时用得多的排（改线、看图、标注在前），好玩的放最后。</summary>
+    public static readonly string[] Panels = { Mep, Look, Anno, Duct, Well, Sheet, Data, Site, Tools };
 
     /// <summary>一个面板最多几格（两列 × 三行）。</summary>
     public const int Cells = 6;
@@ -21,13 +21,13 @@ public static class Layout
         return category switch
         {
             "机电管线" => Mep,
-            "井与排管" => Duct,
+            "视图与显示" or "视图管理" => Look,
+            "标注与标记" => Anno,
+            "井与排管" or "市政管线" => Duct,
             "井大样出图" => Well,
-            "图纸与导出" or "标注与标记" or "出图打印" or "导出" => Sheet,
-            "视图与显示" or "参数与族" or "视图管理" or "数据处理" => View,
+            "图纸与导出" or "出图打印" or "导出" => Sheet,
+            "参数与族" or "数据处理" or "模型检查与清理" or "工程量统计" or "协同与对接" => Data,
             "场地与道路" or "结构与钢筋" or "砌体与装修" or "建模辅助" => Site,
-            "模型检查与清理" or "工程量统计" or "协同与对接" => Check,
-            "市政管线" => Duct,
             _ => Tools,
         };
     }

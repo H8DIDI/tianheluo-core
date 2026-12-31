@@ -157,7 +157,7 @@ Check("每列 1～3 个、每面板最多两列", plans.All(p => p.Columns.Count
 var many = Layout.Plan(Enumerable.Range(1, 9).Select(i => ("x" + i, "机电管线"))).Single();
 Check("超过 6 个：前 5 个直显，其余进「更多」", many.Columns.SelectMany(c => c).Count() == 6 && many.Columns[1][2] == null && many.More.SequenceEqual(new[] { "x6", "x7", "x8", "x9" }));
 Check("4 个排成 2+2", Layout.Plan(Enumerable.Range(1, 4).Select(i => ("y" + i, "机电管线"))).Single().Columns.Select(c => c.Count).SequenceEqual(new[] { 2, 2 }));
-Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools);
+Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools && Preset.Items.All(i => !Store.DisplayName(i.AsManifest()).Contains("摸鱼")));
 
 // 快捷键
 var table = System.Xml.Linq.XElement.Parse("<Shortcuts><ShortcutItem CommandId=\"ID_ALIGN\" Shortcuts=\"AL\"/><ShortcutItem CommandId=\"mine\" Shortcuts=\"DD\"/><ShortcutItem CommandId=\"c-tidy\" Shortcuts=\"QQ\"/></Shortcuts>");
