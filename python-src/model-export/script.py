@@ -186,6 +186,7 @@ from System.Collections.Generic import List
 # @include _shared/compat.py
 # @include _shared/wv_mesh.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/settings_ui.py
 # @include _shared/ui_kit.py
 
@@ -410,6 +411,20 @@ def export_files(app, files, st, folder, log, bad, step):
                     pass
 
 
+def _clip_export(s, t):
+    for i, n in enumerate((u'{三维}', u'机电', u'结构')):
+        s.Row(i, n, i < 2 and t > 0.12 + 0.13 * i, x=16, w=110)
+    s.Button(u'开始导出', 36, 90, 80, 0.45 < t < 0.6)
+    s.Mouse(t, 0, 130, 118, 0.12, 24, 20, 0.25, 24, 40, 0.45, 76, 102, 1, 130, 110)
+    s.Click(t, 0.47, 76, 102)
+    for i, n in enumerate((u'IFC', u'GLB')):
+        k = s.Ease(t, 0.55 + 0.1 * i, 0.75 + 0.1 * i)
+        if k > 0:
+            s.Frame(s.Blue, 160 + 50 * i, 44, 40, 48 * k)
+            s.Text(n, 180 + 50 * i, 66, s.Ink, 11)
+    s.Done(t)
+
+
 def main():
     doc = revit.doc
     if doc.IsFamilyDocument:
@@ -569,6 +584,7 @@ def main():
             stop[0] = True
             e.Cancel = True
 
+    lk_help(f, TITLE, [lk_clip(u'批量导出', u'勾上视图和格式，点「开始导出」，每个视图各出一份文件。', _clip_export)], 122, 514, 70, 28)
     r1.Checked = True
     fill()
     r2.CheckedChanged += lambda s, e: fill()

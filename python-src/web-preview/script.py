@@ -133,6 +133,7 @@ import System.Drawing as SD
 # @include _shared/compat.py
 # @include _shared/web_viewer.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 
 import System
 
@@ -318,6 +319,23 @@ def export(doc, view, budget, path, progress):
     return msg
 
 
+def _clip_export(s, t):
+    s.Frame(s.Mute, 24, 20, 90, 70)
+    s.Box(s.Blue, 40, 46, 24, 34)
+    s.Box(s.Gray, 70, 36, 30, 44)
+    s.Button(u'导出', 40, 96, 60, 0.3 < t < 0.45)
+    s.Mouse(t, 0, 130, 118, 0.3, 70, 108, 1, 130, 112)
+    s.Click(t, 0.32, 70, 108)
+    k = s.Ease(t, 0.45, 0.75)
+    if k > 0:
+        s.Pipe(s.Blue, 2, 124, 55, 124 + 36 * k, 55)
+        s.Frame(s.Ink, 172, 14, 66, 100)
+        s.Box(s.Blue, 184, 54, 16, 30 * k)
+        s.Box(s.Gray, 204, 44, 20, 40 * k)
+        s.Text(u'手机打开', 205, 100, s.Mute, 10)
+    s.Done(t)
+
+
 def main():
     doc = revit.doc
     views = sorted((x for x in DB.FilteredElementCollector(doc).OfClass(DB.View3D) if not x.IsTemplate),
@@ -419,6 +437,7 @@ def main():
         finally:
             ok.Enabled = True
 
+    lk_help(f, TITLE, [lk_clip(u'做成网页', u'选好视图点「导出」，得到一个网页文件，发给别人用手机也能转着看。', _clip_export)], 428, 150, 78, 24)
     bf.Click += choose
     again.Click += lambda s, e: System.Diagnostics.Process.Start("explorer.exe", "/select,\"%s\"" % last[0])
     ok.Click += run

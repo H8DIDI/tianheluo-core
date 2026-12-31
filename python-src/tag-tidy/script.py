@@ -28,6 +28,7 @@ from System.Collections.Generic import List
 from pyrevit import revit, forms
 
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/settings_ui.py
 # @include _shared/compat.py
 # @include _shared/compat2020.py
@@ -1209,6 +1210,22 @@ def summary(view, cfg):
     return '\r\n'.join('\r\n'.join(x.split('\n')) for x in lines)
 
 
+def _clip_tidy(s, t):
+    k = s.Ease(t, 0.45, 0.8)
+    for i, y in enumerate((40, 68, 96)):
+        s.Pipe(s.Gray, 9, 20, y, 260, y)
+        x0, y0 = (96, 130, 112)[i], (44, 60, 92)[i]
+        x, ty = x0 + (200 - x0) * k, y0 + (y - 24 - y0) * k
+        if k > 0.9:
+            s.Pipe(s.Blue, 1.2, x + 20, ty + 15, x + 20, y)
+        s.Frame(s.Blue, x, ty, 40, 15)
+        s.Text(u'DN%d' % (100 + 50 * i), x + 20, ty + 8, s.Ink, 10)
+    s.Button(u'开始整理', 16, 6, 70, 0.3 < t < 0.45)
+    s.Mouse(t, 0, 140, 110, 0.3, 50, 18, 1, 60, 30)
+    s.Click(t, 0.32, 50, 18)
+    s.Done(t)
+
+
 def main():
     view = uidoc.ActiveView
     if not isinstance(view, DB.ViewPlan):
@@ -1284,6 +1301,7 @@ def main():
         close.Text = '完成'
         box.Select(0, 0)
 
+    lk_help(f, TITLE, [lk_clip(u'一键整理', u'点「开始整理」：重复的标记只留一个，放到空处并对齐。Ctrl+Z 可撤销。', _clip_tidy)], 112, 378, 70, 28)
     setb.Click += settings
     ok.Click += run
     f.Shown += lambda s, e: refresh()      # 先出窗口，再读视图

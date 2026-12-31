@@ -12,6 +12,7 @@ from pyrevit import revit, DB, UI, forms
 
 # 图纸名前缀来自项目配置（文档\KaifaTools\井大样配置.json），默认「井大样_」
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/well_config.py
 # @include _shared/settings_ui.py
 # @include _shared/well_config_ui.py
@@ -19,6 +20,25 @@ WCFG = wcfg_load()
 WS_PREFIX = WCFG[u"sheet_name_prefix"]
 # @include _shared/annotate_core.py
 # @include _shared/compat.py
+
+
+def _clip_well(s, t):
+    s.Frame(s.Ink, 70, 26, 140, 76, 3)
+    for x in (100, 140):
+        s.Frame(s.Blue, x, 52, 24, 24)
+    s.Button(u'开始标注', 8, 4, 70, 0.3 < t < 0.45)
+    s.Mouse(t, 0, 130, 118, 0.3, 42, 16, 1, 60, 40)
+    s.Click(t, 0.32, 42, 16)
+    k = s.Ease(t, 0.45, 0.65)
+    if k > 0:
+        s.Pipe(s.Blue, 1.5, 70, 114, 70 + 140 * k, 114)
+        s.Pipe(s.Blue, 1.5, 58, 102, 58, 102 - 76 * k)
+    k = s.Ease(t, 0.65, 0.85)
+    if k > 0:
+        xs = (70, 100, 124, 140, 164, 210)
+        for a, b in zip(xs, xs[1:]):
+            s.Pipe(s.Blue, 1.2, a + 2, 90, a + 2 + (b - a - 4) * k, 90)
+    s.Done(t)
 
 
 def _pick_scope(scope, all_sheets):
@@ -60,6 +80,7 @@ def _pick_scope(scope, all_sheets):
     f.CancelButton = cancel
     f.AcceptButton = ok
 
+    lk_help(f, u'井大样标注', [lk_clip(u'一键标尺寸', u'选好标哪里点「开始标注」：总尺寸和内壁到排管的尺寸链一次标完。', _clip_well)], 122, 410, 70, 28)
     state = {'dims': None, 'sheets': [], 'busy': False}
 
     def dimmed():
