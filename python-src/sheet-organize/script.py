@@ -28,6 +28,7 @@ uidoc = revit.uidoc
 TITLE = u"一键图纸归类与图框编号"
 # 图纸名前缀、图号前缀、井编号系列都来自项目配置（文档\KaifaTools\井大样配置.json），默认值与原来一样
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/well_config.py
 # @include _shared/settings_ui.py
 # @include _shared/well_config_ui.py

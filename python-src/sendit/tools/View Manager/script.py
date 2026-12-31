@@ -564,6 +564,32 @@ class TemplateEditor(forms.WPFWindow):
 # ---------------------------------------------------------------------------
 # Main view manager window
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# 「怎么用」动画
+# ---------------------------------------------------------------------------
+def _clip_tick(s, t, button):
+    for i in range(3):
+        s.Row(i, u"楼层平面 %dF" % (i + 1), t > 0.3 and i < 2, False)
+    s.Button(button, 180, 92, 86, t > 0.7)
+    s.Mouse(t, 0.0, 150, 110, 0.25, 32, 22, 0.45, 32, 46, 0.68, 222, 104)
+    s.Click(t, 0.28, 32, 22)
+    s.Click(t, 0.48, 32, 46)
+    s.Click(t, 0.7, 222, 104)
+    if t > 0.8:
+        s.Done(t)
+
+
+def show_help():
+    from sendit import look
+    look.lk_howto_form(u"视图管理", [
+        look.lk_clip(u"批量套样板", u"打勾选视图，点「套样板」，挑一个样板。",
+                     lambda s, t: _clip_tick(s, t, u"套样板")),
+        look.lk_clip(u"批量改比例", u"打勾选视图，点「设比例」，填数字。",
+                     lambda s, t: _clip_tick(s, t, u"设比例")),
+        look.lk_clip(u"清理没上图的视图", u"点「勾选未上图的」，看一眼清单，再点「删除」。",
+                     lambda s, t: _clip_tick(s, t, u"删除"))]).ShowDialog()
+
+
 XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -588,6 +614,7 @@ XAML = """
       <Button x:Name="templates_btn" Content="视图样板" Margin="0,0,6,4" ToolTip="管理视图样板：改名、比例、控制项、导入导出"/>
       <Button x:Name="unplaced_btn" Content="勾选未上图的" Margin="0,0,6,4" ToolTip="勾上所有没放到图纸上的视图（清理用）"/>
       <Button x:Name="del_btn" Content="删除" Margin="0,0,6,4" Style="{DynamicResource WarnButton}" ToolTip="删除勾选的视图"/>
+      <Button x:Name="help_btn" Content="怎么用" Margin="0,0,6,4" ToolTip="看动画演示"/>
       <Button x:Name="set_btn" Content="设置" Margin="0,0,6,4" ToolTip="删除前确认、默认比例"/>
     </WrapPanel>
 
@@ -653,6 +680,7 @@ class ViewManagerWindow(forms.WPFWindow):
         self.unplaced_only.Click += lambda s, a: self.apply_filter()
         self.type_box.SelectionChanged += self.on_type_changed
         self.set_btn.Click += self.on_settings
+        self.help_btn.Click += lambda s, a: show_help()
         self.search_box.TextChanged += lambda s, a: self.apply_filter()
         self.select_all.Click += self.on_select_all
         self.apply_btn.Click += self.on_apply

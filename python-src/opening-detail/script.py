@@ -70,6 +70,7 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/ui_kit.py
 # @include _shared/xlsx_lite.py
 # @include _shared/arch_rvt.py

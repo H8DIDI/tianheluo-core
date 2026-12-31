@@ -12,6 +12,7 @@ VERSION = "0.4.0"
 # 2021 及更早用 PDF 打印机（sendit/print_core.py，来自 python-src/_shared/print_core.py）出 PDF，所以 2018~2026 通用。
 REVIT = "2018-2026"
 PRINT_CORE = pathlib.Path(__file__).resolve().parent.parent / "python-src" / "_shared" / "print_core.py"
+LOOK = PRINT_CORE.with_name("look.py")   # 「怎么用」动画窗口
 LICENSE = ((REPO if (REPO / "LICENSE").exists() else SRC) / "LICENSE").read_text(encoding="utf-8")
 NOTICE = ("本插件基于开源项目 Sendit，作者 lewismconte，MIT 许可。\n"
           "原项目：https://github.com/lewismconte/sendit\n"
@@ -50,6 +51,7 @@ def build(pid, out_dir):
             detzip.write(z, f, f"sendit/{f.name}")
         detzip.writestr(z, "sendit/print_core.py", "# -*- coding: utf-8 -*-\n# 天河落共用片段 print_core（由 tools/pack_sendit.py 从 python-src/_shared/print_core.py 生成）\n"
                         "from pyrevit import DB\nimport System\n\n" + PRINT_CORE.read_text(encoding="utf-8"))
+        detzip.writestr(z, "sendit/look.py", "# -*- coding: utf-8 -*-\n" + LOOK.read_text(encoding="utf-8"))
         if (d / "icon.png").exists():
             detzip.write(z, d / "icon.png", "icon.png")
         detzip.writestr(z, "LICENSE-Sendit.txt", LICENSE)

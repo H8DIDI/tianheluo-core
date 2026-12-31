@@ -454,6 +454,41 @@ class RevisionManager(forms.WPFWindow):
 
 
 # ---------------------------------------------------------------------------
+# 「怎么用」动画
+# ---------------------------------------------------------------------------
+def _clip_tick(s, t, button):
+    for i in range(3):
+        s.Row(i, u"图纸 水施-0%d" % (i + 1), t > 0.3 and i < 2, False)
+    s.Button(button, 180, 92, 86, t > 0.7)
+    s.Mouse(t, 0.0, 150, 110, 0.25, 32, 22, 0.45, 32, 46, 0.68, 222, 104)
+    s.Click(t, 0.28, 32, 22)
+    s.Click(t, 0.48, 32, 46)
+    s.Click(t, 0.7, 222, 104)
+    if t > 0.8:
+        s.Done(t)
+
+
+def _clip_edit(s, t):
+    s.Row(0, u"水施-01  给排水平面图" if t < 0.45 else u"水施-01  一层给排水平面图", False, 0.2 < t < 0.55)
+    s.Button(u"应用修改", 180, 92, 86, t > 0.75)
+    s.Mouse(t, 0.0, 200, 70, 0.2, 110, 22, 0.55, 110, 22, 0.72, 222, 104)
+    s.Click(t, 0.25, 110, 22)
+    s.Click(t, 0.75, 222, 104)
+    if t > 0.85:
+        s.Done(t)
+
+
+def show_help():
+    from sendit import look
+    look.lk_howto_form(u"图纸管理", [
+        look.lk_clip(u"批量编号", u"打勾选图纸，点「批量编号」，填起始号，再点「应用修改」。",
+                     lambda s, t: _clip_tick(s, t, u"批量编号")),
+        look.lk_clip(u"直接改图名", u"在表格里双击图号或图名改，改完点「应用修改」才写进模型。", _clip_edit),
+        look.lk_clip(u"导出 PDF", u"打勾选图纸，点「导出 PDF」，选文件夹。",
+                     lambda s, t: _clip_tick(s, t, u"导出 PDF"))]).ShowDialog()
+
+
+# ---------------------------------------------------------------------------
 # Main sheet manager window
 # ---------------------------------------------------------------------------
 XAML = """
@@ -498,6 +533,7 @@ XAML = """
       <Border Width="1" Height="22" Background="{DynamicResource Border}" Margin="4,3,10,7"/>
       <Button x:Name="open_btn"   Content="打开图纸" Margin="0,0,6,4"
               ToolTip="关掉本窗口，在 Revit 里打开选中行的图纸"/>
+      <Button x:Name="help_btn"   Content="怎么用" Margin="0,0,6,4" ToolTip="看动画演示"/>
       <Button x:Name="set_btn"    Content="设置" Margin="0,0,6,4"
               ToolTip="默认文件名、导出后打开文件夹、删除前确认"/>
     </WrapPanel>
@@ -560,6 +596,7 @@ class SheetManagerWindow(forms.WPFWindow):
         self.Closing += self.on_closing
         self.open_btn.Click += self.on_open
         self.set_btn.Click += self.on_settings
+        self.help_btn.Click += lambda s, a: show_help()
         self.search_box.TextChanged += self.on_filter
         self.select_all.Click += self.on_select_all
         self.apply_btn.Click += self.on_apply

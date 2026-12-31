@@ -24,6 +24,7 @@ uidoc = revit.uidoc
 
 # 图纸名前缀、井编号系列、logo 位置都来自项目配置（文档\KaifaTools\井大样配置.json），默认值与原来一样
 # @include _shared/form_fit.py
+# @include _shared/look.py
 
 # @include _shared/well_config.py
 
