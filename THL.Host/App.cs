@@ -177,7 +177,7 @@ public class App : IExternalApplication
     /// <summary>启动时按用途建面板（见 Layout）。Revit 的功能区建好后不能挪动，顺序改动下次启动生效。</summary>
     void BuildPanels(UIControlledApplication app, string? tab)
     {
-        try { Store.RetireMerged(Log); } catch (Exception ex) { Log("停用旧插件失败：" + ex.Message); }
+        try { Store.RetireMerged(Log); Store.AdoptNewLayout(); } catch (Exception ex) { Log("整理布局失败：" + ex.Message); }
         var installed = Store.List();
         var pending = Preset.Pending();
         var alive = installed.Select(i => i.Manifest.Id).Concat(pending.Select(i => i.Id)).ToList();
@@ -191,7 +191,12 @@ public class App : IExternalApplication
         var byId = installed.ToDictionary(i => i.Manifest.Id);
         var shown = order.Where(id => !byId.TryGetValue(id, out var p) || p.Enabled).Take(Store.MaxSlots)
             .Select(id => (id, byId.TryGetValue(id, out var p) ? Store.CategoryOf(p.Manifest) : ""));
-        foreach (var plan in Layout.Plan(shown))
+        string Text(string id) => byId.TryGetValue(id, out var p) ? Store.RibbonName(p.Manifest) : Preset.ButtonText(id, Preset.Find(id)?.Name ?? id);
+        // 屏幕多宽就排多宽（已按系统缩放折算）；关掉的面板不占地方
+        double room = 0;
+        try { room = System.Windows.SystemParameters.PrimaryScreenWidth; } catch { }
+        var off = new HashSet<string>(Store.LoadConfig().HiddenPanels);
+        foreach (var plan in Layout.Fit(shown, room, Text, off))
         {
             try
             {
@@ -232,7 +237,7 @@ public class App : IExternalApplication
         var commandId = inMore
             ? $"CustomCtrl_%CustomCtrl_%CustomCtrl_%{TabName}%{panel}%THL_More_{panel}%{name}"
             : $"CustomCtrl_%CustomCtrl_%{TabName}%{panel}%{name}";
-        _shortcutButtons.Add(new Shortcuts.Button(id, commandId, (Preset.Short.TryGetValue(id, out var s) ? s : Preset.Find(id)?.Name ?? Store.List().FirstOrDefault(p => p.Manifest.Id == id)?.Manifest.Name ?? id), TabName + ">" + panel));
+        _shortcutButtons.Add(new Shortcuts.Button(id, commandId, Preset.ButtonText(id, Preset.Find(id)?.Name ?? Store.List().FirstOrDefault(p => p.Manifest.Id == id)?.Manifest.Name ?? id), TabName + ">" + panel));
     }
 
     /// <summary>给一个插件分配按钮类（每个插件编号固定）；名字和图标随后由 SyncRibbon 填。编号用完返回 null。
@@ -372,7 +377,7 @@ public class App : IExternalApplication
 
     static void ConfigurePending(PushButton btn, Preset.Item item)
     {
-        btn.ItemText = Preset.Short.TryGetValue(item.Id, out var s) ? s : item.Name;
+        btn.ItemText = Preset.ButtonText(item.Id, item.Name);
         btn.ToolTip = item.Name + "\n常用插件，正在后台下载；点一下会立即下载并运行。";
         try { var m = item.AsManifest(); btn.LargeImage = Icons.Generate(m, 32); btn.Image = Icons.Generate(m, 16); } catch { }
         btn.Visible = true;

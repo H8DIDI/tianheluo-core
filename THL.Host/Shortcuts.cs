@@ -21,7 +21,6 @@ public static class Shortcuts
         ("link-bar", "KGLJ"),   // 开关链接：LJ 开头是连接工具
         ("id-walk", "QDDW"),
         ("spot-level", "GXGC"),
-        ("mep-clash", "GXPZ"),
         ("hanger-auto", "ZJBZ"),
         ("duct-snap", "PGTJ"),
         ("duct-route", "PGBR"),
@@ -51,7 +50,9 @@ public static class Shortcuts
         ("word-float", "NDC"),   // 单词扭蛋：DC 被 Revit 占了
         ("section-box-fit", "JBPQ"),
         ("why-hidden", "YCYY"),
-        ("clash-any", "TYPZ"),
+        ("clash-any", "PZJC"),
+        ("rebar-3d-view", "GJSW"),
+        ("lan-view", "KMX"),   // 扫码看模型：SM 被 Revit 占了
         ("mep-opening", "KDTG"),
         ("cable-3d", "QJDL"),
         ("circuit-kit", "DQHL"),

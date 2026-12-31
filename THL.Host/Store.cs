@@ -170,6 +170,8 @@ public static class Store
         [JsonPropertyName("startupErrors")] public Dictionary<string, string> StartupErrors { get; set; } = new();
         /// <summary>功能区槽位 → 插件 id。装卸插件后槽位保持稳定，按钮不会串。</summary>
         [JsonPropertyName("slots")] public Dictionary<string, string> Slots { get; set; } = new();
+        /// <summary>按钮顺序是按哪一版默认布局排的（见 Store.AdoptNewLayout）。</summary>
+        [JsonPropertyName("layoutVersion")] public int LayoutVersion { get; set; }
         /// <summary>服务端 API 根地址（反馈、将来的授权/云端插件都走它）。可改成内网或测试地址。</summary>
         [JsonPropertyName("apiBase")] public string ApiBase { get; set; } = "https://tianheluo.com";
     }
@@ -861,7 +863,17 @@ public static class Store
     }
 
     /// <summary>功能区按钮上的名字：有短名用短名。</summary>
-    public static string RibbonName(Manifest m) => Preset.Short.TryGetValue(m.Id, out var s) ? s : DisplayName(m);
+    public static string RibbonName(Manifest m) => Preset.ButtonText(m.Id, DisplayName(m));
+
+    /// <summary>默认布局大改过时加一。旧布局排的顺序套在新面板上会乱，升级后按新默认顺序排一次，之后用户再排的不动。</summary>
+    public const int LayoutVersion = 2;
+
+    public static void AdoptNewLayout()
+    {
+        var c = LoadConfig();
+        if (c.LayoutVersion >= LayoutVersion) return;
+        c.Slots.Clear(); c.LayoutVersion = LayoutVersion; SaveConfig(c);
+    }
 
     /// <summary>面板全开，按钮顺序回默认（下次启动生效）。</summary>
     public static void ResetLayout() { var c = LoadConfig(); c.HiddenPanels.Clear(); c.Slots.Clear(); SaveConfig(c); }
@@ -874,7 +886,7 @@ public static class Store
         var from = JsonSerializer.Deserialize<Config>(File.ReadAllText(path), Json) ?? throw new InvalidDataException("不是天河落的设置文件");
         var c = LoadConfig();
         c.Objects = from.Objects; c.HiddenPanels = from.HiddenPanels ?? new(); c.NoShortcuts = from.NoShortcuts;
-        c.Disabled = from.Disabled ?? new(); c.Slots = from.Slots ?? new();
+        c.Disabled = from.Disabled ?? new(); c.Slots = from.Slots ?? new(); c.LayoutVersion = from.LayoutVersion;
         SaveConfig(c);
     }
 

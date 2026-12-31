@@ -163,6 +163,25 @@ Check("每列 1～3 个、每面板最多两列", plans.All(p => p.Columns.Count
 var many = Layout.Plan(Enumerable.Range(1, 9).Select(i => ("x" + i, "机电管线"))).Single();
 Check("超过 6 个：前 5 个直显，其余进「更多」", many.Columns.SelectMany(c => c).Count() == 6 && many.Columns[1][2] == null && many.More.SequenceEqual(new[] { "x6", "x7", "x8", "x9" }));
 Check("4 个排成 2+2", Layout.Plan(Enumerable.Range(1, 4).Select(i => ("y" + i, "机电管线"))).Single().Columns.Select(c => c.Count).SequenceEqual(new[] { 2, 2 }));
+string Btn(string id) => Preset.ButtonText(id, Preset.Find(id)?.Name ?? id);
+double Total(List<Layout.PanelPlan> ps) => ps.Sum(p => Layout.Width(p, Btn));
+var everything = Preset.Items.Select(i => (i.Id, "")).ToList();
+foreach (var room in new[] { 1280.0, 1366, 1536, 1920 })
+    Check($"屏宽 {room} 放得下全部面板", Total(Layout.Fit(everything, room, Btn)) <= room - 90 && Layout.Fit(everything, room, Btn).Count == plans.Count
+        && Layout.Fit(everything, room, Btn).Sum(p => p.Columns.Sum(c => c.Count(x => x != null)) + p.More.Count) == everything.Count);
+Check("够宽就不收", Total(Layout.Fit(everything, 4000, Btn)) == Total(plans) && Total(Layout.Fit(everything, 0, Btn)) == Total(plans));
+Check("没有短名的长名字会截短", Preset.ButtonText("q1", "机电过滤器与视图样板") == "机电过滤器…" && Preset.ButtonText("q2", "构件换标高（位置不动）") == "构件换标高" && Preset.ButtonText("q3", "") == "q3");
+Check("协同交付的顺序", Preset.Items.Where(i => i.Panel == Layout.Share).Select(i => i.Id).SequenceEqual(new[] { "web-preview", "lan-view", "model-export" }));
+Check("管线碰撞并进碰撞检查", Preset.ToRetire(new List<(string, string)> { ("clash-any", "0.3.0"), ("mep-clash", "0.2.0") }, new List<string>()).SequenceEqual(new[] { "mep-clash" })
+    && Preset.ToRetire(new List<(string, string)> { ("clash-any", "0.2.0"), ("mep-clash", "0.2.0") }, new List<string>()).Count == 0);
+{
+    var keep = Store.LoadConfig().Slots;
+    Store.SetSlotOrder(new[] { "b", "a" }); Store.AdoptNewLayout();
+    Check("换新布局时顺序重排一次", Store.SlotMap().Count == 0);
+    Store.SetSlotOrder(new[] { "b", "a" }); Store.AdoptNewLayout();
+    Check("之后用户排的不动", Store.SlotOf("b") == 1);
+    var c = Store.LoadConfig(); c.Slots = keep; Store.SaveConfig(c);
+}
 Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools && Preset.Items.All(i => !Store.DisplayName(i.AsManifest()).Contains("摸鱼")));
 
 // 快捷键

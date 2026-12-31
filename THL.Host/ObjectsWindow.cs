@@ -18,9 +18,11 @@ public static class ObjectsWindow
         Brush bg = B("#0B0B0E"), card = B("#14141A"), line = B("#26262F"), fg = B("#F2F4F7"), mute = B("#8E96A3"), blue = B("#3B9BFF");
 
         var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = "平时处理哪些构件？", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = fg });
-        panel.Children.Add(new TextBlock { Text = "可以多选，勾上的会把对应插件装上。取消勾选不会卸载。", FontSize = 12, Foreground = mute, Margin = new Thickness(0, 4, 0, 14), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "按构件加装插件", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = fg });
+        panel.Children.Add(new TextBlock { Text = "通用插件装好就有，这里不用选。你平时做哪类构件就勾哪类，会再加装处理它的插件；鼠标停在上面能看到是哪几个。取消勾选不会卸载。"
+            + (current == null && picked.Count > 0 ? "\n现在勾上的几类，是因为这台电脑上已经装了它们的插件；新装的电脑一类都不勾。" : ""), FontSize = 12, Foreground = mute, Margin = new Thickness(0, 4, 0, 14), TextWrapping = TextWrapping.Wrap });
 
+        var installed = new HashSet<string>(Store.List().Select(p => p.Manifest.Id));
         var chips = new WrapPanel();
         var boxes = new List<(string Name, ToggleButton Box)>();
         foreach (var (name, hint) in Obj.All)
@@ -28,7 +30,9 @@ public static class ObjectsWindow
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeights.SemiBold });
             text.Children.Add(new TextBlock { Text = hint, FontSize = 11, Opacity = 0.75 });
-            var box = new ToggleButton { Content = text, IsChecked = picked.Contains(name), Width = 150, Height = 58, Margin = new Thickness(0, 0, 8, 8), Template = Template(), Cursor = System.Windows.Input.Cursors.Hand };
+            var mine = Preset.Items.Where(i => i.Objects.Contains(name)).ToList();
+            text.Children.Add(new TextBlock { Text = $"已装 {mine.Count(i => installed.Contains(i.Id))} / {mine.Count} 个", FontSize = 11, Opacity = 0.75 });
+            var box = new ToggleButton { ToolTip = string.Join("\n", mine.Select(i => (installed.Contains(i.Id) ? "✓ " : "　 ") + i.Name)), Content = text, IsChecked = picked.Contains(name), Width = 150, Height = 74, Margin = new Thickness(0, 0, 8, 8), Template = Template(), Cursor = System.Windows.Input.Cursors.Hand };
             void Paint() { bool on = box.IsChecked == true; box.Background = on ? blue : card; box.BorderBrush = on ? blue : line; box.Foreground = on ? Brushes.White : fg; }
             box.Checked += (_, _) => Paint(); box.Unchecked += (_, _) => Paint(); Paint();
             boxes.Add((name, box)); chips.Children.Add(box);

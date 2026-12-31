@@ -43,7 +43,8 @@ public static class Layout
     }
 
     /// <summary>ids 已按用户顺序排好。没有插件的面板不出现。</summary>
-    public static List<PanelPlan> Plan(IEnumerable<(string Id, string Category)> items)
+    /// <param name="narrow">这些面板只排一列（两个按钮 + 「更多」）。</param>
+    public static List<PanelPlan> Plan(IEnumerable<(string Id, string Category)> items, ICollection<string>? narrow = null)
     {
         var byPanel = items.GroupBy(i => PanelOf(i.Id, i.Category)).ToDictionary(g => g.Key, g => g.Select(i => i.Id).ToList());
         var result = new List<PanelPlan>();
@@ -52,11 +53,12 @@ public static class Layout
             if (!byPanel.TryGetValue(title, out var ids)) continue;
             var plan = new PanelPlan { Title = title };
             var cells = new List<string?>(ids);
-            if (ids.Count > Cells)
+            int max = narrow?.Contains(title) == true ? 3 : Cells;
+            if (ids.Count > max)
             {
-                cells = ids.Take(Cells - 1).Cast<string?>().ToList();
+                cells = ids.Take(max - 1).Cast<string?>().ToList();
                 cells.Add(null);
-                plan.More = ids.Skip(Cells - 1).ToList();
+                plan.More = ids.Skip(max - 1).ToList();
             }
             // 4 个排成 2+2，其余先排满 3 个一列
             int first = cells.Count == 4 ? 2 : 3;
@@ -64,5 +66,35 @@ public static class Layout
             result.Add(plan);
         }
         return result;
+    }
+
+    /// <summary>功能区里一个汉字的宽度，单位是按系统缩放折算后的像素（字号 12）。</summary>
+    public const double CharWidth = 12;
+    public static double TextWidth(string text) => text.Sum(c => c < 128 ? 7.0 : CharWidth);
+
+    /// <summary>估一个面板多宽：每列取最宽的按钮（图标加留白 28），列与列、面板边上再留 10。</summary>
+    public static double Width(PanelPlan plan, Func<string, string> text) =>
+        10 + plan.Columns.Sum(c => c.Max(id => id == null ? 28 + TextWidth("更多 ▾") : 28 + TextWidth(text(id))));
+
+    /// <summary>窄屏时先收哪个面板：不常天天点的先收成一列，建模和修改最后收。</summary>
+    static readonly string[] ShrinkFirst = { Data, Calc, Check, Share, Anno, Sheet, Look, Tools, Build, Edit };
+
+    /// <summary>插件中心和页签两边占掉的宽度。</summary>
+    const double Reserved = 90;
+
+    /// <summary>按屏幕宽度排：放不下就依次把面板收成一列，保证最后的面板也看得全。room 为 0（量不到）时不收。</summary>
+    public static List<PanelPlan> Fit(IEnumerable<(string Id, string Category)> items, double room, Func<string, string> text, ICollection<string>? hidden = null)
+    {
+        var all = items.ToList();
+        var narrow = new HashSet<string>();
+        var plans = Plan(all);
+        if (room <= 0) return plans;
+        foreach (var title in ShrinkFirst)
+        {
+            if (plans.Where(p => hidden?.Contains(p.Title) != true).Sum(p => Width(p, text)) <= room - Reserved) break;
+            narrow.Add(title);
+            plans = Plan(all, narrow);
+        }
+        return plans;
     }
 }

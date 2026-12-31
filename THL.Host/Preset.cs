@@ -50,11 +50,25 @@ public static class Preset
         ["id-walk"] = "清单定位", ["section-box-fit"] = "局部剖切", ["why-hidden"] = "隐藏原因", ["spot-level"] = "管线高程",
         ["well-annotate"] = "大样标注", ["anno-avoid"] = "标注避让", ["panel-sld"] = "系统图纸", ["well-sheets"] = "井展开图",
         ["sheet-organize"] = "图纸编号", ["opening-detail"] = "门窗大样", ["room-unfold"] = "墙面展开", ["int-elevs"] = "房间立面",
-        ["export-dwg"] = "图纸导出", ["plan-batch"] = "批量平面", ["mep-clash"] = "管线碰撞", ["clash-any"] = "通用碰撞",
+        ["export-dwg"] = "图纸导出", ["plan-batch"] = "批量平面", ["mep-clash"] = "管线碰撞", ["clash-any"] = "碰撞检查",
         ["model-cleanup"] = "模型清理", ["elec-calc"] = "负荷计算", ["conc-face"] = "模板抹灰", ["pit-earth"] = "基坑土方",
         ["circuit-kit"] = "电气回路", ["schedule-excel"] = "表格互导", ["family-rename"] = "改名工具", ["project-element-count"] = "构件统计", ["view-type-count"] = "视图统计", ["wall-type-length"] = "墙长统计",
-        ["export-nwc"] = "NWC导出", ["web-preview"] = "网页漫游", ["model-export"] = "模型导出",
+        ["export-nwc"] = "NWC导出", ["web-preview"] = "网页漫游", ["model-export"] = "模型导出", ["lan-view"] = "扫码看模型", ["rebar-3d-view"] = "钢筋三维",
+        ["mep-vt-kit"] = "视图样板", ["cad-place"] = "识图布点", ["pile-cushion"] = "木桩垫层", ["issue-manager"] = "图纸签发", ["pipe-connect"] = "管线连接",
     };
+
+    /// <summary>按钮上的字：短名表里有就用；没有的从全名里取，最多六个字宽，免得一个长名字把整个面板撑宽、把后面的面板挤出屏幕。</summary>
+    public static string ButtonText(string id, string name)
+    {
+        if (Short.TryGetValue(id, out var s)) return s;
+        var cut = name.Split('（', '(', '·', '：', '，')[0].Trim();
+        if (cut.Length == 0) cut = name.Trim();
+        if (cut.Length == 0) return id;
+        if (Layout.TextWidth(cut) <= 6 * Layout.CharWidth) return cut;
+        int n = cut.Length;
+        while (n > 1 && Layout.TextWidth(cut.Substring(0, n)) > 5 * Layout.CharWidth) n--;
+        return cut.Substring(0, n).TrimEnd() + "…";
+    }
 
     /// <summary>已经并进别处的旧插件：新工具装着（且版本够新）时，旧的自动停用一次，功能区只留新工具。
     /// 只是停用，插件中心里随时能再打开。</summary>
@@ -63,6 +77,7 @@ public static class Preset
         ("break-tool", "0.3.1", new[] { "mep-break", "bank-break", "curtain-split" }),      // 只做两点打断（用户定的），旧的单点断开不带过来
         ("mep-bridge", "0.7.0", new[] { "mep-detour", "mep-hop", "mep-outline", "mep-corridor", "bank-detour", "bank-hop" }),
         ("mep-tidy", "0.4.0", new[] { "match-elevation", "mep-align", "diffuser-ceiling", "elev-align", "mep-spread", "mep-layer" }),
+        ("clash-any", "0.3.0", new[] { "mep-clash" }),
     };
 
     /// <summary>现在该停用哪些旧插件。done 是停用过的：用户自己又打开的不再动。</summary>
@@ -107,6 +122,7 @@ public static class Preset
         I("id-walk", "ID 清单定位", "I", "#006EDC", Layout.Look),
         I("section-box-fit", "局部三维剖切框", "局", "#006EDC", Layout.Look),
         I("why-hidden", "构件为什么看不见", "构", "#006EDC", Layout.Look),
+        I("rebar-3d-view", "钢筋实体显示", "筋", "#006EDC", Layout.Look, Obj.Struct),
 
         I("spot-level", "管线高程点", "高", "#006EDC", Layout.Anno, Obj.Pipe, Obj.Elec),
         I("well-annotate", "井大样标注", "标", "#006EDC", Layout.Anno, Obj.Well),
@@ -124,7 +140,6 @@ public static class Preset
         I("plan-batch", "批量生成平面图", "平", "#006EDC", Layout.Sheet),
         I("view-manager", "视图管理", "视", "#006EDC", Layout.Sheet),
 
-        I("mep-clash", "管线碰撞检查", "撞", "#006EDC", Layout.Check, Obj.Pipe, Obj.Elec, Obj.Well),
         I("clash-any", "任意类别碰撞检查", "任", "#006EDC", Layout.Check),
         I("model-cleanup", "模型清理瘦身", "清", "#006EDC", Layout.Check),
 
@@ -139,6 +154,7 @@ public static class Preset
 
         // NWC 导出要另装 Autodesk 导出组件，不默认带，要用的人在插件中心装
         I("web-preview", "模型网页预览漫游", "网", "#006EDC", Layout.Share),
+        I("lan-view", "局域网扫码看模型", "扫", "#006EDC", Layout.Share),
         I("model-export", "IFC 与三维格式批量导出", "IFC", "#006EDC", Layout.Share),
 
         I("desk-cat", "工位猫", "猫", "#006EDC", Layout.Tools),
