@@ -37,8 +37,8 @@ PALETTES = {
         "ControlBg":      "#FDFDFD",
         "ControlHover":   "#E8F1FB",
         "ControlPressed": "#D8E7F7",
-        "AccentBg":       "#2A6FBB",
-        "AccentHover":    "#3C82CD",
+        "AccentBg":       "#006EDC",
+        "AccentHover":    "#2383E6",
         "AccentFg":       "#FFFFFF",
         "GridBg":         "#FFFFFF",
         "RowBg":          "#FFFFFF",
@@ -46,6 +46,7 @@ PALETTES = {
         "HeaderBg":       "#EFF1F4",
         "SelBg":          "#CBE2F7",
         "SelFg":          "#15212E",
+        "Warn":           "#D9650A",
     },
     "dark": {
         "WindowBg":       "#2B2B2B",
@@ -58,8 +59,8 @@ PALETTES = {
         "ControlBg":      "#3D3D3D",
         "ControlHover":   "#4A4F55",
         "ControlPressed": "#555B62",
-        "AccentBg":       "#3E8EDE",
-        "AccentHover":    "#5CA0E6",
+        "AccentBg":       "#006EDC",
+        "AccentHover":    "#2383E6",
         "AccentFg":       "#FFFFFF",
         "GridBg":         "#2F2F2F",
         "RowBg":          "#2F2F2F",
@@ -67,6 +68,7 @@ PALETTES = {
         "HeaderBg":       "#3A3A3A",
         "SelBg":          "#1C4A73",
         "SelFg":          "#FFFFFF",
+        "Warn":           "#D9650A",
     },
 }
 
@@ -147,6 +149,17 @@ STYLE_XAML = """
         <Setter Property="Background" Value="{DynamicResource AccentHover}"/>
       </Trigger>
     </Style.Triggers>
+  </Style>
+
+  <Style x:Key="WarnButton" TargetType="{x:Type Button}"
+         BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Foreground" Value="{DynamicResource Warn}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Warn}"/>
+  </Style>
+
+  <Style TargetType="{x:Type ComboBox}">
+    <Setter Property="Foreground" Value="#1B1B1B"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
 
   <Style TargetType="{x:Type TextBox}">

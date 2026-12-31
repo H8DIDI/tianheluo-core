@@ -31,16 +31,16 @@ def ask_find_replace(rows, noun, owner=None, scopes=None, default_scope=None):
     noun:   what the rows are, for the title, e.g. "sheet(s)" or "view name(s)"
     scopes: optional list of choices for "Apply to", e.g. ["Number", "Name", "Both"]
     Returns a dict {"find": str, "repl": str, "scope": str or None}, or None if cancelled / empty find."""
-    fields = [{"key": "find", "label": "Find"},
-              {"key": "repl", "label": "Replace with"}]
+    fields = [{"key": "find", "label": u"查找"},
+              {"key": "repl", "label": u"替换为（留空即删掉查到的字）"}]
     if scopes:
-        fields.append({"key": "scope", "label": "Apply to", "type": "choice",
+        fields.append({"key": "scope", "label": u"替换范围", "type": "choice",
                        "choices": list(scopes), "default": default_scope or scopes[0]})
     vals = dialogs.ask_form(
-        "Find / Replace in {0} {1}".format(len(rows), noun),
+        u"查找替换（{0} {1}）".format(len(rows), noun),
         fields,
         owner=owner,
-        message="Changes are staged in the grid - nothing is written until you click 'Apply edits'.")
+        message=u"先改在表格里，点「应用修改」才写进模型。")
     if not vals or not vals.get("find"):
         return None
     vals.setdefault("scope", None)

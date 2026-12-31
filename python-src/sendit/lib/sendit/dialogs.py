@@ -82,8 +82,8 @@ def _button_row(window, ok_label, cancel_label, on_ok):
     return row
 
 
-def ask_form(title, fields, owner=None, message=None, ok_label="OK",
-             cancel_label="Cancel"):
+def ask_form(title, fields, owner=None, message=None, ok_label=u"确定",
+             cancel_label=u"取消"):
     """Show a single themed form built from field specs.
 
     Each field is a dict:
@@ -105,6 +105,7 @@ def ask_form(title, fields, owner=None, message=None, ok_label="OK",
         root.Children.Add(_muted_text(w, message))
 
     editors = {}  # key -> (kind, control(s))
+    labels_of = {}
     for spec in fields:
         kind = spec.get("type", "text")
         key = spec["key"]
@@ -123,6 +124,7 @@ def ask_form(title, fields, owner=None, message=None, ok_label="OK",
             radio_panel = StackPanel()
             radio_panel.Orientation = Orientation.Horizontal
             radios = []
+            labels_of[key] = list(spec.get("choices", []))
             for choice in spec.get("choices", []):
                 rb = RadioButton()
                 rb.Content = choice
@@ -222,7 +224,7 @@ def pick_item(title, items, owner=None, message=None, allow_filter=True):
     def on_ok(sender, args):
         commit()
 
-    buttons = _button_row(w, "Select", "Cancel", on_ok)
+    buttons = _button_row(w, u"选定", u"取消", on_ok)
     DockPanel.SetDock(buttons, Dock.Bottom)
     root.Children.Add(buttons)
 
@@ -293,7 +295,7 @@ def pick_checks(title, items, checked=None, owner=None, message=None,
         w.DialogResult = True
         w.Close()
 
-    buttons = _button_row(w, "OK", "Cancel", on_ok)
+    buttons = _button_row(w, u"确定", u"取消", on_ok)
     DockPanel.SetDock(buttons, Dock.Bottom)
     root.Children.Add(buttons)
 
@@ -309,12 +311,12 @@ def pick_checks(title, items, checked=None, owner=None, message=None,
                 cb.IsChecked = state
 
     btn_all = Button()
-    btn_all.Content = "All"
+    btn_all.Content = u"全选"
     btn_all.MinWidth = 56
     btn_all.Margin = Thickness(0, 0, 6, 0)
     btn_all.Click += lambda s, a: set_all(True)
     btn_none = Button()
-    btn_none.Content = "None"
+    btn_none.Content = u"全不选"
     btn_none.MinWidth = 56
     btn_none.Click += lambda s, a: set_all(False)
     bar.Children.Add(btn_all)
@@ -377,12 +379,12 @@ def message(title, text, owner=None):
         w.DialogResult = True
         w.Close()
 
-    root.Children.Add(_button_row(w, "OK", None, on_ok))
+    root.Children.Add(_button_row(w, u"知道了", None, on_ok))
     w.Content = root
     w.ShowDialog()
 
 
-def confirm(title, text, owner=None, ok_label="Yes", cancel_label="Cancel"):
+def confirm(title, text, owner=None, ok_label=u"确定", cancel_label=u"取消"):
     """Themed yes/cancel dialog. Returns True only on confirm."""
     w = _make_window(title, owner)
     root = StackPanel()

@@ -1,19 +1,10 @@
 # -*- coding: utf-8 -*-
-__title__  = "Issue Manager"
+__title__  = u"图纸签发管理"
 __author__ = "Sendit"
-__doc__    = """Issue Manager
+__doc__    = u"""图纸签发管理
 
-Issue and archive drawings:
-- exports issued sheets as PDFs into a dated folder inside a per-project
-  archive location
-- optionally exports matching DWG files for every issued sheet (same
-  filenames, using a saved DWG export setup or Revit defaults)
-- maintains a running issue register CSV (one row per sheet per issue)
-- shows the issue history as a sheets-vs-issues matrix
-- creates a 'Drawing Issue Register' sheet-list schedule in Revit and can
-  export it to PDF
-
-The window follows Revit's Dark/Light theme (Revit 2024+)."""
+把勾选的图纸导出成 PDF（可同时导 DWG）放进按日期命名的文件夹，记签发记录 CSV，
+看图纸与签发的对照表，在 Revit 里生成签发记录明细表。"""
 
 import os
 import json
@@ -30,6 +21,7 @@ from System.Collections.Generic import List
 from System.Data import DataTable
 
 from sendit import theme, dialogs, register
+from sendit import multicheck
 from sendit.bindable import Notifiable
 from sendit.shell import open_path
 from sendit.sheets import (collect_sheets, get_current_rev, sanitize,
@@ -38,13 +30,15 @@ from sendit.sheets import (collect_sheets, get_current_rev, sanitize,
 doc    = revit.doc
 logger = script.get_logger()
 
-SCHEDULE_NAME = "Drawing Issue Register"
-SCHEDULE_FIELDS = ["Sheet Number", "Sheet Name", "Current Revision",
-                   "Current Revision Date", "Current Revision Description",
-                   "Current Revision Issued By", "Current Revision Issued To"]
+SCHEDULE_NAME = u"图纸签发记录"
+OLD_SCHEDULE_NAME = u"Drawing Issue Register"
+# 按内置参数找字段：中文版 Revit 里字段名是中文，按英文名找会一个都加不上
+SCHEDULE_FIELDS = ["SHEET_NUMBER", "SHEET_NAME", "SHEET_CURRENT_REVISION",
+                   "SHEET_CURRENT_REVISION_DATE", "SHEET_CURRENT_REVISION_DESCRIPTION",
+                   "SHEET_CURRENT_REVISION_ISSUED_BY", "SHEET_CURRENT_REVISION_ISSUED_TO"]
 TRANSMITTAL_FILENAME = "_issued_documents.csv"
 TRANSMITTAL_HEADER = ["SheetNumber", "SheetName", "Revision", "File", "Formats"]
-DWG_DEFAULT_LABEL = u"« Revit defaults »"
+DWG_DEFAULT_LABEL = u"（Revit 默认设置）"
 DEFAULT_TEMPLATE = "{number} - {name} - {rev}"
 MAX_LISTED = 20  # long lists in dialogs are cut here; the full list is logged
 
@@ -242,7 +236,7 @@ def find_schedule():
                  .OfClass(DB.ViewSchedule)
                  .ToElements()):
         try:
-            if not vs.IsTemplate and vs.Name == SCHEDULE_NAME:
+            if not vs.IsTemplate and vs.Name in (SCHEDULE_NAME, OLD_SCHEDULE_NAME):
                 return vs
         except Exception:
             pass
@@ -258,38 +252,30 @@ def ensure_schedule():
     vs = find_schedule()
     if vs:
         return vs, False
-    with revit.Transaction("Issue Manager: create issue schedule"):
+    with revit.Transaction(u"图纸签发：建明细表"):
         vs = DB.ViewSchedule.CreateSheetList(doc)
         try:
             vs.Name = SCHEDULE_NAME
         except Exception:
             pass
         defn = vs.Definition
-        existing = set()
-        for i in range(defn.GetFieldCount()):
-            try:
-                existing.add(defn.GetField(i).GetName())
-            except Exception:
-                pass
-        available = {}
-        for sf in defn.GetSchedulableFields():
-            try:
-                available[sf.GetName(doc)] = sf
-            except Exception:
-                pass
+        ids = dict((name, DB.ElementId(getattr(DB.BuiltInParameter, name))) for name in SCHEDULE_FIELDS)
+        present = [defn.GetField(i).ParameterId for i in range(defn.GetFieldCount())]
+        available = list(defn.GetSchedulableFields())
         for name in SCHEDULE_FIELDS:
-            if name in existing:
+            if ids[name] in present:
                 continue
-            sf = available.get(name)
-            if sf is not None:
-                try:
-                    defn.AddField(sf)
-                except Exception:
-                    pass
+            for sf in available:
+                if sf.ParameterId == ids[name]:
+                    try:
+                        defn.AddField(sf)
+                    except Exception:
+                        pass
+                    break
         for i in range(defn.GetFieldCount()):
             fld = defn.GetField(i)
             try:
-                if fld.GetName() == "Sheet Number":
+                if fld.ParameterId == ids["SHEET_NUMBER"]:
                     defn.AddSortGroupField(
                         DB.ScheduleSortGroupField(fld.FieldId))
                     break
@@ -312,7 +298,7 @@ def export_schedule_pdf(schedule, folder):
     opts.FileName = fname
     ids = List[DB.ElementId]([schedule.Id])
     if not doc.Export(folder, ids, opts):
-        raise Exception(u"Revit PDF export returned False")
+        raise Exception(u"Revit 导出 PDF 没有成功")
     return fname + ".pdf"
 
 
@@ -365,13 +351,12 @@ class IssueRow(Notifiable):
 
     @property
     def IssueStatus(self):
-        """Grid state: 'Not issued', 'Issued' (the current revision is the
-        one last issued) or 'Rev changed' (revised since the last issue)."""
+        """表格里的状态：未签发 / 已签发（当前修订就是上次签发的）/ 修订已变。"""
         if not self._last_date:
-            return u"Not issued"
+            return u"未签发"
         current = u"{0}".format(self.CurrentRev or u"")
         issued = u"{0}".format(self._last_rev or u"")
-        return u"Issued" if current == issued else u"Rev changed"
+        return u"已签发" if current == issued else u"修订已变"
 
 
 # ---------------------------------------------------------------------------
@@ -380,16 +365,16 @@ class IssueRow(Notifiable):
 HISTORY_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Issue History" Height="560" Width="940"
+        Title="签发记录" Height="560" Width="940"
         MinHeight="360" MinWidth="640"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <DockPanel Margin="10">
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-      <Button x:Name="h_close" Content="Close" Width="80" DockPanel.Dock="Right"/>
-      <Button x:Name="h_export" Content="Export matrix CSV..." Width="150"
+      <Button x:Name="h_close" Content="关闭" Width="80" DockPanel.Dock="Right"/>
+      <Button x:Name="h_export" Content="导出对照表" Width="150"
               DockPanel.Dock="Right" Margin="0,0,8,0"
-              ToolTip="Save the sheets-vs-issues matrix as a CSV file"/>
+              ToolTip="把图纸与签发的对照表存成 CSV"/>
       <TextBlock x:Name="h_status" VerticalAlignment="Center"
                  Foreground="{DynamicResource FgMuted}"/>
     </DockPanel>
@@ -422,7 +407,7 @@ class HistoryWindow(forms.WPFWindow):
         for (date, issue) in self.issues:
             cap = self._safe_caption(u"{0}  {1}".format(date, issue))
             base, n = cap, 2
-            while cap in used or cap in ("Number", "Name"):
+            while cap in used or cap in (u"图号", u"图名"):
                 cap = u"{0} ({1})".format(base, n)
                 n += 1
             used.add(cap)
@@ -450,8 +435,8 @@ class HistoryWindow(forms.WPFWindow):
 
     def populate(self):
         dt = DataTable("Issues")
-        dt.Columns.Add("Number")
-        dt.Columns.Add("Name")
+        dt.Columns.Add(u"图号")
+        dt.Columns.Add(u"图名")
         captions = self.column_captions()
         for cap in captions:
             dt.Columns.Add(cap)
@@ -470,7 +455,7 @@ class HistoryWindow(forms.WPFWindow):
             return
         captions = self.column_captions()
         with codecs.open(path, "w", "utf-8-sig") as f:
-            f.write(register.csv_line(["Number", "Name"] + captions) + u"\r\n")
+            f.write(register.csv_line([u"图号", u"图名"] + captions) + u"\r\n")
             for vals in self.matrix_rows():
                 f.write(register.csv_line(vals) + u"\r\n")
         dialogs.message(u"导出矩阵",
@@ -483,7 +468,7 @@ class HistoryWindow(forms.WPFWindow):
 XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Issue Manager" Height="720" Width="1020"
+        Title="图纸签发管理" Height="720" Width="1020"
         MinHeight="560" MinWidth="900"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
@@ -493,13 +478,13 @@ XAML = """
             Background="{DynamicResource PanelBg}" BorderThickness="1"
             CornerRadius="4" Padding="10" Margin="0,0,0,8">
       <DockPanel>
-        <TextBlock Text="Archive folder" FontWeight="SemiBold"
+        <TextBlock Text="归档文件夹" FontWeight="SemiBold"
                    VerticalAlignment="Center" Margin="0,0,12,0"/>
-        <Button x:Name="open_btn" Content="Open" DockPanel.Dock="Right"
-                Margin="6,0,0,0" ToolTip="Open the archive folder in Explorer"/>
-        <Button x:Name="browse_btn" Content="Browse..." DockPanel.Dock="Right"
+        <Button x:Name="open_btn" Content="打开" DockPanel.Dock="Right"
+                Margin="6,0,0,0" ToolTip="在资源管理器里打开归档文件夹"/>
+        <Button x:Name="browse_btn" Content="选择…" DockPanel.Dock="Right"
                 Margin="8,0,0,0"
-                ToolTip="Choose where issues for this project are archived"/>
+                ToolTip="选本项目签发文件放哪"/>
         <TextBox x:Name="archive_box" IsReadOnly="True"
                  Foreground="{DynamicResource FgMuted}"/>
       </DockPanel>
@@ -520,54 +505,58 @@ XAML = """
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Grid.Column="0" Text="Issue name"
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="签发名称"
                    VerticalAlignment="Center" Margin="0,0,8,6"/>
         <TextBox x:Name="issue_name" Grid.Row="0" Grid.Column="1"
                  Margin="0,0,16,6"
-                 ToolTip="e.g. 'Planning', 'Tender', 'Construction Rev B'"/>
-        <TextBlock Grid.Row="0" Grid.Column="2" Text="Issued to"
+                 ToolTip="例如：报审版、招标版、施工图 B 版"/>
+        <TextBlock Grid.Row="0" Grid.Column="2" Text="发给谁"
                    VerticalAlignment="Center" Margin="0,0,8,6"/>
         <TextBox x:Name="issued_to" Grid.Row="0" Grid.Column="3" Margin="0,0,0,6"/>
-        <TextBlock Grid.Row="1" Grid.Column="0" Text="Filename template"
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="文件名"
                    VerticalAlignment="Center" Margin="0,0,8,0"/>
         <TextBox x:Name="template_box" Grid.Row="1" Grid.Column="1"
                  Margin="0,0,16,0"
-                 ToolTip="Tokens: {number} {name} {rev} {project} {date} {issue}"/>
+                 ToolTip="可用：{number} 图号、{name} 图名、{rev} 修订、{project} 项目名、{date} 日期、{issue} 签发名称"/>
         <StackPanel Grid.Row="1" Grid.Column="3" Orientation="Horizontal">
-          <RadioButton x:Name="mode_persheet" Content="One PDF per sheet"
+          <RadioButton x:Name="mode_persheet" Content="每张一个 PDF"
                        GroupName="outmode" IsChecked="True" Margin="0,0,14,0"/>
-          <RadioButton x:Name="mode_combined" Content="Single combined PDF"
+          <RadioButton x:Name="mode_combined" Content="合并成一个 PDF"
                        GroupName="outmode"/>
         </StackPanel>
         <CheckBox x:Name="dwg_check" Grid.Row="2" Grid.Column="1"
-                  Content="Also export DWG files" Margin="0,10,16,0"
-                  ToolTip="Export a DWG of every issued sheet alongside the PDFs, using the same filenames"/>
+                  Content="同时导出 DWG" Margin="0,10,16,0"
+                  ToolTip="每张图纸同时导一份同名 DWG"/>
         <Button x:Name="dwg_setup_btn" Grid.Row="2" Grid.Column="3"
-                Content="DWG setup: Revit defaults" HorizontalAlignment="Left"
+                Content="DWG 设置：Revit 默认" HorizontalAlignment="Left"
                 Margin="0,7,0,0"
-                ToolTip="Pick a saved DWG export setup from this model (managed via Revit's 'Export &gt; CAD Formats' dialog)"/>
+                ToolTip="选模型里存好的 DWG 导出设置"/>
       </Grid>
     </Border>
 
+    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"
+               Foreground="{DynamicResource FgMuted}"
+               Text="怎么用：① 选归档文件夹，填签发名称；② 在下面勾选图纸；③ 点蓝色的「签发并归档」。"/>
+
     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-      <Button x:Name="issue_btn" Content="Issue &amp; archive" Margin="0,0,6,4"
+      <Button x:Name="issue_btn" Content="签发并归档" Margin="0,0,6,4"
               Style="{DynamicResource AccentButton}"
-              ToolTip="Export the ticked sheets as PDFs into a dated archive folder and record them in the issue register"/>
+              ToolTip="把勾选的图纸导出到带日期的文件夹，并记入签发记录"/>
       <Border Width="1" Height="22" Background="{DynamicResource Border}" Margin="4,3,10,7"/>
-      <Button x:Name="hist_btn" Content="History..." Margin="0,0,6,4"
-              ToolTip="Show the issue register as a sheets-vs-issues matrix"/>
-      <Button x:Name="reg_btn" Content="Open register CSV" Margin="0,0,6,4"
-              ToolTip="Open issue_register.csv from the archive folder"/>
+      <Button x:Name="hist_btn" Content="签发记录" Margin="0,0,6,4"
+              ToolTip="图纸与签发的对照表"/>
+      <Button x:Name="reg_btn" Content="打开记录 CSV" Margin="0,0,6,4"
+              ToolTip="打开归档文件夹里的签发记录文件"/>
       <Border Width="1" Height="22" Background="{DynamicResource Border}" Margin="4,3,10,7"/>
-      <Button x:Name="sched_btn" Content="Update Revit schedule" Margin="0,0,6,4"
-              ToolTip="Create the 'Drawing Issue Register' sheet-list schedule in this model"/>
-      <Button x:Name="schedpdf_btn" Content="Export schedule PDF..." Margin="0,0,6,4"
-              ToolTip="Export the 'Drawing Issue Register' schedule to PDF"/>
+      <Button x:Name="sched_btn" Content="生成明细表" Margin="0,0,6,4"
+              ToolTip="在模型里建「图纸签发记录」图纸清单明细表"/>
+      <Button x:Name="schedpdf_btn" Content="明细表导出 PDF" Margin="0,0,6,4"
+              ToolTip="把签发记录明细表导成 PDF"/>
     </WrapPanel>
 
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-      <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-      <CheckBox x:Name="select_all" Content="Select all (visible)"
+      <TextBlock Text="查找：" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <CheckBox x:Name="select_all" Content="全选（当前列出的）"
                 DockPanel.Dock="Right" Margin="12,0,0,0"/>
       <TextBox x:Name="search_box" MaxWidth="280" HorizontalAlignment="Left"
                MinWidth="220"/>
@@ -590,19 +579,19 @@ XAML = """
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="Number" Binding="{Binding Number}" Width="120" IsReadOnly="True"/>
-        <DataGridTextColumn Header="Sheet Name" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
-        <DataGridTextColumn Header="Cur Rev" Binding="{Binding CurrentRev}" Width="66" IsReadOnly="True"/>
-        <DataGridTextColumn Header="Issue status" Binding="{Binding IssueStatus}" Width="100" IsReadOnly="True">
+        <DataGridTextColumn Header="图号" Binding="{Binding Number}" Width="120" IsReadOnly="True"/>
+        <DataGridTextColumn Header="图名" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
+        <DataGridTextColumn Header="当前修订" Binding="{Binding CurrentRev}" Width="66" IsReadOnly="True"/>
+        <DataGridTextColumn Header="状态" Binding="{Binding IssueStatus}" Width="100" IsReadOnly="True">
           <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock">
               <Setter Property="Foreground" Value="{DynamicResource FgMuted}"/>
               <Style.Triggers>
-                <DataTrigger Binding="{Binding IssueStatus}" Value="Issued">
+                <DataTrigger Binding="{Binding IssueStatus}" Value="已签发">
                   <Setter Property="Foreground" Value="{DynamicResource AccentBg}"/>
                   <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding IssueStatus}" Value="Rev changed">
+                <DataTrigger Binding="{Binding IssueStatus}" Value="修订已变">
                   <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
                   <Setter Property="FontWeight" Value="Bold"/>
                 </DataTrigger>
@@ -610,9 +599,9 @@ XAML = """
             </Style>
           </DataGridTextColumn.ElementStyle>
         </DataGridTextColumn>
-        <DataGridTextColumn Header="Last Issued" Binding="{Binding LastIssued}" Width="96" IsReadOnly="True"/>
-        <DataGridTextColumn Header="Last Issue" Binding="{Binding LastIssue}" Width="150" IsReadOnly="True"/>
-        <DataGridTextColumn Header="Rev Issued" Binding="{Binding LastRevIssued}" Width="80" IsReadOnly="True"/>
+        <DataGridTextColumn Header="上次日期" Binding="{Binding LastIssued}" Width="96" IsReadOnly="True"/>
+        <DataGridTextColumn Header="上次签发" Binding="{Binding LastIssue}" Width="150" IsReadOnly="True"/>
+        <DataGridTextColumn Header="签发时修订" Binding="{Binding LastRevIssued}" Width="80" IsReadOnly="True"/>
       </DataGrid.Columns>
     </DataGrid>
   </DockPanel>
@@ -633,8 +622,11 @@ class IssueManagerWindow(forms.WPFWindow):
         self.dwg_check.IsChecked = bool(self.cfg.get("dwg"))
         self.refresh_dwg_button()
 
-        self.reload()
+        self.loaded = False
+        self.status.Text = u"正在读图纸…"
+        self.ContentRendered += self.on_first_show
 
+        multicheck.attach(self.sheets_grid)
         self.dwg_check.Click += lambda s, a: self.refresh_dwg_button()
         self.dwg_setup_btn.Click += self.on_pick_dwg_setup
         self.browse_btn.Click += self.on_browse
@@ -648,6 +640,11 @@ class IssueManagerWindow(forms.WPFWindow):
         self.select_all.Click += self.on_select_all
 
     # ---- data ----
+    def on_first_show(self, sender, args):
+        if not self.loaded:
+            self.loaded = True
+            self.reload()  # 窗口先出来，再读模型
+
     def archive_folder(self):
         return (self.archive_box.Text or "").strip()
 
@@ -722,7 +719,7 @@ class IssueManagerWindow(forms.WPFWindow):
             except Exception:
                 pass
         dialogs.message(u"归档文件夹",
-                        u"请先选择归档文件夹（点击 Browse...）。",
+                        u"请先选择归档文件夹（点「选择…」）。",
                         owner=self)
         return None
 
@@ -736,17 +733,17 @@ class IssueManagerWindow(forms.WPFWindow):
     # ---- DWG export setup ----
     def refresh_dwg_button(self):
         name = self.cfg.get("dwg_setup") or ""
-        self.dwg_setup_btn.Content = "DWG setup: {0}".format(
-            name if name else "Revit defaults")
+        self.dwg_setup_btn.Content = u"DWG 设置：{0}".format(
+            name if name else u"Revit 默认")
         self.dwg_setup_btn.IsEnabled = bool(self.dwg_check.IsChecked)
 
     def on_pick_dwg_setup(self, sender, args):
         setups = sorted(list_dwg_setups().keys())
         choice = dialogs.pick_item(
             u"DWG 导出设置", [DWG_DEFAULT_LABEL] + setups, owner=self,
-            message=u"已保存的设置来自 Revit 的 DWG 导出对话框（File > Export > "
-                    u"CAD Formats > Modify Export Setups）。"
-                    u"「Revit defaults」会把每张图纸的视图合并为一个 DWG。")
+            message=u"已保存的设置来自 Revit 的 DWG 导出对话框（文件 > 导出 > "
+                    u"CAD 格式 > 修改导出设置）。"
+                    u"「Revit 默认设置」会把每张图纸的视图合并为一个 DWG。")
         if choice is None:
             return
         self.cfg["dwg_setup"] = "" if choice == DWG_DEFAULT_LABEL else choice
@@ -776,7 +773,7 @@ class IssueManagerWindow(forms.WPFWindow):
             return
         issue_name = (self.issue_name.Text or "").strip()
         if not issue_name:
-            dialogs.message(u"签发", u"请填写签发名称，例如 'Planning'、'Tender'。",
+            dialogs.message(u"签发", u"请填写签发名称，例如：报审版、招标版。",
                             owner=self)
             return
         issued_to = (self.issued_to.Text or "").strip()
@@ -789,14 +786,8 @@ class IssueManagerWindow(forms.WPFWindow):
         time_str = DateTime.Now.ToString("HH:mm")
         issue_folder = os.path.join(folder,
                                     issue_folder_name(date_str, issue_name))
-        if os.path.isdir(issue_folder):
-            if not dialogs.confirm(
-                    u"签发",
-                    u"该签发文件夹已存在：\n{0}\n\n同名文件会被覆盖，"
-                    u"签发记录会追加新行。".format(issue_folder),
-                    owner=self, ok_label=u"继续", cancel_label=u"取消"):
-                return
-        else:
+        existed = os.path.isdir(issue_folder)
+        if not existed:
             try:
                 os.makedirs(issue_folder)
             except Exception as ex:
@@ -806,9 +797,11 @@ class IssueManagerWindow(forms.WPFWindow):
 
         # sheets whose file names would overwrite each other in this run
         warn = u""
+        if existed:
+            warn = u"\n\n这个签发文件夹已经有了，同名文件会被覆盖，签发记录追加新行。"
         dupes = [] if combine else duplicate_file_names(rows, template, extra)
         if dupes:
-            warn = (u"\n\n注意：以下图纸的文件名相同，后导出的会覆盖先导出的：\n"
+            warn += (u"\n\n注意：以下图纸的文件名相同，后导出的会覆盖先导出的：\n"
                     + u"\n".join(listed(dupes)))
         fmt_desc = u"PDF 和 DWG" if do_dwg else u"PDF"
         if not dialogs.confirm(
@@ -956,7 +949,7 @@ class IssueManagerWindow(forms.WPFWindow):
             u"明细表",
             (u"已创建" if created else u"已找到") +
             u"明细表 '{0}'。\n\n列出每张图纸及其当前修订信息，"
-            u"可在项目浏览器的 Schedules/Quantities 中找到。".format(SCHEDULE_NAME),
+            u"可在项目浏览器的「明细表/数量」中找到。".format(SCHEDULE_NAME),
             owner=self)
 
     def on_export_schedule(self, sender, args):
@@ -978,7 +971,7 @@ class IssueManagerWindow(forms.WPFWindow):
                 u"明细表 PDF",
                 u"无法导出明细表 PDF：\n{0}\n\n"
                 u"您仍可在 Revit 中打开项目浏览器里的 '{1}'，"
-                u"然后使用 File > Print 打印。".format(err_text(ex), SCHEDULE_NAME),
+                u"然后用 文件 > 打印。".format(err_text(ex), SCHEDULE_NAME),
                 owner=self)
             return
         if dialogs.confirm(u"明细表 PDF",

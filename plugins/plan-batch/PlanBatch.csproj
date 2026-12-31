@@ -4,4 +4,7 @@
     <RootNamespace>KaifaTools</RootNamespace>
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\_shared\Kit\KitLook.cs" Link="KitLook.cs" />
+  </ItemGroup>
 </Project>

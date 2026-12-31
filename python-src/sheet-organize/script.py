@@ -28,6 +28,7 @@ uidoc = revit.uidoc
 TITLE = u"一键图纸归类与图框编号"
 # 图纸名前缀、图号前缀、井编号系列都来自项目配置（文档\KaifaTools\井大样配置.json），默认值与原来一样
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/well_config.py
 # @include _shared/settings_ui.py
 # @include _shared/well_config_ui.py
@@ -588,6 +589,27 @@ def form_dialog(owner, title, rows, widths):
     return out
 
 
+def shift_check(lv):
+    """Shift / Ctrl 选中多行后，勾一个就一起勾、取消一个就一起取消。"""
+    busy = []
+
+    def on(sender, e):
+        if busy or not lv.Focused:
+            return
+        item = lv.Items[e.Index]
+        if not item.Selected or lv.SelectedItems.Count < 2:
+            return
+        state = str(e.NewValue) == "Checked"
+        busy.append(1)
+        try:
+            for other in list(lv.SelectedItems):
+                if other.Index != e.Index:
+                    other.Checked = state
+        finally:
+            del busy[:]
+    lv.ItemCheck += on
+
+
 def build_form(result):
     # 开启视觉样式，否则列表的分组标题（归类名）可能不显示
     WF.Application.EnableVisualStyles()
@@ -642,6 +664,7 @@ def build_form(result):
     lv.Dock = DockStyle.Fill
     lv.View = View.Details
     lv.CheckBoxes = True
+    shift_check(lv)
     lv.FullRowSelect = True
     lv.HideSelection = False
     lv.ShowGroups = True

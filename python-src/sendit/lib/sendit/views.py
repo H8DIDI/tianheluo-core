@@ -29,6 +29,33 @@ DETAIL_LEVELS = ["Coarse", "Medium", "Fine"]
 DISCIPLINES = ["Architectural", "Structural", "Mechanical", "Electrical",
                "Plumbing", "Coordination"]
 
+DETAIL_LABELS = {"Coarse": u"粗略", "Medium": u"中等", "Fine": u"精细"}
+DISCIPLINE_LABELS = {"Architectural": u"建筑", "Structural": u"结构", "Mechanical": u"机械",
+                     "Electrical": u"电气", "Plumbing": u"卫浴", "Coordination": u"协调"}
+TYPE_LABELS = {"FloorPlan": u"楼层平面", "CeilingPlan": u"天花平面", "EngineeringPlan": u"结构平面",
+               "AreaPlan": u"面积平面", "Elevation": u"立面", "Section": u"剖面", "Detail": u"详图",
+               "ThreeD": u"三维视图", "DraftingView": u"绘图视图", "Legend": u"图例", "Schedule": u"明细表",
+               "PanelSchedule": u"配电盘明细表", "ColumnSchedule": u"柱明细表", "Walkthrough": u"漫游",
+               "Rendering": u"渲染", "Report": u"报告", "CostReport": u"成本报告", "LoadsReport": u"负荷报告",
+               "PresureLossReport": u"压力损失报告", "SystemsAnalysisReport": u"系统分析报告"}
+
+
+def label(table, key):
+    """英文枚举名对应的中文；表里没有就原样给。"""
+    return table.get(key, key)
+
+
+def key_of(table, text):
+    for key, value in table.items():
+        if value == text:
+            return key
+    return text
+
+
+def type_label(v):
+    return label(TYPE_LABELS, view_type_name(v))
+
+
 # View types that are really UI scaffolding, not user drawing views.
 _SKIP_TYPES = set([
     DB.ViewType.ProjectBrowser, DB.ViewType.SystemBrowser,
@@ -202,15 +229,30 @@ def param_label(doc, eid):
         return "param"
 
 
+_BIP_NAMES = {}
+
+
 def _bip_label(value):
-    # map the negative id back to the BuiltInParameter name
-    for name in dir(DB.BuiltInParameter):
-        try:
-            if eidv(DB.ElementId(getattr(DB.BuiltInParameter, name))) == value:
-                return name
-        except Exception:
-            continue
-    return "param {0}".format(value)
+    # map the negative id back to the BuiltInParameter name（整张表只扫一次，以前每个参数扫一遍，很慢）
+    if not _BIP_NAMES:
+        for name in dir(DB.BuiltInParameter):
+            try:
+                _BIP_NAMES.setdefault(eidv(DB.ElementId(getattr(DB.BuiltInParameter, name))), name)
+            except Exception:
+                continue
+    return _BIP_NAMES.get(value, "param {0}".format(value))
+
+
+def display_label(doc, eid):
+    """窗口里给人看的参数名（内置参数用 Revit 的中文名）；导出 JSON 仍用 param_label。"""
+    try:
+        if eidv(eid) < 0:
+            import System
+            bip = System.Enum.Parse(DB.BuiltInParameter, param_label(doc, eid))
+            return DB.LabelUtils.GetLabelFor(bip)
+    except Exception:
+        pass
+    return param_label(doc, eid)
 
 
 # ---------------------------------------------------------------------------
@@ -331,12 +373,12 @@ def match_categories(source_categories, target_names):
 def merge_report(name, matched_params, unmatched_params,
                  applied_cats, missing_cats):
     """One human-readable import line per template."""
-    bits = ["'{0}': {1} params, {2} categories".format(
+    bits = [u"「{0}」：{1} 个参数，{2} 个类别".format(
         name, len(matched_params), len(applied_cats))]
     if unmatched_params:
-        bits.append("{0} param(s) skipped ({1})".format(
+        bits.append(u"{0} 个参数对不上（{1}）".format(
             len(unmatched_params), ", ".join(unmatched_params[:4])))
     if missing_cats:
-        bits.append("{0} category(ies) not in this model".format(
+        bits.append(u"{0} 个类别本模型没有".format(
             len(missing_cats)))
-    return "; ".join(bits)
+    return u"；".join(bits)
