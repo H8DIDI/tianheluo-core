@@ -12,6 +12,25 @@ public class StudFrameCommand : KitCommand
     private sealed class Bar { public string Kind = ""; public string Size = ""; public double Len; public Solid S = null!; }
 
     internal override void Run(Ctx c) { _c = c; _d = c.Doc; int m = Menu.Show(Title, "给什么布龙骨？重复运行会先删掉上次给同一构件布的。", "隔墙（避开门窗洞口）", "吊顶（主龙骨、次龙骨、吊杆）", "删除选中墙、吊顶上的龙骨"); if (m == 0) Walls(); else if (m == 1) Ceil(); else if (m == 2) { var es = c.SelectedOrPick(e => e is Wall or Ceiling, "墙、吊顶"); int n = 0; c.Tx(Title, () => { foreach (var e in es) n += K.DeleteMarked(_d, Mark(e)); }); c.Done($"删了 {n} 组龙骨。"); } }
+    private static readonly Clip[] Clips =
+    {
+        new Clip("隔墙布龙骨", "选直墙，填间距，门窗洞口自动避开。", (s, t) =>
+        {
+            s.Frame(Stage.Gray, 20, 18, 190, 90); s.Frame(Stage.Ink, 110, 56, 40, 52);
+            float k = Stage.Ease(t, 0.35f, 0.8f);
+            foreach (var x in new[] { 24, 52, 80, 106, 154, 180, 204 }) if (k > 0) s.Box(Stage.Blue, x, 108 - 90 * k, 4, 90 * k);
+            if (k > 0.9f) s.Box(Stage.Blue, 110, 50, 40, 4);
+            s.Text("下料长度表", 244, 62, Stage.Mute, 10); s.Done(t);
+        }),
+        new Clip("吊顶布龙骨", "选平吊顶，主龙骨、次龙骨、吊杆一次布好。", (s, t) =>
+        {
+            s.Frame(Stage.Ink, 40, 18, 200, 92);
+            for (int i = 0; i < 6; i++) if (t > 0.2f + i * 0.06f) s.Box(Stage.Gray, 56 + i * 33, 20, 4, 88);
+            for (int i = 0; i < 3; i++) if (t > 0.6f + i * 0.07f) s.Box(Stage.Blue, 42, 36 + i * 28, 196, 5);
+            s.Done(t);
+        }),
+    };
+
     private static string Mark(Element e) => $"{Tag} {e.Id.V()}（";
 
     /// <summary>方盒：中心线 a→b，u 是截面宽方向。cu 为真时做成 U 形薄壁。</summary>
@@ -32,7 +51,7 @@ public class StudFrameCommand : KitCommand
     private void Walls()
     {
         var ws = _c.SelectedOrPick(e => e is Wall w && w.WallType.Kind == WallKind.Basic && w.Location is LocationCurve { Curve: Line }, "直墙").Cast<Wall>().ToList();
-        var a = new Ask(Title, $"{ws.Count} 道墙。龙骨布在墙厚中间，只按间距排，规格和间距要按你们的做法填。", "stud-frame-wall").Num("w", "竖龙骨宽（沿墙厚）mm", 75, 10).Num("f", "竖龙骨翼缘（沿墙长）mm", 45, 5).Num("t", "壁厚 mm", 0.6, 0.3).Num("s", "竖龙骨间距 mm", 400, 100).Num("th", "天地龙骨翼缘高 mm", 40, 5).Num("br", "穿心龙骨竖向间距 mm（0 表示不要）", 1200, 0).Bool("solid", "画成实心方料（木龙骨，或想让模型轻一些）", false).Preview(x => StudPreview.Wall(x.N("w"), x.N("f"), x.N("t"), x.N("s"), x.N("th"), x.N("br"), x.B("solid"))); if (!a.Show()) return;
+        var a = new Ask(Title, $"{ws.Count} 道墙。龙骨布在墙厚中间，只按间距排，规格和间距要按你们的做法填。", "stud-frame-wall").Num("w", "竖龙骨宽（沿墙厚）mm", 75, 10).Num("f", "竖龙骨翼缘（沿墙长）mm", 45, 5).Num("t", "壁厚 mm", 0.6, 0.3).Num("s", "竖龙骨间距 mm", 400, 100).Num("th", "天地龙骨翼缘高 mm", 40, 5).Num("br", "穿心龙骨竖向间距 mm（0 表示不要）", 1200, 0).Bool("solid", "画成实心方料（木龙骨，或想让模型轻一些）", false).Preview(x => StudPreview.Wall(x.N("w"), x.N("f"), x.N("t"), x.N("s"), x.N("th"), x.N("br"), x.B("solid"))); a.OkText = "布置龙骨"; if (!a.Help(Clips).Show()) return;
         double W = K.Ft(a.N("w")), F = K.Ft(a.N("f")), T = K.Ft(a.N("t")), H = K.Ft(a.N("th")); bool cu = !a.B("solid"); var got = new List<(Element, List<Bar>)>(); var fail = new List<string>(); string z1 = $"{a.N("w"):0.#}×{a.N("f"):0.#}×{a.N("t"):0.##}", z2 = $"{a.N("w"):0.#}×{a.N("th"):0.#}×{a.N("t"):0.##}";
         foreach (var w in ws)
             try
@@ -61,7 +80,7 @@ public class StudFrameCommand : KitCommand
 
     private void Ceil()
     {
-        var cs = _c.SelectedOrPick(e => e is Ceiling, "吊顶"); var a = new Ask(Title, $"{cs.Count} 块吊顶。次龙骨贴在面板背面，主龙骨在次龙骨上面，和次龙骨垂直。只处理平吊顶。", "stud-frame-ceil").Num("s2", "次龙骨间距 mm", 400, 100).Num("w2", "次龙骨宽 mm", 50, 5).Num("h2", "次龙骨高 mm", 19, 5).Num("s1", "主龙骨间距 mm", 1000, 200).Num("w1", "主龙骨宽 mm", 15, 5).Num("h1", "主龙骨高 mm", 50, 5).Num("e1", "主龙骨离边 mm", 200, 0).Num("sr", "吊杆间距 mm（0 表示不要）", 1000, 0).Num("rod", "吊杆长 mm（到结构底，找不到板时用）", 500, 50).Num("dr", "吊杆直径 mm", 8, 4).Choice("dir", "次龙骨方向", new[] { "平行长边", "平行短边" }).Preview(x => StudPreview.Ceil(x.N("s2"), x.N("w2"), x.N("h2"), x.N("s1"), x.N("w1"), x.N("h1"), x.N("e1"), x.N("sr"), x.N("rod"), x.N("dr"), x.I("dir") == 0)); if (!a.Show()) return;
+        var cs = _c.SelectedOrPick(e => e is Ceiling, "吊顶"); var a = new Ask(Title, $"{cs.Count} 块吊顶。次龙骨贴在面板背面，主龙骨在次龙骨上面，和次龙骨垂直。只处理平吊顶。", "stud-frame-ceil").Num("s2", "次龙骨间距 mm", 400, 100).Num("w2", "次龙骨宽 mm", 50, 5).Num("h2", "次龙骨高 mm", 19, 5).Num("s1", "主龙骨间距 mm", 1000, 200).Num("w1", "主龙骨宽 mm", 15, 5).Num("h1", "主龙骨高 mm", 50, 5).Num("e1", "主龙骨离边 mm", 200, 0).Num("sr", "吊杆间距 mm（0 表示不要）", 1000, 0).Num("rod", "吊杆长 mm（到结构底，找不到板时用）", 500, 50).Num("dr", "吊杆直径 mm", 8, 4).Choice("dir", "次龙骨方向", new[] { "平行长边", "平行短边" }).Preview(x => StudPreview.Ceil(x.N("s2"), x.N("w2"), x.N("h2"), x.N("s1"), x.N("w1"), x.N("h1"), x.N("e1"), x.N("sr"), x.N("rod"), x.N("dr"), x.I("dir") == 0)); a.OkText = "布置龙骨"; if (!a.Help(Clips).Show()) return;
         var got = new List<(Element, List<Bar>)>(); var fail = new List<string>(); var slabs = _c.Cat(BuiltInCategory.OST_Floors).Select(e => (B: e.get_BoundingBox(null), E: e)).Where(x => x.B != null).ToList();
         foreach (var c in cs)
             try
