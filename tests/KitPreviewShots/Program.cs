@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using KaifaTools.BankBuild;
 using KaifaTools.Cable3d;
 using KaifaTools.Kit;
+using KaifaTools.MepClash;
 using KaifaTools.MepOptimize;
 using KaifaTools.PitEarth;
 using KaifaTools.StairQuick;
@@ -51,7 +52,21 @@ internal static class Program
         Window("window0", TrussAsk()); var (rs, ss) = MepData(); Window("window-mep", OptAsk.Make("管综自动优化", "选了 7 根横管，附近还有 0 根没选中的管线、2 个梁柱板和管件设备当障碍（含链接）。只上下翻弯，不改平面位置。").Preview(a => { var sv = new Solver(rs, ss, OptAsk.Get(a)); return OptPreview.Make(sv, sv.Go(), a.I("view") == 1); }));
         Window("howto", HowTo.Make("示例工具", DemoClips()), f => { var d = All(f).OfType<DemoBox>().First(); d.Still = 0.75f; });
         var help = OptAsk.Make("管综自动优化", "带「怎么用」按钮。").Help(DemoClips()); Window("window-help", help);
+        Window("clash", ClashWin()); Window("clash-empty", ClashWin(false)); Window("clash-set", ClashOpt.Window());
+        foreach (var i in Enumerable.Range(0, ClashClips.All.Length)) Window("clash-howto" + i, HowTo.Make("管线碰撞检查", ClashClips.All.Skip(i).Take(1).ToArray()), f => All(f).OfType<DemoBox>().First().Still = 0.75f);
         Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
+    }
+
+    /// <summary>碰撞检查窗口，放几行样例。</summary>
+    private static Form ClashWin(bool rows = true)
+    {
+        var v = new ClashView(); var f = new Form { Text = "管线碰撞检查", Font = Ui.Font, ClientSize = new Size(ClashView.W, ClashView.H + 40) };
+        var bar = new Label { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(6, 4, 6, 4), Text = rows ? "查了 1286 根，14 处碰撞，其中 5 处以前勾过「处理过」。用时 8.4 秒。双击一行去图上看。" : "选好查哪些、和谁碰，点「开始检查」。只看不改模型。" };
+        f.Controls.Add(v); f.Controls.Add(bar); v.BringToFront();
+        if (rows) for (int i = 0; i < 14; i++) v.Table.Items.Add(new ClashRow { A = 38210 + i, B = 40100 + i * 7, AText = i % 3 == 0 ? $"风管 SF-{i} 矩形风管 800x320（{38210 + i}）" : $"管道 ZP-{i} 镀锌钢管 DN{65 + i * 5}（{38210 + i}）", BText = i % 4 == 1 ? $"结构框架 300 x 700mm（{40100 + i * 7}）" : i % 4 == 3 ? $"基本墙 内墙 200mm（{40100 + i * 7}）" : $"电缆桥架 强电 400x100（{40100 + i * 7}）", Kind = i % 4 == 1 ? "frame" : i % 4 == 3 ? "wall" : "mep", Level = i < 8 ? "F1" : "B1", Deep = 18 + i * 23 % 170, Link = i % 4 == 1 ? "结构.rvt" : "", Done = i % 3 == 0 });
+        if (rows) { v.Table.Refill(); v.Ready(true); } Look.Apply(f);
+        foreach (var g in All(f).OfType<DataGridView>()) g.ColumnHeadersDefaultCellStyle.Font = g.DefaultCellStyle.Font = Ui.Font;   // mono 不会自己取窗口字体
+        return f;
     }
 
     private static void Shot(string name, Func<Scene> f)
