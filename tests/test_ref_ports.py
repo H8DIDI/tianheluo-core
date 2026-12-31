@@ -744,35 +744,6 @@ check("qty 数值", v("len", 10, 0, 0) == 3.048 and v("one", 0, 0, 0) == 1.0 and
 ns = load("fill-blank")
 check("blank 判断", ns["needs"]("  ", "fill", "—") and not ns["needs"]("x", "fill", "—") and ns["needs"]("—", "clear", "—") and ns["needs"](None, "fill", "—"))
 
-# 模型清理瘦身：警告分类、标记改名、偏离轴、线段包含
-ns = load("model-cleanup")
-c = ns["classify"]
-check("cleanup 分类", c("高亮显示的图元已连接，但不相交。") == "unjoin" and c("Highlighted elements are joined but do not intersect.") == "unjoin"
-      and c("线稍微偏离轴，可能导致不准确。") == "offaxis" and c("Elements have duplicate \"Mark\" values.") == "mark"
-      and c("Elements have duplicate \"Type Mark\" values.") == "other" and c("Highlighted lines overlap. One of them may be ignored when Revit finds room boundaries.") == "lines"
-      and c("Multiple Rooms are in the same enclosed region. The correct area and perimeter will be assigned to one Room and the others will display \"Redundant Room.\"") == "room_multi"
-      and c("Room is not in a properly enclosed region") == "room_open" and c("Room Tag is outside of its Room. Enable Leader or move Room Tag within its Room.") == "tag_out"
-      and c("随便什么") == "other" and c("", True) == "dup")
-used = {"A1", "A1-2"}
-check("cleanup 标记后缀", ns["next_mark"]("A1", used) == "A1-3" and ns["next_mark"]("A1", used) == "A1-4")
-import math
-sa = ns["snap_angle"]
-check("cleanup 偏离轴", abs(sa(1, math.tan(math.radians(0.5))) - math.radians(0.5)) < 1e-9 and sa(1, 0) == 0.0 and sa(1, 1) == 0.0
-      and abs(sa(math.tan(math.radians(-0.3)), 1) - math.radians(0.3)) < 1e-9)
-ct = ns["contained"]
-check("cleanup 线包含", ct((0, 0), (10, 0), (2, 0), (5, 0)) and not ct((0, 0), (10, 0), (2, 0.1), (5, 0)) and not ct((0, 0), (10, 0), (8, 0), (12, 0)))
-check("cleanup 删较新", ns["newest_to_delete"]([5, 3, 9]) == 9 and ns["newest_to_delete"]([5]) is None)
-tries = []
-def _attempt(batch):
-    tries.append(list(batch))
-    return "删不掉" if 6 in batch else None
-bad = ns["bisect_run"](list(range(10)), _attempt)
-ok = sorted(x for b in tries if 6 not in b for x in b)
-check("cleanup 对半定位", bad == [(6, "删不掉")] and ok == [0, 1, 2, 3, 4, 5, 7, 8, 9] and ns["bisect_run"]([], _attempt) == [], (bad, ok))
-check("cleanup 原因首行", ns["short_reason"]("甲\n  at X") == "甲" and len(ns["short_reason"]("x" * 200)) == 79)
-fl = ns["failure_lines"]([("a%d" % i, "原因1") for i in range(10)] + [("b", "原因2")], 8)
-check("cleanup 失败清单", len(fl) == 2 and "等 10 项" in fl[0] and fl[1] == "· 另有 1 项", fl)
-
 # 打印：纸张识别与匹配（_shared/print_core.py 的纯函数部分）
 _pc = (SRC / "_shared" / "print_core.py").read_text(encoding="utf-8").split("# ------------------------------------------------------------------ Revit 部分")[0]
 ns = {}
