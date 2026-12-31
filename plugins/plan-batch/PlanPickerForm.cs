@@ -94,6 +94,7 @@ public sealed class PlanPickerForm : Form
         Controls.Add(_cancel);
         AcceptButton = _ok;
         CancelButton = _cancel;
+        KaifaTools.Kit.Look.Apply(this);
 
         _ok.Click += (_, _) => Confirm();
         _cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
