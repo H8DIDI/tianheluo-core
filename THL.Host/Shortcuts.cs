@@ -43,7 +43,7 @@ public static class Shortcuts
         ("quantity-export", "KXTL"),
         ("model-cleanup", "MXQL"),
         ("cmd-search", "MLSS"),
-        ("desk-cat", "GWM"),
+        ("desk-cat", "GWXY"),
         ("news-nook", "JRCC"),
         ("desk-pulse", "GWC"),
         ("task-hud", "DSDB"),
