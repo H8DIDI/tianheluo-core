@@ -160,6 +160,7 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/scene3d.py
 # @include _shared/view3d.py
 # @include _shared/ui_kit.py
@@ -235,7 +236,13 @@ class MainForm(WF.Form):
         self.k.Checked = self.k.Enabled = can_plan
         self.k.Location, self.k.Size = SD.Point(12, 238), SD.Size(500, 24)
         self.Controls.Add(self.k)
+        self.k_xlsx = WF.CheckBox()
+        self.k_xlsx.Text = "画完顺便导出用量 Excel"
+        self.k_xlsx.Checked = bool(cfg.get("导出Excel", False))
+        self.k_xlsx.Location, self.k_xlsx.Size = SD.Point(12, 260), SD.Size(290, 24)
+        self.Controls.Add(self.k_xlsx)
         ui_btn(self, "计算并预览", 316, 282, 120, 32, cb=self.run)
+        lk_help(self, TITLE, _clips(), 12, 286, 78, 28)
         ui_btn(self, "关闭", 446, 282, 100, 32, cb=self.Close)
 
     def run(self):
@@ -248,6 +255,7 @@ class MainForm(WF.Form):
             return
         self.cfg.update(v)
         self.cfg["比例"] = int(v["比例"])
+        self.cfg["导出Excel"] = bool(self.k_xlsx.Checked)
         for k in self.cb:
             self.cfg[k] = "%s" % self.cb[k].SelectedItem
         self.ok = True
@@ -274,6 +282,21 @@ def note(r, cfg):
          "整砖 %d 块，切砖 %d 块，折合整砖 %d 块，损耗 %.1f%%" % (r["full"], r["cut"], r["need"], r["loss"])]
     s += ["%d 号  %d×%d%s：%d 块" % (n, q[0], q[1], " 异形" if q[2] else "", c) for q, (n, c) in sorted(r["specs"].items(), key=lambda z: z[1][0])]
     return "\n".join(s)
+
+
+def _clip_tile(s, t):
+    s.Frame(s.Ink, 24, 18, 160, 96)
+    n = int(s.Ease(t, 0.45, 0.85) * 15)
+    for i in range(n):
+        s.Box(s.Blue, 27 + (i % 5) * 31, 21 + (i // 5) * 31, 29, 29)
+    s.Button(u'计算并预览', 196, 56, 76, 0.3 < t < 0.45)
+    s.Mouse(t, 0, 130, 118, 0.3, 234, 66)
+    s.Click(t, 0.34, 234, 66)
+    s.Done(t)
+
+
+def _clips():
+    return [lk_clip(u'选面就排', u'先选墙面或楼板面，填砖的大小和起铺方式，看过预览再画。', _clip_tile)]
 
 
 def main(picked=None):
@@ -356,8 +379,7 @@ def main(picked=None):
     except Exception:
         forms.alert("画图失败，已回滚：\n%s" % traceback.format_exc()[-1500:], title=TITLE)
         return
-    where = "当前平面" if v is None else "绘图视图「%s」" % v.Name + ("和当前平面" if in_plan else "")
-    if forms.alert("排版图已画在%s。\n要导出用砖量 Excel 吗？" % where, title=TITLE, yes=True, no=True):
+    if cfg.get("导出Excel"):
         path = forms.save_file(file_ext='xlsx', default_name="墙地砖用量.xlsx", title=TITLE)
         if path:
             a = [["面", "净面积 m²", "整砖", "切砖", "折合整砖", "损耗 %"]] + [[r["name"], round(r["area"], 3), r["full"], r["cut"], r["need"], round(r["loss"], 1)] for r in res]

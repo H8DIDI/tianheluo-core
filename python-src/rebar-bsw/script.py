@@ -376,6 +376,7 @@ from System.Collections.Generic import List
 # @include _shared/compat.py
 # @include _shared/compat2020.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/scene3d.py
 # @include _shared/view3d.py
 # @include _shared/settings_ui.py

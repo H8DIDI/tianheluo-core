@@ -86,6 +86,7 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/ui_kit.py
 # @include _shared/xlsx_lite.py
 # @include _shared/arch_rvt.py
@@ -341,7 +342,13 @@ class MainForm(WF.Form):
         self.k_param.Location = SD.Point(672, 550)
         self.k_param.Size = SD.Size(220, 24)
         self.Controls.Add(self.k_param)
+        self.k_xlsx = WF.CheckBox()
+        self.k_xlsx.Text = "生成完顺便导出工程量 Excel"
+        self.k_xlsx.Checked = bool(cfg.get("导出Excel", False))
+        self.k_xlsx.Location, self.k_xlsx.Size = SD.Point(110, 598), SD.Size(240, 24)
+        self.Controls.Add(self.k_xlsx)
         ui_btn(self, "预览并生成…", 740, 594, 130, 32, cb=self.run)
+        lk_help(self, TITLE, _clips(), 12, 596, 78, 28)
         ui_btn(self, "关闭", 884, 594, 100, 32, cb=self.Close)
         self.c_scope.SelectedIndexChanged += lambda s, e: self.fill()
         self.c_scope.SelectedIndex = 0
@@ -386,6 +393,7 @@ class MainForm(WF.Form):
             forms.alert("高度要填数字。", title=TITLE)
             return
         self.cfg["写房间参数"] = self.k_param.Checked
+        self.cfg["导出Excel"] = bool(self.k_xlsx.Checked)
         jobs = [(r, self.cfg["做法"][it.Tag[0]]) for it in self.lv.Items if it.Checked and self.cfg["做法"].get(it.Tag[0])
                 for r in it.Tag[1]]
         if not jobs:
@@ -419,6 +427,25 @@ def resolve(part, text, cache):
                 raise Exception("项目里没有类型「%s」，请重新指定做法" % text)
             cache[k] = hit[0]
     return cache[k]
+
+
+def _clip_room(s, t):
+    for i, name in enumerate((u'办公室', u'走廊', u'卫生间')):
+        s.Row(i, name, t > 0.25 + i * 0.08, False, 16, 130, 16)
+    s.Button(u'用到勾选的房间', 16, 90, 110, 0.55 < t < 0.68)
+    k = s.Ease(t, 0.68, 0.84)
+    s.Frame(s.Ink, 170, 16, 90, 90)
+    if k > 0:
+        s.Box(s.Blue, 172, 94, 86 * k, 10)
+        s.Box(s.Gray, 172, 18, 8, 76 * k)
+        s.Box(s.Gray, 250, 18, 8, 76 * k)
+    s.Mouse(t, 0, 150, 118, 0.25, 30, 26, 0.45, 30, 66, 0.55, 70, 102)
+    s.Click(t, 0.58, 70, 102)
+    s.Done(t)
+
+
+def _clips():
+    return [lk_clip(u'勾房间，选做法', u'勾房间、选地面墙面的做法、点「用到勾选的房间」，再预览生成。', _clip_room)]
 
 
 def main():
@@ -479,13 +506,12 @@ def main():
         msg += "\n\n%d 段面层没能和原墙连接，那里的门窗洞要手动处理。" % nj
     if errs:
         msg += "\n\n没生成的房间：\n" + "\n".join(errs[:10])
-    if rec and forms.alert(msg + "\n\n要导出工程量 Excel 吗？", title=TITLE, yes=True, no=True):
+    forms.alert(msg, title=TITLE)
+    if rec and cfg.get("导出Excel"):
         path = forms.save_file(file_ext='xlsx', default_name="房间装修面层工程量.xlsx", title=TITLE)
         if path:
             sm = [["部位", "类型", "面积 m²", "长度 m"]] + [[p, tn, round(v[0], 2), round(v[1], 2)] for (p, tn), v in sorted(tot.items())]
             xlsx_write(path, [("汇总", sm, {"widths": [12, 30, 12, 12]}), ("明细", rows, {"widths": [22, 12, 30, 12, 12, 14]})])
-    elif not rec:
-        forms.alert(msg, title=TITLE)
 
 
 if __name__ == "__main__":

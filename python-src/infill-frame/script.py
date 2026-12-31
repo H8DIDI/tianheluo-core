@@ -172,6 +172,7 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/scene3d.py
 # @include _shared/view3d.py
 # @include _shared/ui_kit.py
@@ -402,6 +403,7 @@ class MainForm(WF.Form):
             self.k[k] = c
         ui_lbl(self, "默认值是常见做法，出图前请对照本项目的结构说明和图集。只布置构件，不配钢筋。", 12, 504, 736, 36)
         ui_btn(self, "计算并预览…", 500, 572, 130, 32, cb=self.run)
+        lk_help(self, TITLE, _clips(), 12, 574, 78, 28)
         ui_btn(self, "关闭", 640, 572, 108, 32, cb=self.Close)
 
     def more(self, combo, fams, bic, what):
@@ -511,6 +513,25 @@ def place(d, part, cbase, bbase):
             DB.Structure.StructuralFramingUtils.DisallowJoinAtEnd(e, i)
     ar_mark(e, "%s%d:%s" % (MARK, thl_eid(w.Id), NAMES[kind]))
     return e
+
+
+def _clip_infill(s, t):
+    s.Frame(s.Ink, 20, 24, 170, 84)
+    s.Frame(s.Mute, 112, 58, 40, 50)
+    k = s.Ease(t, 0.45, 0.8)
+    if k > 0:
+        for x in (20, 70, 182):
+            s.Box(s.Blue, x, 108 - 84 * k, 8, 84 * k)
+        s.Box(s.Blue, 20, 66, 90 * k, 5)
+        s.Box(s.Blue, 104, 52, 56 * k, 6)
+    s.Button(u'计算并预览', 200, 56, 74, 0.3 < t < 0.45)
+    s.Mouse(t, 0, 130, 118, 0.3, 236, 66)
+    s.Click(t, 0.34, 236, 66)
+    s.Done(t)
+
+
+def _clips():
+    return [lk_clip(u'一次布好柱和梁', u'勾墙类型、按本项目说明填间距，预览没问题再生成构造柱、圈梁、过梁。', _clip_infill)]
 
 
 def main():

@@ -164,6 +164,7 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/scene3d.py
 # @include _shared/view3d.py
 # @include _shared/ui_kit.py
@@ -209,7 +210,13 @@ class MainForm(WF.Form):
             self.t[k] = ui_text(self, "%g" % cfg[k], x + 192, y, 64)
         self.c.SelectedIndexChanged += lambda s, e: self.use()
         ui_lbl(self, "上下皮搭接按不小于块长的 1/3 检查。先做好二次结构再排砖：构造柱、过梁扣减了墙体，排砖才会避开它们。", 12, 204, 536, 44)
+        self.k_xlsx = WF.CheckBox()
+        self.k_xlsx.Text = "画完顺便导出用量 Excel"
+        self.k_xlsx.Checked = bool(cfg.get("导出Excel", False))
+        self.k_xlsx.Location, self.k_xlsx.Size = SD.Point(12, 252), SD.Size(400, 24)
+        self.Controls.Add(self.k_xlsx)
         ui_btn(self, "计算并预览", 316, 282, 120, 32, cb=self.run)
+        lk_help(self, TITLE, _clips(), 12, 284, 78, 28)
         ui_btn(self, "关闭", 446, 282, 100, 32, cb=self.Close)
 
     def use(self):
@@ -230,6 +237,7 @@ class MainForm(WF.Form):
             v["斜砌最小"] = 0.0
         self.cfg.update(v)
         self.cfg["比例"] = int(v["比例"])
+        self.cfg["导出Excel"] = bool(self.k_xlsx.Checked)
         self.ok = True
         self.Close()
 
@@ -275,6 +283,24 @@ def draw(view, res, cfg):
         pen.text(X, -14 * k, "\n".join(note))
         X += r["L"] + 60 * k
     return pen.lines
+
+
+def _clip_brick(s, t):
+    s.Frame(s.Ink, 24, 18, 160, 96)
+    n = int(s.Ease(t, 0.45, 0.85) * 20)
+    for i in range(n):
+        row, col = i // 4, i % 4
+        off = 16 if row % 2 else 0
+        x = 26 + col * 40 - off
+        s.Box(s.Blue, max(26, x), 94 - row * 18, 38 - max(0, 26 - x), 16)
+    s.Button(u'计算并预览', 196, 56, 76, 0.3 < t < 0.45)
+    s.Mouse(t, 0, 130, 118, 0.3, 234, 66)
+    s.Click(t, 0.34, 234, 66)
+    s.Done(t)
+
+
+def _clips():
+    return [lk_clip(u'选墙就排', u'先选中直墙再点插件，看过预览才画，不改墙体。', _clip_brick)]
 
 
 def main():
@@ -327,7 +353,7 @@ def main():
     except Exception:
         forms.alert("画图失败，已回滚：\n%s" % traceback.format_exc()[-1500:], title=TITLE)
         return
-    if forms.alert("排砖图已画在绘图视图「%s」。\n要导出用砖量 Excel 吗？" % v.Name, title=TITLE, yes=True, no=True):
+    if cfg.get("导出Excel"):
         path = forms.save_file(file_ext='xlsx', default_name="砌体用砖量.xlsx", title=TITLE)
         if path:
             a = [["墙", "构件 ID", "长 mm", "高 mm", "厚 mm", "整砖", "切砖", "折合整块", "砌块体积 m³", "导墙 m³", "顶部斜砌 m³", "搭接不足处"]]
