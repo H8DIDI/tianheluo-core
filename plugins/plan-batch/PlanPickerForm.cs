@@ -62,9 +62,9 @@ public sealed class PlanPickerForm : Form
         ViewTypeNames = viewTypes;
         LevelNames = levels;
         _existing = new HashSet<string>(existingViewNames ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
-        _types = new PickerColumn("types", "楼层平面类型", "选择平面视图类型（可多选）", viewTypes,
+        _types = new PickerColumn("types", "楼层平面类型", "可多选，按住 Shift 点可连选", viewTypes,
             remembered?.Templates ?? Array.Empty<string>(), searchable: true, _tips);
-        _levels = new PickerColumn("levels", "标高", "选择标高（可多选）", levels,
+        _levels = new PickerColumn("levels", "标高", "可多选，按住 Shift 点可连选", levels,
             remembered?.Levels ?? Array.Empty<string>(), searchable: false, _tips);
 
         Text = "批量生成平面图";
@@ -265,6 +265,7 @@ public sealed class PlanPickerForm : Form
         private readonly Button _none = new() { Text = "全不选", Size = new Size(S(90), S(30)), FlatStyle = FlatStyle.Flat };
         private TextBox? _search;
         private bool _syncing;
+        private int _anchor = -1;                    // last ticked list row, for Shift+click
         private string _filter = "";
 
         public PickerColumn(string key, string title, string hint, IReadOnlyList<string> names,
@@ -362,6 +363,7 @@ public sealed class PlanPickerForm : Form
         private void Rebuild()
         {
             _syncing = true;
+            _anchor = -1;
             _list.BeginUpdate();
             _list.Items.Clear();
             _shown.Clear();
@@ -385,7 +387,21 @@ public sealed class PlanPickerForm : Form
         private void OnItemCheck(object? sender, ItemCheckEventArgs e)
         {
             if (_syncing || e.Index < 0 || e.Index >= _shown.Count) return;
-            _ticked[_shown[e.Index]] = e.NewValue == CheckState.Checked;
+            bool on = e.NewValue == CheckState.Checked;
+            _ticked[_shown[e.Index]] = on;
+            // Shift+click: everything between the last ticked row and this one follows it
+            if ((Control.ModifierKeys & Keys.Shift) != 0 && _anchor >= 0 && _anchor < _shown.Count)
+            {
+                _syncing = true;
+                for (int row = Math.Min(_anchor, e.Index); row <= Math.Max(_anchor, e.Index); row++)
+                {
+                    if (row == e.Index) continue;
+                    _ticked[_shown[row]] = on;
+                    _list.SetItemChecked(row, on);
+                }
+                _syncing = false;
+            }
+            _anchor = e.Index;
             UpdateLabels();
             Changed?.Invoke(this, EventArgs.Empty);
         }
