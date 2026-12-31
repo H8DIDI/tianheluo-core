@@ -144,6 +144,14 @@ internal sealed class Ask
                         var c = new CheckedListBox { CheckOnClick = true, IntegralHeight = false };
                         var on = new HashSet<string>(val.Split('|'));
                         foreach (var i in r.Items) c.Items.Add(i, val == "*" || on.Contains(i));
+                        // 按住 Shift 再点：中间一段跟着一起勾上或去掉
+                        int from = -1; bool busy = false;
+                        c.ItemCheck += (_, e) =>
+                        {
+                            if (busy || !c.Focused) return; bool shift = (Control.ModifierKeys & Keys.Shift) != 0; busy = true;
+                            if (shift && from >= 0) for (int i = Math.Min(from, e.Index); i <= Math.Max(from, e.Index); i++) if (i != e.Index) c.SetItemCheckState(i, e.NewValue);
+                            from = e.Index; busy = false;
+                        };
                         r.C = c; break;
                     }
                 default: r.C = new TextBox { Text = val }; break;
