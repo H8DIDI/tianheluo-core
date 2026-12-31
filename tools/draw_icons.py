@@ -20,7 +20,7 @@ def svg(ink, acc, warn, px, dark):
 def panel(dark):
     bg, fg = ("#14141A", "#E6E9EE") if dark else ("#FFFFFF", "#1D232B")
     cells = "".join(
-        f'<div class="c">{svg(i, a, w, 32, dark)}<span>{names.get(k, k)}</span>{svg(i, a, w, 16, dark)}</div>' for k, i, a, w in arts)
+        f'<div class="c">{svg(i, a, w, 32, dark)}<span>{names.get(k, k)}</span>{svg(i, a, w, 16, dark)}</div>' for k, i, a, w in arts if k in names)
     return f'<div class="p" style="background:{bg};color:{fg}">{cells}</div>'
 
 
