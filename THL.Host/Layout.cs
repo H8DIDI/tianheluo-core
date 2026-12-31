@@ -4,7 +4,7 @@ namespace THL.Host;
 /// 按用途分面板，小按钮三个一列堆叠；一个面板超过 6 个时，第 6 格是「更多 ▾」下拉。</summary>
 public static class Layout
 {
-    public const string Build = "建模", Edit = "修改", Look = "查看定位", Anno = "标注", Sheet = "出图",
+    public const string Build = "建模布置", Edit = "编辑修改", Look = "查看定位", Anno = "标注标记", Sheet = "视图出图",
         Check = "检查清理", Calc = "算量计算", Data = "参数数据", Share = "协同交付", Tools = "工位工具";
 
     /// <summary>面板按「在做什么」分，各专业一样；从左到右按建模的先后。</summary>

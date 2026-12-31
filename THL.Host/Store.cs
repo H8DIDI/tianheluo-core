@@ -152,6 +152,12 @@ public static class Store
         [JsonPropertyName("disabled")] public List<string> Disabled { get; set; } = new();
         /// <summary>已经自动装过一次的常用插件（见 Preset）；卸载后不会再装回来。</summary>
         [JsonPropertyName("presetDone")] public List<string> PresetDone { get; set; } = new();
+        /// <summary>已经自动停用过一次的旧插件（见 Preset.Merged）。</summary>
+        [JsonPropertyName("mergedDone")] public List<string> MergedDone { get; set; } = new();
+        /// <summary>设置里关掉的功能区面板。</summary>
+        [JsonPropertyName("hiddenPanels")] public List<string> HiddenPanels { get; set; } = new();
+        /// <summary>设置里关掉了默认快捷键（以后不再新增）。</summary>
+        [JsonPropertyName("noShortcuts")] public bool NoShortcuts { get; set; }
         /// <summary>平时处理的构件（见 Obj）；null 表示还没问过。决定默认装哪些插件。</summary>
         [JsonPropertyName("objects")] public List<string>? Objects { get; set; }
         /// <summary>插件 id → 功能区按钮编号。固定不变，快捷键才不会串到别的插件上。</summary>
@@ -849,6 +855,35 @@ public static class Store
             return map.TryGetValue(id, out var first) ? first : null;
         }
         return cached.TryGetValue(id, out var item) ? item : null;
+    }
+
+    /// <summary>功能区按钮上的名字：有短名用短名。</summary>
+    public static string RibbonName(Manifest m) => Preset.Short.TryGetValue(m.Id, out var s) ? s : DisplayName(m);
+
+    /// <summary>面板全开，按钮顺序回默认（下次启动生效）。</summary>
+    public static void ResetLayout() { var c = LoadConfig(); c.HiddenPanels.Clear(); c.Slots.Clear(); SaveConfig(c); }
+
+    public static void ExportSettings(string path) => File.WriteAllText(path, JsonSerializer.Serialize(LoadConfig(), Json));
+
+    /// <summary>只带进「个人偏好」的几项；服务器地址、按钮编号这些跟本机走，不从文件里读。</summary>
+    public static void ImportSettings(string path)
+    {
+        var from = JsonSerializer.Deserialize<Config>(File.ReadAllText(path), Json) ?? throw new InvalidDataException("不是天河落的设置文件");
+        var c = LoadConfig();
+        c.Objects = from.Objects; c.HiddenPanels = from.HiddenPanels ?? new(); c.NoShortcuts = from.NoShortcuts;
+        c.Disabled = from.Disabled ?? new(); c.Slots = from.Slots ?? new();
+        SaveConfig(c);
+    }
+
+    /// <summary>被新工具合并掉的旧插件停用一次（可在插件中心再打开）。</summary>
+    public static void RetireMerged(Action<string>? log = null)
+    {
+        var cfg = LoadConfig();
+        var enabled = List().Where(p => p.Enabled).Select(p => (p.Manifest.Id, p.Manifest.Version)).ToList();
+        var old = Preset.ToRetire(enabled, cfg.MergedDone);
+        if (old.Count == 0) return;
+        foreach (var id in old) { SetEnabled(id, false); log?.Invoke($"旧插件 {id} 已并进新工具，自动停用（插件中心里可再打开）。"); }
+        cfg = LoadConfig(); cfg.MergedDone.AddRange(old); SaveConfig(cfg);
     }
 
     /// <summary>显示用的名字：商店里改过名就用新名字，否则用插件包里的名字。</summary>

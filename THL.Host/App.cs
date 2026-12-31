@@ -155,6 +155,7 @@ public class App : IExternalApplication
     /// <summary>启动时按用途建面板（见 Layout）。Revit 的功能区建好后不能挪动，顺序改动下次启动生效。</summary>
     void BuildPanels(UIControlledApplication app, string? tab)
     {
+        try { Store.RetireMerged(Log); } catch (Exception ex) { Log("停用旧插件失败：" + ex.Message); }
         var installed = Store.List();
         var pending = Preset.Pending();
         var alive = installed.Select(i => i.Manifest.Id).Concat(pending.Select(i => i.Id)).ToList();
@@ -209,7 +210,7 @@ public class App : IExternalApplication
         var commandId = inMore
             ? $"CustomCtrl_%CustomCtrl_%CustomCtrl_%{TabName}%{panel}%THL_More_{panel}%{name}"
             : $"CustomCtrl_%CustomCtrl_%{TabName}%{panel}%{name}";
-        _shortcutButtons.Add(new Shortcuts.Button(id, commandId, Preset.Find(id)?.Name ?? Store.List().FirstOrDefault(p => p.Manifest.Id == id)?.Manifest.Name ?? id, TabName + ">" + panel));
+        _shortcutButtons.Add(new Shortcuts.Button(id, commandId, (Preset.Short.TryGetValue(id, out var s) ? s : Preset.Find(id)?.Name ?? Store.List().FirstOrDefault(p => p.Manifest.Id == id)?.Manifest.Name ?? id), TabName + ">" + panel));
     }
 
     /// <summary>给一个插件分配按钮类（每个插件编号固定）；名字和图标随后由 SyncRibbon 填。编号用完返回 null。
@@ -270,6 +271,7 @@ public class App : IExternalApplication
         if (_fresh == null) return;
         try
         {
+            Store.RetireMerged(Log);
             var installed = Store.List();
             var pending = Preset.Pending();
             Store.ReleaseMissingSlots(installed.Select(i => i.Manifest.Id).Concat(pending.Select(i => i.Id)));
@@ -297,6 +299,7 @@ public class App : IExternalApplication
                 catch (Exception ex) { Log($"功能区按钮（{kv.Key}）更新失败：{ex.GetType().Name}: {ex.Message}"); }   // 一个插件出错不影响后面的按钮
 
             var placed = new HashSet<string>();
+            var hidden = Store.LoadConfig().HiddenPanels;
             foreach (var (panel, ids, more, moreIds) in _panels)
             {
                 placed.UnionWith(ids); placed.UnionWith(moreIds);
@@ -304,7 +307,7 @@ public class App : IExternalApplication
                 {
                     bool anyMore = moreIds.Any(visible.Contains);
                     if (more != null) more.Visible = anyMore;
-                    panel.Visible = anyMore || ids.Any(visible.Contains);
+                    panel.Visible = !hidden.Contains(panel.Name) && (anyMore || ids.Any(visible.Contains));
                 }
                 catch { }
             }
@@ -315,7 +318,7 @@ public class App : IExternalApplication
 
     static void ConfigurePending(PushButton btn, Preset.Item item)
     {
-        btn.ItemText = item.Name;
+        btn.ItemText = Preset.Short.TryGetValue(item.Id, out var s) ? s : item.Name;
         btn.ToolTip = item.Name + "\n常用插件，正在后台下载；点一下会立即下载并运行。";
         try { var m = item.AsManifest(); btn.LargeImage = Icons.Generate(m, 32); btn.Image = Icons.Generate(m, 16); } catch { }
         btn.Visible = true;
@@ -326,10 +329,11 @@ public class App : IExternalApplication
         var name = Store.DisplayName(p.Manifest);
         var pitch = Store.PitchOf(p.Manifest.Id);
         var author = Store.AuthorOf(p.Manifest);
-        btn.ItemText = name;
+        btn.ItemText = Store.RibbonName(p.Manifest);
         // 提示第一行就是一句话看懂；附上作者；详细说明放到按住不放才出来的长说明里
         var tip = pitch?.Tip ?? (string.IsNullOrWhiteSpace(p.Manifest.Description) ? name : p.Manifest.Description);
         if (!string.IsNullOrWhiteSpace(author)) tip += $"\n作者：{author}";
+        if (btn.ItemText != name) tip = name + "\n" + tip;      // 按钮上是短名，提示里给全名
         btn.ToolTip = tip;
         if (pitch != null && !string.IsNullOrWhiteSpace(p.Manifest.Description)) btn.LongDescription = p.Manifest.Description;
         try { btn.LargeImage = Icons.ForPlugin(p, 32); btn.Image = Icons.ForPlugin(p, 16); } catch { }

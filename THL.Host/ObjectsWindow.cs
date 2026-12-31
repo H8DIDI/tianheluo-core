@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace THL.Host;
 
-/// <summary>设置里的「平时处理哪些构件」。从插件中心打开，只用深色底、蓝、灰白三种颜色。</summary>
+/// <summary>插件中心的「设置」：构件、功能区面板、快捷键、备份。从插件中心打开，只用深色底、蓝、灰白三种颜色。</summary>
 public static class ObjectsWindow
 {
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
@@ -35,6 +35,64 @@ public static class ObjectsWindow
         }
         panel.Children.Add(chips);
 
+        TextBlock Head(string text, string hint)
+        {
+            var t = new TextBlock { Foreground = mute, FontSize = 12, Margin = new Thickness(0, 12, 0, 8), TextWrapping = TextWrapping.Wrap };
+            t.Inlines.Add(new System.Windows.Documents.Run(text) { Foreground = fg, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            t.Inlines.Add("   " + hint);
+            return t;
+        }
+        var cfg = Store.LoadConfig();
+        panel.Children.Add(Head("功能区面板", "不用的面板点一下关掉，马上生效。"));
+        var tabs = new WrapPanel();
+        var panelBoxes = new List<(string Name, ToggleButton Box)>();
+        foreach (var title in Layout.Panels)
+        {
+            var box = new ToggleButton { Content = title, IsChecked = !cfg.HiddenPanels.Contains(title), Width = 92, Height = 30, Margin = new Thickness(0, 0, 8, 8), Template = Template(), Cursor = System.Windows.Input.Cursors.Hand };
+            void Paint() { bool on = box.IsChecked == true; box.Background = on ? blue : card; box.BorderBrush = on ? blue : line; box.Foreground = on ? Brushes.White : mute; }
+            box.Checked += (_, _) => Paint(); box.Unchecked += (_, _) => Paint(); Paint();
+            panelBoxes.Add((title, box)); tabs.Children.Add(box);
+        }
+        panel.Children.Add(tabs);
+
+        panel.Children.Add(Head("快捷键", "按钮名的拼音首字母；改键在 Revit「视图 → 用户界面 → 快捷键」。"));
+        var keys = new CheckBox { Content = "给常用插件自动配快捷键", IsChecked = !cfg.NoShortcuts, Foreground = fg };
+        panel.Children.Add(keys);
+        var names = Store.List().Where(p => p.Enabled).ToDictionary(p => p.Manifest.Id, p => Store.RibbonName(p.Manifest));
+        names[Shortcuts.Center] = "插件中心";
+        var table = new WrapPanel();
+        foreach (var (id, key) in Shortcuts.Defaults)
+            if (names.TryGetValue(id, out var name)) table.Children.Add(new TextBlock { Text = key.PadRight(7) + name, Width = 160, Foreground = fg, FontSize = 12, Margin = new Thickness(0, 2, 0, 2) });
+        panel.Children.Add(new Expander { Header = new TextBlock { Text = "看默认快捷键", Foreground = mute }, Content = table, Margin = new Thickness(0, 6, 0, 0) });
+
+        panel.Children.Add(Head("备份", "换电脑或带给同事用。"));
+        var tools = new StackPanel { Orientation = Orientation.Horizontal };
+        var note = new TextBlock { Foreground = mute, FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+        Button Tool(string text, Action act)
+        {
+            var b = new Button { Content = text, Width = 110, Height = 30, Margin = new Thickness(0, 0, 8, 0), Cursor = System.Windows.Input.Cursors.Hand, Background = card, BorderBrush = line, Foreground = fg, Template = Template(typeof(Button)) };
+            b.Click += (_, _) => { try { act(); } catch (Exception ex) { note.Text = "没做成：" + ex.Message; } };
+            tools.Children.Add(b); return b;
+        }
+        Tool("恢复默认布局", () => { Store.ResetLayout(); foreach (var (_, box) in panelBoxes) box.IsChecked = true; note.Text = "面板全部打开，按钮顺序下次启动 Revit 恢复默认。"; });
+        Tool("导出设置…", () =>
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "天河落设置.json", Filter = "设置文件|*.json" };
+            if (dialog.ShowDialog() == true) { Store.ExportSettings(dialog.FileName); note.Text = "已导出。"; }
+        });
+        Tool("导入设置…", () =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "设置文件|*.json" };
+            if (dialog.ShowDialog() != true) return;
+            Store.ImportSettings(dialog.FileName);
+            var now = Store.LoadConfig();
+            foreach (var (name, box) in boxes) box.IsChecked = (now.Objects ?? Preset.Guess()).Contains(name);
+            foreach (var (name, box) in panelBoxes) box.IsChecked = !now.HiddenPanels.Contains(name);
+            keys.IsChecked = !now.NoShortcuts;
+            note.Text = "已导入，点「好了」生效。";
+        });
+        panel.Children.Add(tools); panel.Children.Add(note);
+
         Button Make(string content, bool primary) => new()
         {
             Content = content, Width = 92, Height = 32, Margin = new Thickness(8, 0, 0, 0), Cursor = System.Windows.Input.Cursors.Hand,
@@ -48,13 +106,21 @@ public static class ObjectsWindow
 
         var win = new Window
         {
-            Title = "设置", Width = 532, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Background = bg, Content = panel,
+            Title = "设置", Width = 548, SizeToContent = SizeToContent.Height, MaxHeight = SystemParameters.WorkArea.Height - 40, ResizeMode = ResizeMode.NoResize, Background = bg,
+            Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel },
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = owner,
         };
         ok.Click += (_, _) => win.DialogResult = true;
 
         bool accepted = win.ShowDialog() == true;
-        if (accepted) Preset.Choose(boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Name));
+        if (accepted)
+        {
+            var save = Store.LoadConfig();
+            save.HiddenPanels = panelBoxes.Where(b => b.Box.IsChecked != true).Select(b => b.Name).ToList();
+            save.NoShortcuts = keys.IsChecked != true;
+            Store.SaveConfig(save);
+            Preset.Choose(boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Name));
+        }
         return accepted;
     }
 

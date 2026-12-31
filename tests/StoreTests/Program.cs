@@ -166,6 +166,14 @@ Check("4 个排成 2+2", Layout.Plan(Enumerable.Range(1, 4).Select(i => ("y" + i
 Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools && Preset.Items.All(i => !Store.DisplayName(i.AsManifest()).Contains("摸鱼")));
 
 // 快捷键
+// 合并掉的旧插件：新工具装着且版本够才停用，停用过的不再动
+var have = new List<(string, string)> { ("break-tool", "0.4.0"), ("mep-break", "0.1.4"), ("bank-break", "0.1.0"), ("mep-hop", "0.1.0") };
+Check("旧打断插件自动停用", Preset.ToRetire(have, new List<string>()).SequenceEqual(new[] { "mep-break", "bank-break" }));
+Check("用户又打开的不再停用", Preset.ToRetire(have, new List<string> { "mep-break" }).SequenceEqual(new[] { "bank-break" }));
+Check("旧版打断工具没有单点打断，先不停用", Preset.ToRetire(new List<(string, string)> { ("break-tool", "0.3.1"), ("mep-break", "0.1.4") }, new List<string>()).Count == 0);
+Check("功能区短名不超过五个字", Preset.Short.Values.All(v => v.Length <= 5) && Layout.Panels.All(v => v.Length == 4));
+Check("关掉默认快捷键后不再新增", !Shortcuts.Apply(System.Xml.Linq.XElement.Parse("<Shortcuts/>"), new[] { new Shortcuts.Button("break-tool", "c", "打断工具", "天河落") }, new Dictionary<string, string>(), new List<string>(), add: false));
+
 var table = System.Xml.Linq.XElement.Parse("<Shortcuts><ShortcutItem CommandId=\"ID_ALIGN\" Shortcuts=\"AL\"/><ShortcutItem CommandId=\"mine\" Shortcuts=\"DD\"/><ShortcutItem CommandId=\"c-tidy\" Shortcuts=\"QQ\"/></Shortcuts>");
 Shortcuts.Button B(string id, string cmd) => new(id, cmd, id, "天河落");
 var cmds = new Dictionary<string, string>(); var keysDone = new List<string>();

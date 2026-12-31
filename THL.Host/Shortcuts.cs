@@ -9,7 +9,7 @@ public static class Shortcuts
 {
     public const string Center = "thl-center";
 
-    /// <summary>默认键是插件名字的拼音首字母。前两个字母避开了 Revit 自带的双字母快捷键，
+    /// <summary>默认键是功能区按钮名字（见 Preset.Short）的拼音首字母。前两个字母避开了 Revit 自带的双字母快捷键，
     /// 所以少数几个换了叫法（注释里写明）。</summary>
     public static readonly (string Id, string Key)[] Defaults =
     {
@@ -18,27 +18,27 @@ public static class Shortcuts
         ("break-tool", "DD"),
         ("mep-tidy", "ZL"),
         ("mep-focus", "GZSW"),
-        ("link-bar", "KGT"),   // 开关条：LJ 是连接工具
-        ("id-walk", "IDDW"),
+        ("link-bar", "KGLJ"),   // 开关链接：LJ 开头是连接工具
+        ("id-walk", "QDDW"),
         ("spot-level", "GXGC"),
         ("mep-clash", "GXPZ"),
-        ("hanger-auto", "ZDJ"),
-        ("duct-snap", "PGTB"),
+        ("hanger-auto", "ZJBZ"),
+        ("duct-snap", "PGTJ"),
         ("duct-route", "PGBR"),
         ("duct-elev", "PGBG"),
         ("well-depth", "JSJZ"),
-        ("well-annotate", "JDY"),
+        ("well-annotate", "DYBZ"),
         ("well-sheets", "ZKT"),   // 井展开图：JZ 被 Revit 占了
         ("sheet-organize", "TZBH"),   // 图纸编号：避开图纸管理 TZGL
         ("export-dwg", "TZDC"),
-        ("export-nwc", "MXDC"),
+        ("export-nwc", "NWCD"),
         ("sheet-manager", "TZGL"),
         ("tag-tidy", "BJZL"),
         ("anno-avoid", "BZBR"),
         ("plan-batch", "LPM"),   // 批量平面：PL、PM 被占
         ("view-manager", "SGL"),   // 视图管理：ST 被占
-        ("schedule-excel", "MXB"),
-        ("family-rename", "ZGM"),
+        ("schedule-excel", "BGHD"),
+        ("family-rename", "GMGJ"),
         ("quantity-export", "KXTL"),
         ("model-cleanup", "MXQL"),
         ("cmd-search", "MLSS"),
@@ -48,30 +48,30 @@ public static class Shortcuts
         ("task-hud", "DSDB"),
         ("word-float", "NDC"),   // 单词扭蛋：DC 被 Revit 占了
         ("section-box-fit", "JBPQ"),
-        ("why-hidden", "GJKBJ"),
-        ("clash-any", "PZRY"),
+        ("why-hidden", "YCYY"),
+        ("clash-any", "TYPZ"),
         ("mep-opening", "KDTG"),
-        ("cable-3d", "QJST"),
+        ("cable-3d", "QJDL"),
         ("circuit-kit", "DQHL"),
-        ("panel-sld", "XTPD"),
+        ("panel-sld", "XTTZ"),
         ("elec-calc", "FHJS"),
-        ("join-batch", "QXLJ"),
-        ("wall-kit", "QZL"),
+        ("join-batch", "HBLJ"),
+        ("wall-kit", "QZTZ"),
         ("elem-split", "GJFD"),
-        ("rebar-bsw", "LBQ"),
+        ("rebar-bsw", "LBPJ"),
         ("conc-face", "MBMH"),
         ("brick-layout", "QTPZ"),
-        ("infill-frame", "QTJG"),
+        ("infill-frame", "QLGZ"),
         ("opening-detail", "MCDY"),
-        ("room-finish", "MCSC"),
-        ("tile-layout", "QDZ"),
+        ("room-finish", "FJMC"),
+        ("tile-layout", "QDPT"),
         ("stud-frame", "BZLG"),
         ("room-unfold", "QMZK"),
         ("int-elevs", "FJLM"),
-        ("road-builder", "JDL"),
+        ("road-builder", "XJDL"),
         ("topo-fit", "DXTH"),
         ("pit-earth", "JKTF"),
-        ("site-layout", "SGCD"),
+        ("site-layout", "SGCB"),
     };
 
     public sealed record Button(string Id, string CommandId, string Name, string Path);
@@ -95,7 +95,7 @@ public static class Shortcuts
             .Any(k => k.StartsWith(key, StringComparison.OrdinalIgnoreCase) || key.StartsWith(k, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>按当前功能区按钮更新快捷键表。commandIds / done 会被改写（调用方负责保存）。返回表有没有改动。</summary>
-    public static bool Apply(XElement root, IEnumerable<Button> buttons, Dictionary<string, string> commandIds, List<string> done, Action<string>? log = null)
+    public static bool Apply(XElement root, IEnumerable<Button> buttons, Dictionary<string, string> commandIds, List<string> done, Action<string>? log = null, bool add = true)
     {
         bool changed = false;
         foreach (var b in buttons)
@@ -114,7 +114,7 @@ public static class Shortcuts
             commandIds[b.Id] = b.CommandId;
 
             var key = Array.Find(Defaults, d => d.Id == b.Id).Key;
-            if (key == null || done.Contains(b.Id)) continue;
+            if (!add || key == null || done.Contains(b.Id)) continue;
             // 表里已经有键（我们上次写的，或用户自己设的）：以后不再管它
             if (Keys(Entry(root, b.CommandId)).Length > 0) { done.Add(b.Id); continue; }
             if (Taken(root, key)) { log?.Invoke($"快捷键 {key}（{b.Name}）和已有快捷键冲突，没有设置。"); continue; }
@@ -137,7 +137,7 @@ public static class Shortcuts
         var doc = XDocument.Load(source);
         if (doc.Root?.Name.LocalName != "Shortcuts") return;
         var cfg = Store.LoadConfig();
-        if (Apply(doc.Root, buttons, cfg.CommandIds, cfg.ShortcutDone, log))
+        if (Apply(doc.Root, buttons, cfg.CommandIds, cfg.ShortcutDone, log, add: !cfg.NoShortcuts))
         {
             Directory.CreateDirectory(userDir);
             if (File.Exists(user) && !File.Exists(user + ".thl-bak")) File.Copy(user, user + ".thl-bak");   // 第一次改之前留一份原样

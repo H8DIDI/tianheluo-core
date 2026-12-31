@@ -147,7 +147,7 @@ public sealed class LauncherWindow : Window
         DockPanel.SetDock(feedback, Dock.Right);
         _checkBtn.Click += async (_, _) => await CheckAllAsync(false);
         _updateAll.Visibility = Visibility.Collapsed;
-        _objectsBtn.ToolTip = "勾平时处理哪些构件，装上对应的插件";
+        _objectsBtn.ToolTip = "构件、功能区面板、快捷键、备份";
         _objectsBtn.Click += async (_, _) => await ChooseObjectsAsync();
         _updateAll.Click += async (_, _) => await UpdateAllAsync();
         DockPanel.SetDock(_updateAll, Dock.Right); DockPanel.SetDock(_checkBtn, Dock.Right);
@@ -737,9 +737,11 @@ public sealed class LauncherWindow : Window
         _busy = true; _objectsBtn.IsEnabled = false;
         try
         {
-            if (!ObjectsWindow.Ask(this)) return;
+            bool ok = ObjectsWindow.Ask(this);
+            App.SyncRibbon(); Render();      // 面板开关、导入、恢复默认立刻反映出来
+            if (!ok) return;
             int todo = Preset.Pending().Count;
-            if (todo == 0) { Flash("已保存，没有要新装的插件。取消勾选的不会卸载。"); return; }
+            if (todo == 0) { Flash("设置已保存。"); return; }
             Flash($"正在装 {todo} 个插件…");
             string? error = null;
             int failed = await Preset.InstallMissingAsync(m => error = m);

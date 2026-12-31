@@ -39,6 +39,41 @@ public static class Preset
 
     static Item Renamed(Item i) { i.Rename = true; return i; }
 
+    /// <summary>功能区按钮上的短名（统一四个字左右，面板才整齐）；插件中心和商店仍用全名，悬停提示第一行也是全名。
+    /// 表里没有的，原名本来就够短。</summary>
+    public static readonly Dictionary<string, string> Short = new()
+    {
+        ["hanger-auto"] = "支架布置", ["cable-3d"] = "桥架电缆", ["rebar-bsw"] = "梁板配筋", ["infill-frame"] = "圈梁构柱",
+        ["room-finish"] = "房间面层", ["tile-layout"] = "墙地铺贴", ["site-layout"] = "施工场布", ["join-batch"] = "合并连接", ["stud-frame"] = "布置龙骨", ["road-builder"] = "新建道路", ["mep-opening"] = "开洞套管",
+        ["duct-snap"] = "排管贴井", ["duct-route"] = "排管避让", ["duct-elev"] = "排管标高", ["well-depth"] = "井深校正",
+        ["wall-kit"] = "墙柱调整", ["elem-split"] = "构件分段", ["mep-focus"] = "管综三维", ["link-bar"] = "链接开关",
+        ["id-walk"] = "清单定位", ["section-box-fit"] = "局部剖切", ["why-hidden"] = "隐藏原因", ["spot-level"] = "管线高程",
+        ["well-annotate"] = "大样标注", ["anno-avoid"] = "标注避让", ["panel-sld"] = "系统图纸", ["well-sheets"] = "井展开图",
+        ["sheet-organize"] = "图纸编号", ["opening-detail"] = "门窗大样", ["room-unfold"] = "墙面展开", ["int-elevs"] = "房间立面",
+        ["export-dwg"] = "图纸导出", ["plan-batch"] = "批量平面", ["mep-clash"] = "管线碰撞", ["clash-any"] = "通用碰撞",
+        ["model-cleanup"] = "模型清理", ["elec-calc"] = "负荷计算", ["conc-face"] = "模板抹灰", ["pit-earth"] = "基坑土方",
+        ["circuit-kit"] = "电气回路", ["schedule-excel"] = "表格互导", ["family-rename"] = "改名工具", ["export-nwc"] = "NWC导出",
+    };
+
+    /// <summary>已经并进别处的旧插件：新工具装着（且版本够新）时，旧的自动停用一次，功能区只留新工具。
+    /// 只是停用，插件中心里随时能再打开。</summary>
+    public static readonly (string Into, string MinVersion, string[] Old)[] Merged =
+    {
+        ("break-tool", "0.4.0", new[] { "mep-break", "bank-break" }),      // 0.4.0 起才有单点打断
+        ("mep-bridge", "0.7.0", new[] { "mep-detour", "mep-hop", "mep-outline", "mep-corridor", "bank-detour", "bank-hop" }),
+        ("mep-tidy", "0.4.0", new[] { "match-elevation", "mep-align", "diffuser-ceiling", "elev-align", "mep-spread", "mep-layer" }),
+    };
+
+    /// <summary>现在该停用哪些旧插件。done 是停用过的：用户自己又打开的不再动。</summary>
+    public static List<string> ToRetire(IReadOnlyCollection<(string Id, string Version)> enabled, ICollection<string> done)
+    {
+        var result = new List<string>();
+        foreach (var (into, min, old) in Merged)
+            if (enabled.Any(e => e.Id == into && System.Version.TryParse(e.Version, out var v) && v >= new System.Version(min)))
+                result.AddRange(old.Where(o => !done.Contains(o) && enabled.Any(e => e.Id == o)));
+        return result;
+    }
+
     /// <summary>顺序就是面板里的默认顺序。这里的编号必须在两份商店清单里都有。</summary>
     public static readonly Item[] Items =
     {
