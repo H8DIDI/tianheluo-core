@@ -71,6 +71,7 @@ import System.Drawing as SD
 # @include _shared/compat.py
 # @include _shared/form_fit.py
 # @include _shared/look.py
+# @include _shared/safe_ui.py
 # @include _shared/ui_kit.py
 # @include _shared/xlsx_lite.py
 # @include _shared/arch_rvt.py
@@ -255,27 +256,6 @@ def build(src, items, cfg):
     return new, len(made), errs
 
 
-def shift_check(lv):
-    """Shift / Ctrl 选中多行后，勾一个就一起勾、取消一个就一起取消。"""
-    busy = []
-
-    def on(sender, e):
-        if busy or not lv.Focused:
-            return
-        item = lv.Items[e.Index]
-        if not item.Selected or lv.SelectedItems.Count < 2:
-            return
-        state = str(e.NewValue) == "Checked"
-        busy.append(1)
-        try:
-            for other in list(lv.SelectedItems):
-                if other.Index != e.Index:
-                    other.Checked = state
-        finally:
-            del busy[:]
-    lv.ItemCheck += on
-
-
 class MainForm(WF.Form):
     def __init__(self, cfg, srcs):
         self.cfg, self.srcs, self.result = cfg, srcs, None
@@ -292,7 +272,7 @@ class MainForm(WF.Form):
         if srcs:
             self.c_src.SelectedIndex = 0
         self.lv = ui_checklist(self, [("类别", 50), ("编号", 150), ("类型", 200), ("洞宽", 70), ("洞高", 70), ("窗台高", 70), ("数量", 60), ("备注", 110)], 12, 44, 796, 400)
-        shift_check(self.lv)
+        sf_shift_check(self.lv, self.tick)
         ui_btn(self, "全选", 12, 452, 70, cb=lambda: self.check_all(True))
         ui_btn(self, "全不选", 88, 452, 70, cb=lambda: self.check_all(False))
         ui_lbl(self, "比例 1:", 184, 454, 56)
@@ -319,6 +299,10 @@ class MainForm(WF.Form):
         for i in self.items:
             ui_item(self.lv, [i["cat"], i["no"], i["type"], "%.0f" % i["W"], "%.0f" % i["H"], "" if i["sill"] is None else "%.0f" % i["sill"],
                               sum(i["by"].values()), i["note"]], i, True)
+
+    def tick(self, items, on):
+        for it in items:
+            it.Checked = on
 
     def check_all(self, on):
         for it in self.lv.Items:
@@ -363,7 +347,7 @@ def main():
     cfg = ar_load(CFG, DEFAULTS)
     f = MainForm(cfg, source_legends())
     ff_fit(f)
-    f.ShowDialog()
+    sf_show(f)
     ar_save(CFG, cfg)
     if not f.result:
         return

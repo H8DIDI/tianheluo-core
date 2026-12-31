@@ -49,6 +49,7 @@ import System.Drawing as SD
 # @include _shared/compat.py
 # @include _shared/form_fit.py
 # @include _shared/look.py
+# @include _shared/safe_ui.py
 # @include _shared/ui_kit.py
 # @include _shared/rv_kit.py
 
@@ -71,27 +72,6 @@ def _clip(s, t):
     s.Click(t, 0.7, 232, 104)
     if t > 0.8:
         s.Done(t)
-
-
-def shift_check(lv):
-    """Shift / Ctrl 选中多行后，勾一个就一起勾、取消一个就一起取消。"""
-    busy = []
-
-    def on(sender, e):
-        if busy or not lv.Focused:
-            return
-        item = lv.Items[e.Index]
-        if not item.Selected or lv.SelectedItems.Count < 2:
-            return
-        state = str(e.NewValue) == "Checked"
-        busy.append(1)
-        try:
-            for other in list(lv.SelectedItems):
-                if other.Index != e.Index:
-                    other.Checked = state
-        finally:
-            del busy[:]
-    lv.ItemCheck += on
 
 
 def ask(rooms, checked, type_names, tpl_names):
@@ -176,14 +156,19 @@ def ask(rooms, checked, type_names, tpl_names):
         f.DialogResult = WF.DialogResult.OK
         f.Close()
 
-    lv.ItemChecked += lambda s, e: count()
-    shift_check(lv)
+    lv.ItemChecked += lambda s, e: sf_later(lv, "count", count)
+
+    def tick(items, value):
+        for it in items:
+            it.Checked = value
+        count()
+    sf_shift_check(lv, tick)
     every.CheckedChanged += check_all
     ok.Click += confirm
     count()
     f.Shown += lambda s, e: count()
     ff_fit(f)
-    f.ShowDialog()
+    sf_show(f)
     return result[0] if result else None
 
 

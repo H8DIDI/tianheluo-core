@@ -7,7 +7,7 @@ SRC = pathlib.Path(r"C:\Users\PCB\AppData\Roaming\pyRevit\Extensions\Sendit.exte
 # 仓库里的副本（python-src/sendit）优先：在仓库里改了，就打进插件；没有时才用本机 pyRevit 的原文件。
 REPO = pathlib.Path(__file__).resolve().parent.parent / "python-src" / "sendit"
 OUT = pathlib.Path(__file__).resolve().parent.parent / "dist"
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 # 原工具用的是 Revit 2024 起才有的 ElementId.Value、2022 起才有的 PDF 导出；天河落 0.3.0 起用 sendit/compat.py 的 eidv() 取整数、
 # 2021 及更早用 PDF 打印机（sendit/print_core.py，来自 python-src/_shared/print_core.py）出 PDF，所以 2018~2026 通用。
 REVIT = "2018-2026"

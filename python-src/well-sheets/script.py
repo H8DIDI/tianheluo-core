@@ -39,6 +39,7 @@ FT_MM = 304.8
 # 图纸名前缀、图号前缀、井编号系列来自项目配置（文档\KaifaTools\井大样配置.json），默认值与原来一样
 # @include _shared/form_fit.py
 # @include _shared/look.py
+# @include _shared/safe_ui.py
 # @include _shared/well_config.py
 # @include _shared/settings_ui.py
 # @include _shared/well_config_ui.py
@@ -575,7 +576,7 @@ def rules_preview_dialog(sample):
     form.TopMost = True
     recompute()
     _log("规则窗口：打开")
-    answer = ff_fit(form).ShowDialog()
+    answer = sf_show(ff_fit(form))
     _log("规则窗口：关闭，返回 " + str(answer))
     if answer != DialogResult.OK:
         return None

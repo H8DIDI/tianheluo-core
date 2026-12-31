@@ -29,6 +29,7 @@ TITLE = u"一键图纸归类与图框编号"
 # 图纸名前缀、图号前缀、井编号系列都来自项目配置（文档\KaifaTools\井大样配置.json），默认值与原来一样
 # @include _shared/form_fit.py
 # @include _shared/look.py
+# @include _shared/safe_ui.py
 # @include _shared/well_config.py
 # @include _shared/settings_ui.py
 # @include _shared/well_config_ui.py
@@ -584,30 +585,9 @@ def form_dialog(owner, title, rows, widths):
     f.CancelButton = b_cancel
 
     out = None
-    if ff_fit(f).ShowDialog(owner) == DialogResult.OK:
+    if sf_show(ff_fit(f), owner) == DialogResult.OK:
         out = [[tb.Text.strip() for tb in rb] for rb in boxes]
     return out
-
-
-def shift_check(lv):
-    """Shift / Ctrl 选中多行后，勾一个就一起勾、取消一个就一起取消。"""
-    busy = []
-
-    def on(sender, e):
-        if busy or not lv.Focused:
-            return
-        item = lv.Items[e.Index]
-        if not item.Selected or lv.SelectedItems.Count < 2:
-            return
-        state = str(e.NewValue) == "Checked"
-        busy.append(1)
-        try:
-            for other in list(lv.SelectedItems):
-                if other.Index != e.Index:
-                    other.Checked = state
-        finally:
-            del busy[:]
-    lv.ItemCheck += on
 
 
 def build_form(result):
@@ -664,7 +644,6 @@ def build_form(result):
     lv.Dock = DockStyle.Fill
     lv.View = View.Details
     lv.CheckBoxes = True
-    shift_check(lv)
     lv.FullRowSelect = True
     lv.HideSelection = False
     lv.ShowGroups = True
@@ -898,7 +877,7 @@ def build_form(result):
     def on_item_checked(sender, args):
         if busy[0]:
             return
-        recompute()
+        sf_later(lv, "recompute", recompute)
 
     def on_shown(sender, args):
         busy[0] = False
@@ -989,7 +968,9 @@ def build_form(result):
         for g in group_list():
             members = [it for it in all_items if it.Group == g]
             picked = len([it for it in members if it.Checked])
-            g.Header = u"%s    已选 %d / 共 %d" % (g.Tag["name"], picked, len(members))
+            header = u"%s    已选 %d / 共 %d" % (g.Tag["name"], picked, len(members))
+            if g.Header != header:
+                g.Header = header
         cfg, err = make_cfg(cb_name.Text, cb_num.Text, tb_start.Text, tb_digits.Text, MODE_KEYS[cb_mode.SelectedIndex])
         if err:
             lb_prev.Items.Clear()
@@ -1039,6 +1020,7 @@ def build_form(result):
         form.DialogResult = DialogResult.OK
 
     lv.ItemChecked += WF.ItemCheckedEventHandler(on_item_checked)
+    sf_shift_check(lv, set_checked)
     form.Shown += System.EventHandler(on_shown)
     btn_all.Click += System.EventHandler(lambda s, a: set_checked(items_all(), True))
     btn_none.Click += System.EventHandler(lambda s, a: set_checked(items_all(), False))
@@ -1074,7 +1056,7 @@ def main():
             return
         result = {}
         form, tb_types = build_form(result)
-        if ff_fit(form).ShowDialog() != WF.DialogResult.OK or "plan" not in result:
+        if sf_show(ff_fit(form)) != WF.DialogResult.OK or "plan" not in result:
             return
         plan = result["plan"]
         tb_index = result.get("tb_index", 0)

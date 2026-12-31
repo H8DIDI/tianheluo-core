@@ -12,6 +12,7 @@ from pyrevit import revit, DB, forms, script
 from System.Collections.ObjectModel import ObservableCollection
 from System.Collections.Generic import List
 
+from sendit import safe
 from sendit import theme, dialogs, views, bulk, prefs
 from sendit import multicheck
 from sendit.compat import eidv
@@ -1034,7 +1035,7 @@ class ViewManagerWindow(forms.WPFWindow):
 if not doc:
     forms.alert(u"请先打开一个 Revit 文档。", exitscript=True)
 
-ViewManagerWindow(XAML).show_dialog()
+safe.show(ViewManagerWindow(XAML))
 
 # activating a view can't happen while the modal window is up, so do it after
 if PENDING_OPEN["view"] is not None:

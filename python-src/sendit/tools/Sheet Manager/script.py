@@ -14,6 +14,7 @@ from System import DateTime
 from System.Collections.ObjectModel import ObservableCollection
 from System.Collections.Generic import List
 
+from sendit import safe
 from sendit import theme, dialogs, bulk, prefs
 from sendit import multicheck
 from sendit.compat import eidv
@@ -1185,7 +1186,7 @@ if not doc:
     forms.alert(u"请先打开一个 Revit 文档。", exitscript=True)
 
 _window = SheetManagerWindow(XAML)
-_window.show_dialog()
+safe.show(_window)
 
 # 模态窗口开着时切不了视图，关掉以后再打开
 if _window.open_sheet is not None:

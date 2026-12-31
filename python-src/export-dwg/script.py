@@ -25,6 +25,7 @@ uidoc = revit.uidoc
 # 图纸名前缀、井编号系列、logo 位置都来自项目配置（文档\KaifaTools\井大样配置.json），默认值与原来一样
 # @include _shared/form_fit.py
 # @include _shared/look.py
+# @include _shared/safe_ui.py
 
 # @include _shared/well_config.py
 
@@ -2181,7 +2182,7 @@ def _dialog(s, items, matcher=None):
 
     def _browse(sender, e):
         d = WF.FolderBrowserDialog(); d.SelectedPath = t_dir.Text
-        if d.ShowDialog() == WF.DialogResult.OK:
+        if sf_show(d) == WF.DialogResult.OK:
             t_dir.Text = d.SelectedPath
     b_dir.Click += _browse
     y[0] += 40
@@ -2189,7 +2190,7 @@ def _dialog(s, items, matcher=None):
     ca = WF.Button(); ca.Text = u'取消'; ca.DialogResult = WF.DialogResult.Cancel; ca.Location = SD.Point(W - 104, y[0]); ca.Size = SD.Size(88, 30)
     f.Controls.Add(ok); f.Controls.Add(ca); f.AcceptButton = ok; f.CancelButton = ca
     f.ClientSize = SD.Size(W, y[0] + 44)
-    if ff_fit(f).ShowDialog() != WF.DialogResult.OK:
+    if sf_show(ff_fit(f)) != WF.DialogResult.OK:
         return None, None
     s = dict(s)
     s[u'mark_text'] = t_marks.Text if t_marks is not None else u''

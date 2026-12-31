@@ -20,6 +20,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Collections.Generic import List
 from System.Data import DataTable
 
+from sendit import safe
 from sendit import theme, dialogs, register
 from sendit import multicheck
 from sendit.bindable import Notifiable
@@ -985,4 +986,4 @@ class IssueManagerWindow(forms.WPFWindow):
 if not doc:
     forms.alert(u"请先打开一个 Revit 文档。", exitscript=True)
 
-IssueManagerWindow(XAML).show_dialog()
+safe.show(IssueManagerWindow(XAML))
