@@ -59,7 +59,7 @@ public static class Preset
     /// 只是停用，插件中心里随时能再打开。</summary>
     public static readonly (string Into, string MinVersion, string[] Old)[] Merged =
     {
-        ("break-tool", "0.4.0", new[] { "mep-break", "bank-break" }),      // 0.4.0 起才有单点打断
+        ("break-tool", "0.3.1", new[] { "mep-break", "bank-break" }),      // 只做两点打断（用户定的），旧的单点断开不带过来
         ("mep-bridge", "0.7.0", new[] { "mep-detour", "mep-hop", "mep-outline", "mep-corridor", "bank-detour", "bank-hop" }),
         ("mep-tidy", "0.4.0", new[] { "match-elevation", "mep-align", "diffuser-ceiling", "elev-align", "mep-spread", "mep-layer" }),
     };
