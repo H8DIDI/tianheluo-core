@@ -10,6 +10,8 @@ internal static class ClashMath
     /// <summary>两个构件的标识拼成键，和先后无关。</summary>
     public static string Key(string a, string b) => string.CompareOrdinal(a, b) <= 0 ? a + "|" + b : b + "|" + a;
     public static bool Near(double[] a, double[] b, double gap) { for (int i = 0; i < 3; i++) if (a[i] - gap > b[i + 3] || b[i] - gap > a[i + 3]) return false; return true; }
+    /// <summary>外框最浅的那个方向重叠多少；没挨上是负数。</summary>
+    public static double Deep(double[] a, double[] b) => Enumerable.Range(0, 3).Min(i => Math.Min(a[i + 3], b[i + 3]) - Math.Max(a[i], b[i]));
     /// <summary>相交部分的盒子；差一点没碰上时取两者之间的缝。</summary>
     public static double[] Overlap(double[] a, double[] b)
     {

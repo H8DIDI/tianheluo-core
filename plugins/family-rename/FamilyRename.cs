@@ -6,7 +6,7 @@ using Book = THL.Plugins.ScheduleExcel.Xlsx;
 
 namespace KaifaTools.Commands;
 
-/// <summary>族与类型批量改名：规则或 Excel，先看结果再改，一步撤销。</summary>
+/// <summary>族与类型批量改名：在窗口里直接写、按规则或读 Excel，先看结果再改，一步撤销。</summary>
 public class FamilyRenameCommand : KitCommand
 {
     protected override string Title => "族与类型批量改名";
@@ -22,13 +22,13 @@ public class FamilyRenameCommand : KitCommand
         }
         own = Loaded(c); sys = System(c); _cats = own.Concat(sys).Select(i => i.Cat).Distinct().OrderBy(x => x, StringComparer.CurrentCulture).ToList(); if (_cats.Count == 0) throw new KitException("项目里没有能改名的族。");
         using var b = RenameBoard.Make(Title, _cats, book, Read);
-        b.Button("选 Excel…", _ =>
+        b.Button("读 Excel…", _ =>
         {
             using var d = new global::System.Windows.Forms.OpenFileDialog { Title = "选填好的 Excel", Filter = "Excel 工作簿 (*.xlsx)|*.xlsx" }; if (d.ShowDialog(Owner.Me) != global::System.Windows.Forms.DialogResult.OK) return null;
             Dictionary<long, string>? map; try { map = RenameMath.FromSheets(Book.Read(d.FileName).Select(s => s.Rows)); } catch (Exception ex) when (ex is IOException or InvalidDataException or global::System.Xml.XmlException) { throw new KitException("读不了这个 Excel：" + ex.Message); }
-            book.Map = map ?? throw new KitException("这个 Excel 里没有「编号」和「改成」两列。请用本窗口导出的表格来填。"); book.Name = Path.GetFileName(d.FileName); b.Set("way", "按 Excel 里填的"); return $"读到 {map.Count} 个新名字。";
+            if (map == null) throw new KitException("这个 Excel 里没有「编号」和「改成」两列。请用本窗口导出的表格来填。"); foreach (var x in map) book.Hand[x.Key] = x.Value; return $"读到 {map.Count} 个新名字，已经填进「改成」那一列。";
         });
-        b.Main("没有要改的", rows => { string s = Rename(c, rows.Select(r => (Item)r.Tag!).Where(i => i.Diff).ToList(), own!.Concat(sys!).ToList()); own = Loaded(c); sys = System(c); return s; }, rows => { int n = rows.Count(r => ((Item)r.Tag!).Diff); return n > 0 ? $"改 {n} 个名字" : "没有要改的"; });
+        b.Main("没有要改的", rows => { string s = Rename(c, rows.Select(r => (Item)r.Tag!).Where(i => i.Diff).ToList(), own!.Concat(sys!).ToList()); own = Loaded(c); sys = System(c); foreach (var i in rows) book.Hand.Remove(((Item)i.Tag!).Id); return s; }, rows => { int n = rows.Count(r => ((Item)r.Tag!).Diff); return n > 0 ? $"改 {n} 个名字" : "没有要改的"; });
         b.Show(Owner.Me);
     }
     private List<string> _cats = new();

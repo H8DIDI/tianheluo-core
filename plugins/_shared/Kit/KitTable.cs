@@ -8,6 +8,7 @@ namespace KaifaTools.Kit;
 /// 用法：var t = new KitTable&lt;Row&gt;(("名称", 300), ("类别", 120)) { Cell = (r, c) => ..., Match = (r, q) => ..., GetOn = r => r.On, SetOn = (r, v) => r.On = v };
 /// t.Groups(("wall", "墙", "说明"), …); t.GroupOf = r => r.Key;  往 t.Items 里加行，加完调 t.Refill()。
 /// 不要勾选就不设 GetOn；不要分类就不调 Groups。
+/// 按 Shift 选中一片后，点其中任一个勾，整片一起勾。设了 EditCol 和 Edit，那一列点一下就能直接改，也能从 Excel 粘贴一整列。
 /// </summary>
 internal sealed class KitTable<T> : UserControl where T : class
 {
@@ -26,6 +27,10 @@ internal sealed class KitTable<T> : UserControl where T : class
     public event Action? Changed;
     /// <summary>双击一行。</summary>
     public event Action<T>? Open;
+    /// <summary>能直接改的那一列（从 0 数）；-1 是都不能改。要先于显示设好。</summary>
+    public int EditCol { get => _edit; set { _edit = value; _grid.ReadOnly = value < 0; _grid.EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2; foreach (DataGridViewColumn c in _grid.Columns) if (value >= 0) c.ReadOnly = c.Index != value + 1; if (value >= 0) _grid.Columns[value + 1].DefaultCellStyle.BackColor = Look.Soft; } }
+    /// <summary>改完一格或粘贴了几格：（行，新文字）。里面只改数据，不要调 Refill。</summary>
+    public Action<IList<(T Row, string Text)>>? Edit;
 
     private readonly ListBox _groups = new ListBox { Dock = DockStyle.Left, Width = 210, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 30, IntegralHeight = false, BackColor = Look.Soft };
     private readonly TextBox _find = new TextBox { Left = 12, Top = 11, Width = 240 };
@@ -39,10 +44,15 @@ internal sealed class KitTable<T> : UserControl where T : class
     private readonly List<(string Key, string Name, string Tip)> _g = new List<(string, string, string)>();
     private readonly Dictionary<string, (int N, int On)> _count = new Dictionary<string, (int, int)>();
     private List<T> _view = new List<T>();
-    private int _sort = -1; private bool _desc, _checks;
+    private int _sort = -1, _edit = -1; private bool _desc, _checks, _took;
 
     /// <summary>表格本身。双缓冲，滚动不闪。</summary>
-    private sealed class Grid : DataGridView { public Grid() { DoubleBuffered = true; } }
+    private sealed class Grid : DataGridView
+    {
+        /// <summary>点了已选中那一片里的一个勾：整片一起勾，不让表格把选中改成单行。</summary>
+        public Func<DataGridViewCellMouseEventArgs, bool>? Take; public Grid() { DoubleBuffered = true; }
+        protected override void OnCellMouseDown(DataGridViewCellMouseEventArgs e) { if (Take?.Invoke(e) != true) base.OnCellMouseDown(e); }
+    }
 
     public KitTable(params (string Head, int Width)[] cols)
     {
@@ -67,13 +77,17 @@ internal sealed class KitTable<T> : UserControl where T : class
         _grid.CellToolTipTextNeeded += (_, e) => { if (e.RowIndex >= 0 && e.RowIndex < _view.Count && e.ColumnIndex > 0) e.ToolTipText = Cell(_view[e.RowIndex], e.ColumnIndex - 1); };
         _grid.CellMouseClick += (_, e) =>
         {
-            if (e.RowIndex < 0 || e.ColumnIndex != 0 || !_checks || e.Button != MouseButtons.Left) return;
-            Set(new[] { _view[e.RowIndex] }, !GetOn!(_view[e.RowIndex]));
+            if (e.RowIndex < 0 || e.Button != MouseButtons.Left) return; if (_edit >= 0 && e.ColumnIndex == _edit + 1 && ModifierKeys == Keys.None && !_grid.IsCurrentCellInEditMode) { _grid.CurrentCell = _grid[e.ColumnIndex, e.RowIndex]; _grid.BeginEdit(true); return; }
+            if (e.ColumnIndex != 0 || !_checks || _took) return;
+            var one = _view[e.RowIndex]; Set((ModifierKeys & Keys.Shift) != 0 ? Selected.Concat(new[] { one }).Distinct().ToList() : new List<T> { one }, !GetOn!(one));
         };
-        _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) Open?.Invoke(_view[e.RowIndex]); };
+        _grid.Take = e => { _took = _checks && e.ColumnIndex == 0 && e.RowIndex >= 0 && e.Button == MouseButtons.Left && ModifierKeys == Keys.None && _grid.SelectedRows.Count > 1 && _grid.Rows[e.RowIndex].Selected; if (_took) Set(Selected.ToList(), !GetOn!(_view[e.RowIndex])); return _took; };
+        _grid.CellValuePushed += (_, e) => { if (_edit >= 0 && e.ColumnIndex == _edit + 1 && e.RowIndex < _view.Count) { var row = _view[e.RowIndex]; string v = (e.Value?.ToString() ?? "").Trim(); if (v != Cell(row, _edit)) Put(new[] { (row, v) }); } };
+        _grid.EditingControlShowing += (_, e) => { e.Control!.KeyDown -= Paste; e.Control.KeyDown += Paste; };
+        _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0 && e.ColumnIndex != _edit + 1) Open?.Invoke(_view[e.RowIndex]); };
         _grid.KeyDown += (_, e) =>
         {
-            if (e.KeyCode != Keys.Space || !_checks) return;
+            Paste(null, e); if (e.Handled || e.KeyCode != Keys.Space || !_checks) return;
             var s = Selected.ToList(); if (s.Count > 0) Set(s, !s.All(GetOn!)); e.Handled = true;      // 选中一片，按空格一起勾
         };
         _grid.ColumnHeaderMouseClick += (_, e) => { if (e.ColumnIndex == 0) return; _desc = _sort == e.ColumnIndex - 1 && !_desc; _sort = e.ColumnIndex - 1; Refill(); };
@@ -83,6 +97,13 @@ internal sealed class KitTable<T> : UserControl where T : class
         _find.TextChanged += (_, _) => { _hint.Visible = _find.TextLength == 0; _wait.Stop(); _wait.Start(); };
         _hint.Click += (_, _) => _find.Focus();
         _all.Click += (_, _) => Set(_view, true); _none.Click += (_, _) => Set(_view, false);
+    }
+
+    /// <summary>选中这一行并滚到看得见的地方。</summary>
+    public void Show(T row)
+    {
+        int i = _view.IndexOf(row); if (i < 0) return; _grid.ClearSelection(); _grid.Rows[i].Selected = true;
+        int top = _grid.FirstDisplayedScrollingRowIndex, n = Math.Max(1, _grid.DisplayedRowCount(false)); if (top < 0 || i < top || i >= top + n) _grid.FirstDisplayedScrollingRowIndex = Math.Max(0, i - n / 2);
     }
 
     public int GroupWidth { set => _groups.Width = value; }
@@ -120,7 +141,7 @@ internal sealed class KitTable<T> : UserControl where T : class
         Tip(); Count(); Filter();
     }
 
-    private void Tip() => _tip.Text = _groups.SelectedIndex > 0 ? _g[_groups.SelectedIndex - 1].Tip : _checks ? "选中几行按空格一起勾选" + (Open != null ? "，双击一行去图上看。" : "。") : "";
+    private void Tip() => _tip.Text = _groups.SelectedIndex > 0 ? _g[_groups.SelectedIndex - 1].Tip : _checks ? "按住 Shift 选中几行，点一个勾，几行一起勾" + (Open != null ? "；双击一行去图上看。" : "。") : "";
 
     private void Count()
     {
@@ -147,6 +168,18 @@ internal sealed class KitTable<T> : UserControl where T : class
         foreach (var r in rows) SetOn!(r, on);
         Count(); _grid.Invalidate(); Changed?.Invoke();
     }
+
+    private void Put(IList<(T, string)> l) { if (l.Count == 0) return; Edit?.Invoke(l); Count(); _grid.Invalidate(); Changed?.Invoke(); }
+
+    /// <summary>粘贴：从当前行往下，一行文字填一格。正在改一格、剪贴板里又只有一行时，交给输入框自己粘。</summary>
+    private void Paste(object? from, KeyEventArgs e)
+    {
+        if (_edit < 0 || e.KeyCode != Keys.V || !e.Control || _grid.CurrentCell == null) return; string t; try { t = Clipboard.GetText(); } catch (System.Runtime.InteropServices.ExternalException) { return; }
+        var l = t.TrimEnd('\r', '\n').Split('\n').Select(x => x.Trim('\r').Split('\t')[0].Trim()).ToList(); if (from != null && l.Count < 2) return;
+        int at = _grid.CurrentCell.RowIndex; if (from != null) _grid.CancelEdit(); if (from != null) _grid.EndEdit(); PasteAt(at, l); e.Handled = e.SuppressKeyPress = true;
+    }
+    /// <summary>从第 at 行往下填；空的那几格不动。</summary>
+    internal void PasteAt(int at, IList<string> l) => Put(l.Select((x, i) => (I: at + i, X: x)).Where(x => x.I < _view.Count && x.X.Length > 0).Select(x => (_view[x.I], x.X)).ToList());
 
     private void DrawGroup(object? sender, DrawItemEventArgs e)
     {

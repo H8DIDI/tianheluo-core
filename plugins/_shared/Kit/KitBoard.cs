@@ -49,10 +49,22 @@ internal sealed class KitBoard : IDisposable
     public Func<KitBoard, Scene>? View;
     private SceneBox? _view; private readonly Label _viewSay = new Label();
     public Size Size = new Size(1120, 680);
+    /// <summary>常驻窗口用：计算、按钮、双击都交给它执行（在 Revit 允许读写模型的时候）。不设就直接执行。</summary>
+    public Action<Action>? Via;
+    /// <summary>边算边列，并给一个「停止」按钮；算的时候要看 Halt，为真就收尾。</summary>
+    public bool Live; public bool Halt { get; private set; }
+    /// <summary>能直接在表里改的列（从 0 数）和改完做什么；里面改 BoardRow 的内容就行，返回后自动重画。</summary>
+    public int EditCol = -1; public Action<IList<(BoardRow Row, string Text)>>? Edit;
+    /// <summary>常驻窗口：动手前问一声还行不行（参数为真表示要动图上的东西），不行就返回原因。</summary>
+    public Func<bool, string?>? Ready;
+    /// <summary>「导出」里除 Excel 外的另一种格式：文件类型说明|*.后缀，和怎么写。</summary>
+    public string MoreFilter = ""; public Func<string, string>? MoreSave;
+    private object? _seen; private int _seenAt = -1;
+    private Button? _stop; private bool _sent, _float; private int _drawn;
 
     public bool Busy => _run != null || _late.Enabled;
 
-    public KitBoard(string title, string memo, params (string Head, int Width)[] cols) { _title = title; _id = memo; _cols = cols; _memo = new Memo(memo); _pump.Tick += (_, _) => Step(); _late.Tick += (_, _) => { _late.Stop(); Start(); }; }
+    public KitBoard(string title, string memo, params (string Head, int Width)[] cols) { _title = title; _id = memo; _cols = cols; _memo = new Memo(memo); _pump.Tick += (_, _) => { if (Via == null) Step(); else if (!_sent) { _sent = true; Via(() => { _sent = false; if (_run != null) Step(); }); } }; _late.Tick += (_, _) => { _late.Stop(); Start(); }; }
 
     // ───────── 参数 ─────────
     private KitBoard Add(Field f) { _fs.Add(f); return this; }
@@ -96,6 +108,10 @@ internal sealed class KitBoard : IDisposable
         do { _leave = null; using (Make()) _f!.ShowDialog(owner); Stop(); if (_leave != null) Try(_leave); } while (_leave != null);
     }
 
+    /// <summary>打开窗口前改一个记住的参数，写法同 Set。</summary>
+    public void Preset(string k, string v) => _memo[k] = v;
+    public string? Saved(string k) => _memo[k];
+
     /// <summary>在按钮里改一个参数（值按存盘的写法：选项填文字，勾选填 1 或 0）。</summary>
     public void Set(string k, string v) => Fill(f => f.Key == k ? v : null);
 
@@ -103,41 +119,58 @@ internal sealed class KitBoard : IDisposable
     public void Close() { _busy = false; _f?.Close(); }
 
     /// <summary>只搭窗口不显示，给截图和测试用。</summary>
-    public Form Make()
+    public Form Make() => Make(null);
+
+    /// <summary>into 是已经建好的常驻窗口（Resident）：往里面搭，样式和缩放由它自己做。</summary>
+    public Form Make(Form? into)
     {
+        _float = into != null;
         const int SW = 300; int W = Size.Width, H = Size.Height; bool side = _fs.Count > 0; int sw = side ? SW : 0;
-        var f = _f = new Form { Text = _title, Font = Ui.Font, ClientSize = Size, MinimumSize = new Size(sw + 560, 460), StartPosition = FormStartPosition.CenterScreen, MinimizeBox = false, ShowInTaskbar = false, KeyPreview = true, BackColor = Color.White };
+        var f = _f = into ?? new Form { Text = _title, Font = Ui.Font, StartPosition = FormStartPosition.CenterScreen, MinimizeBox = false, ShowInTaskbar = false, BackColor = Color.White };
+        f.ClientSize = Size; f.MinimumSize = _float ? new Size(Math.Min(W, 860), 320) : new Size(sw + 560, 460); f.KeyPreview = true;
         AnchorStyles tr = AnchorStyles.Top | AnchorStyles.Right, wide = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
         var t = _t = new KitTable<BoardRow>(_cols) { Dock = DockStyle.Fill, Hint = "搜索", GroupWidth = 140 };
         t.Cell = (r, c) => c < r.V.Length ? Sheet.Show(r.V[c]) : ""; t.SortKey = (r, c) => c < r.V.Length && r.V[c] is IConvertible x && x is not string && x is not bool ? Convert.ToDouble(x) : null;
         t.Match = (r, q) => r.V.Any(v => Sheet.Show(v).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0); t.GroupOf = r => r.Group; t.Warn = r => r.Warn;
         if (Checks) { t.GetOn = r => r.On; t.SetOn = (r, v) => r.On = v; }
-        t.Changed += Names; if (Open != null) t.Open += r => Try(() => Open(r));
-        var top = new Panel { Dock = DockStyle.Top, Height = 44, Width = W - sw }; var foot = new Panel { Dock = DockStyle.Bottom, Height = 56, Width = W };
+        t.Changed += Names; if (Open != null) t.Open += r => Run(() => { See(r); Open(r); });
+        if (EditCol >= 0) { t.EditCol = EditCol; t.Edit = l => Try(() => { Edit?.Invoke(l); _head.Text = Head; }); }
+        var top = new Panel { Dock = DockStyle.Top, Height = 44, Width = W - sw }; int up = _float ? 24 : 0; var foot = new Panel { Dock = DockStyle.Bottom, Height = 56 + up, Width = W };      // 常驻窗口能收窄，结果单独占一行
         _head.SetBounds(14, 12, W - sw - 110, 22); _head.AutoEllipsis = true; _head.Anchor = wide; top.Controls.Add(_head);
         if (_help != null) { var how = HowTo.Button(_title, _help); how.Left = W - sw - 90; how.Top = 7; how.Anchor = tr; top.Controls.Add(how); }
+        if (Live) { _stop = new Button { Text = "停止", Width = 64, Height = 28, Left = W - sw - (_help != null ? 162 : 78), Top = 8, Anchor = tr, Visible = false }; _stop.Click += (_, _) => Halt = true; _head.Width -= 72; top.Controls.Add(_stop); }
         int x = W - 14;
         foreach (var a in _acts.OrderByDescending(a => a.Main))
         {
             int w = a.Main ? 200 : Math.Max(84, 34 + a.Text.Sum(c => c > 255 ? 13 : 7)); x -= w;
-            var b = a.B = new Button { Text = a.Text, Width = w, Height = a.Main ? 38 : 32, Left = x, Top = a.Main ? 9 : 12, Anchor = tr }; x -= 8; foot.Controls.Add(b);
+            var b = a.B = new Button { Text = a.Text, Width = w, Height = a.Main ? 38 : 32, Left = x, Top = (a.Main ? 9 : 12) + up, Anchor = tr }; x -= 8; foot.Controls.Add(b);
             if (a.Danger) Look.Danger(b); else if (a.Main) Look.Main(b);
             b.Click += (_, _) => Do(a);
         }
-        var xls = new Button { Text = "导出 Excel…", Width = 100, Height = 32, Left = x - 100, Top = 12, Anchor = tr }; xls.Click += (_, _) => Export(); if (Xls) foot.Controls.Add(xls);
-        _say.SetBounds(14, 8, (Xls ? xls.Left : x) - 26, 40); _say.AutoEllipsis = true; _say.TextAlign = ContentAlignment.MiddleLeft; _say.Anchor = wide; foot.Controls.Add(_say);
+        var xls = new Button { Text = MoreSave == null ? "导出 Excel…" : "导出…", Width = MoreSave == null ? 100 : 84, Height = 32, Left = x - (MoreSave == null ? 100 : 84), Top = 12 + up, Anchor = tr }; xls.Click += (_, _) => Export(); if (Xls) foot.Controls.Add(xls);
+        if (_float) _say.SetBounds(14, 5, W - 28, 24); else _say.SetBounds(14, 8, (Xls ? xls.Left : x) - 26, 40); _say.AutoEllipsis = true; _say.TextAlign = ContentAlignment.MiddleLeft; _say.Anchor = wide; foot.Controls.Add(_say);
         f.Controls.Add(t);
         if (View != null)
         {
             var pv = new Panel { Dock = DockStyle.Bottom, Height = 250, Width = W - sw }; _view = new SceneBox { Left = 14, Top = 8, Width = W - sw - 28, Height = 200, Anchor = wide | AnchorStyles.Bottom };
             _viewSay.SetBounds(14, 212, W - sw - 28, 36); _viewSay.ForeColor = Look.Mute; _viewSay.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom; pv.Controls.Add(_view); pv.Controls.Add(_viewSay); f.Controls.Add(pv);
         }
-        f.Controls.Add(top); if (side) f.Controls.Add(Side(SW)); f.Controls.Add(foot);
-        f.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape && !_busy) f.Close(); };
+        f.Controls.Add(top); if (side) { var sp = Side(SW); f.Controls.Add(sp); if (_float) Slim(sp, top); } f.Controls.Add(foot);
+        f.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape && !_busy && !_float) f.Close(); };
         f.FormClosing += (_, e) => { if (_busy) e.Cancel = true; else { Stop(); _memo.Save(); } };
         f.Shown += (_, _) => Start();
-        Look.Apply(f); DpiFit.Apply(f); Fold(); return f;
+        if (!_float) { Look.Apply(f); DpiFit.Apply(f); Fold(); } return f;
     }
+
+    /// <summary>常驻窗口：左边的参数能收起来，少挡一点模型。</summary>
+    private void Slim(Control sp, Panel top)
+    {
+        var b = new Button { Text = "◀ 收起参数", Left = 10, Top = 8, Width = 96, Height = 28 }; _head.Left += 104; _head.Width -= 104; top.Controls.Add(b);
+        b.Click += (_, _) => { bool hide = sp.Visible; int w = sp.Width; if (hide) { sp.Visible = false; if (_f!.WindowState == FormWindowState.Normal) { _f.Left += w; _f.Width -= w; } } else { if (_f!.WindowState == FormWindowState.Normal) { _f.Left = Math.Max(Screen.FromControl(_f).WorkingArea.Left, _f.Left - w); _f.Width += w; } sp.Visible = true; } b.Text = hide ? "▶ 显示参数" : "◀ 收起参数"; };
+    }
+
+    /// <summary>重新算一遍，比如图上的选择变了。</summary>
+    public void Again() => Start();
 
     private Control Side(int w)
     {
@@ -256,10 +289,11 @@ internal sealed class KitBoard : IDisposable
     private void Start()
     {
         if (_t == null || _busy) return;
-        Stop(); if (Read() is { } err) { Fail(err); return; }
+        Stop(); Halt = false; _drawn = 0; if (Read() is { } err) { Fail(err); return; }
         Draw(); Fold(); Rows.Clear(); Head = Note = ""; _t.Empty = "正在计算…"; foreach (var a in _acts) if (a.NeedRows) a.B!.Enabled = false;
         if (_after == null) Say("正在计算…");
         try { _run = Calc(this).GetEnumerator(); } catch (KitException ex) { Fail(ex.Message); return; }
+        if (_stop != null) _stop.Visible = true; 
         _pump.Start();
     }
 
@@ -272,18 +306,20 @@ internal sealed class KitBoard : IDisposable
     private void Step()
     {
         if (_run == null) { _pump.Stop(); return; }
-        _pump.Stop(); var w = Stopwatch.StartNew();
-        try { while (_run.MoveNext()) if (w.ElapsedMilliseconds > 40) { if (_after == null) Say(_run.Current); _pump.Start(); return; } }
+        _pump.Stop(); if (Ready?.Invoke(false) is { } no) { _run.Dispose(); _run = null; Fail(no); return; }
+        var w = Stopwatch.StartNew();
+        try { while (_run.MoveNext()) if (w.ElapsedMilliseconds > (Via == null ? 40 : 120)) { if (_after == null) Say(_run.Current); if (Live && Rows.Count > _drawn) { if (_drawn == 0) _t!.Items.Clear(); _t!.Items.AddRange(Rows.Skip(_drawn)); _drawn = Rows.Count; _t.Refill(); _head.Text = $"已经列出 {Rows.Count} 处…"; } _pump.Start(); return; } }
         catch (Exception ex) { if (ex is not KitException) KitLog.Write(_title, ex); _run = null; Fail(ex is KitException ? ex.Message : "没算完：" + ex.Message); return; }
         _run.Dispose(); _run = null; Finish();
     }
 
-    private void Fail(string why) { Rows.Clear(); _t!.Items.Clear(); _t.Empty = why; _t.Refill(); _head.Text = ""; Say(_after != null ? _after + "　" + why : why, true); _after = null; Names(); }
+    private void Fail(string why) { if (_stop != null) _stop.Visible = false; Rows.Clear(); _t!.Items.Clear(); _t.Empty = why; _t.Refill(); _head.Text = ""; Say(_after != null ? _after + "　" + why : why, true); _after = null; Names(); }
 
     private void Finish()
     {
+        if (_stop != null) _stop.Visible = false;
         var gs = Rows.Select(r => r.Group).Where(g => g.Length > 0).Distinct().ToList();
-        _t!.Items.Clear(); _t.Items.AddRange(Rows); _t.Empty = Empty;
+        _t!.Items.Clear(); _t.Items.AddRange(Rows); _t.Empty = Halt ? "还没找到就停了" : Empty;
         _t.SetGroups(gs); _t.Refill(); _head.Text = Head;
         if (_after != null) Say(_after + (Note.Length > 0 ? "　" + Note : "")); else Say(Note, Note.Length > 0);
         _after = null; Names();
@@ -297,7 +333,24 @@ internal sealed class KitBoard : IDisposable
 
     private void Say(string s, bool warn = false) { _say.Text = s; _say.ForeColor = warn ? Look.Orange : Look.Ink; }
 
-    private void Do(Act a)
+    /// <summary>要碰模型的事：常驻窗口里排队，等 Revit 空下来做。</summary>
+    private void Run(Action a) { if (Via == null) Try(a); else Via(() => { if (_f is not { IsDisposed: false }) return; if (Ready?.Invoke(true) is { } no) Say(no, true); else Try(a); }); }
+    /// <summary>底部写一句话。</summary>
+    public void Tell(string s, bool warn = false) => Say(s, warn);
+
+    private void Do(Act a) { if (Via == null) Now(a); else Via(() => { if (_f is not { IsDisposed: false } || _run != null && a.NeedRows) return; if (Ready?.Invoke(true) is { } no) Say(no, true); else Now(a); }); }
+
+    /// <summary>现在列出来的行（按分类和搜索筛过）。</summary>
+    public IList<BoardRow> Shown => _t?.Shown ?? new List<BoardRow>();
+    /// <summary>去看上一行或下一行，等于替用户双击它。刚看过的那行不在了，就接着看补上来的那行。</summary>
+    public void Move(int by)
+    {
+        var l = Shown; if (l.Count == 0) return; int at = l.ToList().FindIndex(r => _seen != null && ReferenceEquals(r.Tag, _seen));
+        int i = at >= 0 ? at + by : _seenAt < 0 ? 0 : by > 0 ? _seenAt : _seenAt - 1; i = (i + l.Count) % l.Count; _t!.Show(l[i]); See(l[i]); Open?.Invoke(l[i]);
+    }
+    private void See(BoardRow r) { _seen = r.Tag; _seenAt = Shown.IndexOf(r); }
+
+    private void Now(Act a)
     {
         if (a.Leave) { _leave = () => { try { a.Do(Rows); } catch (OperationCanceledException) { } catch (Exception ex) when (ex.GetType().Name == "OperationCanceledException") { } }; _f!.Close(); return; }
         var on = Checks ? Rows.Where(r => r.On).ToList() : Rows.ToList(); _busy = true; Names(); _f!.Cursor = Cursors.WaitCursor; Say("正在处理…"); _say.Update(); string? r = null; bool bad = false;
@@ -307,12 +360,13 @@ internal sealed class KitBoard : IDisposable
         finally { _busy = false; _f.Cursor = Cursors.Default; }
         if (_f.IsDisposed || !_f.Visible) return;
         if (r != null && Keep) { Keep = false; Say(r); Names(); }
-        else if (r != null) { _after = r.Length > 0 ? r : null; Say(r); Start(); } else { if (!bad) Say(""); Names(); }
+        else if (r != null) { _after = r.Length > 0 ? r : null; Say(r); Start(); } else { if (!bad && !Keep) Say(""); Keep = false; Names(); }
     }
 
     private void Export()
     {
-        using var d = new SaveFileDialog { Filter = "Excel 工作簿|*.xlsx", FileName = _title + ".xlsx" }; if (d.ShowDialog(_f) != DialogResult.OK) return;
+        using var d = new SaveFileDialog { Filter = "Excel 工作簿|*.xlsx" + (MoreSave != null ? "|" + MoreFilter : ""), FileName = _title }; if (d.ShowDialog(_f) != DialogResult.OK) return;
+        if (d.FilterIndex == 2) { Try(() => Say(MoreSave!(d.FileName))); return; }
         Try(() =>
         {
             Xlsx.Write(d.FileName, ("结果", _cols.Select(c => c.Item1).ToArray(), _t!.Shown.Select(r => r.V.Select(v => v ?? "").ToArray())),

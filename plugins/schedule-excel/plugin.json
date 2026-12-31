@@ -1,7 +1,7 @@
 {
   "id": "schedule-excel",
   "name": "明细表Excel互导",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "把明细表导出成 Excel，批量改完再导回 Revit。\n导入前逐格列出「现在是、改成」，勾哪些写哪些；写不进去的说明原因，一次 Ctrl+Z 撤销。",
   "category": "参数与族",
   "revit": "2018-2026",

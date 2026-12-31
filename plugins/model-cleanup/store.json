@@ -1,5 +1,5 @@
 {
-  "textVersion": "0.4.0",
+  "textVersion": "0.4.1",
   "pitch": {
     "verb": "清理",
     "obj": "重复构件、没用的族和常见警告",
