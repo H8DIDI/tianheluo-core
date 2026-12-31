@@ -9,6 +9,21 @@ def want(k):
     return ONLY is None or k in ONLY
 
 
+def lk_sheet(name, clips, at=(0.2, 0.45, 0.7, 0.97)):
+    """一张图看全部演示：一行一段，一列一个时刻。"""
+    b = D.Bitmap(290 * len(at), 134 * len(clips))
+    g = D.Graphics.FromImage(b)
+    g.Clear(D.Color.White)
+    g.SmoothingMode = D.Drawing2D.SmoothingMode.AntiAlias
+    for i, c in enumerate(clips):
+        for j, t in enumerate(at):
+            g.ResetTransform()
+            g.TranslateTransform(290.0 * j, 134.0 * i)
+            g.FillRectangle(D.SolidBrush(D.Color.FromArgb(244, 246, 250)), 0, 0, 280, 124)
+            c[2](LkStage(g), t)
+    b.Save(os.path.join(OUT, name + '.png'))
+
+
 # ---- 支吊架 ----
 if want('hanger'):
     FT, MM = 304.8, 1 / 304.8
@@ -22,6 +37,22 @@ if want('hanger'):
         r = dict(DEFAULT_RULES, d_form=form, d_dn='150x3' if form != 'wall' else '80x2', d_tiers='2/400', d_free=900)
         snap('hanger-' + form, lambda: su_fields_dialog('支吊架一键布置 — 规则', '这里是选型、间距、荷载的全部规则。改好点「保存」。', FIELDS, r, DEFAULT_RULES,
                                                         width=720, height=700, preview=demo_scene, preview_fields=DEMO_FIELDS), nav(4))
+    TITLE = '支吊架一键布置'
+    plugin_part('hanger-auto', '# ---- 操作演示 ----', 'def settings_dialog')
+    settings_dialog = families_dialog = lambda r: r
+    save_rules = lambda r: None
+    say = '先看三维预览和数量，确认后才生成。荷载只做简化估算，不含抗震支吊架，重要部位请复核。'
+    snap('hanger-main', lambda: main_dialog('已选 23 根：管道 14、风管 6、电缆桥架 3', DEFAULT_RULES, say, None))
+    WIN_POS.clear()
+    snap('hanger-none', lambda: main_dialog('', DEFAULT_RULES, '没有选到水管、风管或桥架。', None))
+    WIN_POS.clear()
+
+    def _del_once(f):
+        [c for c in f.Controls if c.Text == '删除已布置的'][0].PerformClick()
+        if not [c for c in f.Controls if c.Text == '确认删除']:
+            fails.append('支吊架：点一次删除后没有变成「确认删除」')
+    snap('hanger-delete', lambda: main_dialog('已选 23 根', DEFAULT_RULES, say, lambda sure: ('删掉了', False) if sure else ('要删 12 个，再点一次「确认删除」。', True)), _del_once)
+    lk_sheet('hanger-clips', CLIPS)
     PAR = ['宽度', '吊杆长度', '横担宽', '横担厚', '材质']
 
     def fs_families(doc, cats=None):

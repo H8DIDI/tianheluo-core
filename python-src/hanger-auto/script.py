@@ -23,6 +23,7 @@ from pyrevit import revit, DB, UI, forms
 from Autodesk.Revit.UI.Selection import ISelectionFilter
 
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/scene3d.py
 # @include _shared/view3d.py
 # @include _shared/settings_ui.py
@@ -1648,13 +1649,132 @@ def selected_mep():
 
 def pick_mep():
     try:
-        return list(uidoc.Selection.PickElementsByRectangle(_MepFilter(), u"框选要布置支吊架的水管 / 风管 / 桥架，框完点「完成」（Esc 取消）"))
+        return list(uidoc.Selection.PickElementsByRectangle(_MepFilter(), u"框选要布置支吊架的水管 / 风管 / 桥架，拖出框就行（Esc 取消）"))
     except Exception:
         return None
 
 
-def main_dialog(n_sel, r):
-    """主界面：一屏。返回 (动作, 规则)；动作 run / delete / re-pick / None。"""
+def _cat_text(elems):
+    n = {}
+    for e in elems:
+        k = u"%s" % e.Category.Name
+        n[k] = n.get(k, 0) + 1
+    return u"、".join(u"%s %d" % kv for kv in sorted(n.items(), key=lambda kv: -kv[1]))
+
+
+# ---- 操作演示 ----
+def _dm_hang(s, x, y, k, c=None):
+    """一个 U 型吊架：两根吊杆加横担，k 从 0 到 1 长出来。"""
+    if k <= 0:
+        return
+    c, b = c or s.Blue, 18 + (y - 18) * k
+    s.Pipe(c, 3, x, 18, x, b)
+    s.Pipe(c, 3, x + 44, 18, x + 44, b)
+    if k > 0.9:
+        s.Pipe(c, 4, x, y, x + 44, y)
+
+
+def _dm_slab(s):
+    s.Box(s.Gray, 10, 8, 260, 10)
+
+
+def _dm_auto(s, t):
+    _dm_slab(s)
+    k = s.Ease(t, 0.06, 0.26)
+    for y in (58, 74):
+        s.Pipe(s.Mute, 8, 26, y, 254, y)
+    if t < 0.5:
+        s.Drag(16, 44, 264, 90, k)
+    s.Button(u"预览并布置", 100, 98, 80, 0.44 < t < 0.52)
+    for i in range(5):
+        a = s.Ease(t, 0.54 + i * 0.05, 0.62 + i * 0.05)
+        if a > 0:
+            s.Pipe(s.Blue, 3, 40 + i * 50, 18, 40 + i * 50, 18 + 64 * a)
+    s.Click(t, 0.44, 140, 109)
+    if t < 0.28:
+        s.Mouse(t, 0.06, 16, 44, 0.26, 264, 90)
+    else:
+        s.Mouse(t, 0.28, 264, 90, 0.42, 140, 109)
+    s.Done(t)
+
+
+def _dm_form(s, t):
+    n = min(2, int(t * 3))
+    s.Text((u"上面有楼板：吊架", u"下面有地面：落地架", u"旁边有墙：墙边支架")[n], 140, 112, s.Ink)
+    if n == 0:
+        _dm_slab(s)
+        _dm_hang(s, 118, 74, s.Ease(t, 0.02, 0.2))
+    elif n == 1:
+        s.Box(s.Gray, 10, 92, 260, 8)
+        k = s.Ease(t, 0.35, 0.52)
+        s.Pipe(s.Blue, 3, 118, 92, 118, 92 - 42 * k)
+        s.Pipe(s.Blue, 3, 162, 92, 162, 92 - 42 * k)
+        if k > 0.9:
+            s.Pipe(s.Blue, 4, 118, 50, 162, 50)
+    else:
+        s.Box(s.Gray, 96, 8, 12, 92)
+        s.Pipe(s.Blue, 4, 108, 74, 108 + 58 * s.Ease(t, 0.68, 0.84), 74)
+    y = 62 if n != 1 else 38
+    s.Dot(s.Mute, 130, y, 9)
+    s.Dot(s.Mute, 150, y, 9)
+
+
+def _dm_span(s, t):
+    _dm_slab(s)
+    s.Pipe(s.Mute, 8, 26, 62, 254, 62)
+    dense = t > 0.5
+    s.Text(u"间距系数 %s" % (u"50" if dense else u"100"), 140, 100, s.Ink)
+    for i in range(3):
+        s.Pipe(s.Blue, 3, 50 + i * 90, 18, 50 + i * 90, 68)
+    k = s.Ease(t, 0.52, 0.7)
+    for i in range(2):
+        if k > 0:
+            s.Pipe(s.Blue, 3, 95 + i * 90, 18, 95 + i * 90, 18 + 50 * k)
+    s.Done(t)
+
+
+def _dm_family(s, t):
+    on = t > 0.42
+    s.Row(0, u"吊架：内置角钢", None, not on, 10, 124, 26)
+    s.Row(1, u"吊架：我的吊架族", None, on, 10, 124, 26)
+    s.Frame(s.Gray, 146, 10, 124, 104)
+    c = s.Ink if not on else s.Blue
+    s.Pipe(c, 3 if not on else 5, 178, 24, 178, 84)
+    s.Pipe(c, 3 if not on else 5, 238, 24, 238, 84)
+    s.Pipe(c, 4 if not on else 7, 178, 84, 238, 84)
+    s.Click(t, 0.4, 70, 56)
+    s.Mouse(t, 0.05, 120, 104, 0.38, 70, 56)
+    s.Done(t)
+
+
+def _dm_delete(s, t):
+    _dm_slab(s)
+    s.Pipe(s.Mute, 8, 26, 58, 254, 58)
+    k = s.Ease(t, 0.5, 0.64)
+    for i in range(5):
+        if k < 1:
+            s.Pipe(s.Orange if t > 0.3 else s.Blue, 3, 40 + i * 50, 18, 40 + i * 50, 18 + 48 * (1 - k))
+    s.Button(u"删除已布置的", 96, 92, 88, 0.3 < t < 0.38, False)
+    s.Click(t, 0.3, 140, 103)
+    s.Mouse(t, 0.04, 230, 76, 0.28, 140, 103)
+    s.Done(t)
+
+
+CLIPS = [
+    lk_clip(u"预览并布置", u"框选管线，点「预览并布置」。先看三维效果和数量，确认后才生成。", _dm_auto),
+    lk_clip(u"自动判断形式", u"按现场有没有楼板、地面、墙，自己选吊架、落地架还是墙边支架。", _dm_form, 5.4),
+    lk_clip(u"改疏密", u"间距系数 100 是按规范表，改小就密一些。", _dm_span),
+    lk_clip(u"换成自己的族", u"在「支架族与参数」里载入 .rfa，把宽度、高度对应到族参数。", _dm_family),
+    lk_clip(u"删除已布置的", u"只删选中管线上本插件布置的支架，你自己放的不动。", _dm_delete),
+]
+MODES = [("auto", u"自动：按现场土建判断（推荐）"), ("hang", u"只用 U 型吊架"), ("stand", u"只用落地龙门架"), ("wall", u"只用墙边支架")]
+PREFS = [("short", u"取自由长度较短的"), ("hang", u"优先吊架"), ("stand", u"优先落地龙门架")]
+WIN_POS = {}               # 框选时窗口要先关掉，回来放在原处
+
+
+def main_dialog(picked, r, say, delete):
+    """主界面：一屏。picked 是选中情况的一句话，say 是窗口底部那句话；delete(问过没有) 删支架，返回 (要写的话, 要不要再点一次)。
+    返回 (动作, 规则)；动作 run / re-pick / None。规则设置、支架族、删除都在这个窗口上面做，不用关窗。"""
     import System.Windows.Forms as W
     import System.Drawing as D
     f = W.Form()
@@ -1664,109 +1784,130 @@ def main_dialog(n_sel, r):
     f.FormBorderStyle = W.FormBorderStyle.FixedDialog
     f.MaximizeBox = False
     f.MinimizeBox = False
-    f.ClientSize = D.Size(500, 372)
-    st = {'act': None}
+    f.ClientSize = D.Size(804, 336)
+    st = {'act': None, 'r': dict(r), 'sure': False}
 
-    def lab(text, x, y, w=460, h=22):
-        l = W.Label()
-        l.Text = text
-        l.Location = D.Point(x, y)
-        l.Size = D.Size(w, h)
-        f.Controls.Add(l)
-        return l
-    lab(u"已选管线：%d 根（水管 / 风管 / 桥架）" % n_sel, 20, 16)
-    b_re = W.Button()
-    b_re.Text = u"重新框选"
-    b_re.Location = D.Point(380, 12)
-    b_re.Size = D.Size(100, 28)
-    b_re.Click += lambda s, e: (st.__setitem__('act', 're-pick'), f.Close())
-    f.Controls.Add(b_re)
-    lab(u"支架形式", 20, 60, 100)
-    cb = W.ComboBox()
-    cb.DropDownStyle = W.ComboBoxStyle.DropDownList
-    modes = [("auto", u"自动：按现场土建判定（推荐）"), ("hang", u"只用 U 型吊架"), ("stand", u"只用落地龙门架"), ("wall", u"只用墙边支架")]
-    for k, t in modes:
-        cb.Items.Add(t)
-    cb.SelectedIndex = [k for k, t in modes].index(r["mode"]) if r["mode"] in [k for k, t in modes] else 0
-    cb.Location = D.Point(130, 56)
-    cb.Size = D.Size(350, 26)
-    f.Controls.Add(cb)
-    lab(u"上下都能依托时", 20, 100, 110)
-    cp = W.ComboBox()
-    cp.DropDownStyle = W.ComboBoxStyle.DropDownList
-    prefs = [("short", u"取自由长度较短的"), ("hang", u"优先吊架"), ("stand", u"优先落地龙门架")]
-    for k, t in prefs:
-        cp.Items.Add(t)
-    cp.SelectedIndex = [k for k, t in prefs].index(r["prefer"]) if r["prefer"] in [k for k, t in prefs] else 0
-    cp.Location = D.Point(130, 96)
-    cp.Size = D.Size(350, 26)
-    f.Controls.Add(cp)
-    lab(u"完成面补偿 mm", 20, 140, 110)
-    tb = W.TextBox()
-    tb.Text = u"%g" % r["finish_add_mm"]
-    tb.Location = D.Point(130, 136)
-    tb.Size = D.Size(100, 26)
-    f.Controls.Add(tb)
-    lab(u"落地支架底 = 地面顶 + 补偿（建筑模型的楼板已含面层填 0）", 240, 140, 250, 40)
-    lab(u"间距系数 %", 20, 180, 110)
-    ts = W.TextBox()
-    ts.Text = u"%g" % r["span_scale_pct"]
-    ts.Location = D.Point(130, 176)
-    ts.Size = D.Size(100, 26)
-    f.Controls.Add(ts)
-    lab(u"100 = 按规范表间距，想密一点改小", 240, 180, 250, 22)
-    lab(u"先看三维预览和数量，确认后才生成；整次可 Ctrl+Z 撤销。\n荷载只做简化估算，不含抗震支吊架，重要部位请复核。", 20, 224, 460, 40)
+    def put(c, text, x, y, w, h):
+        c.Text = text
+        c.Location = D.Point(x, y)
+        c.Size = D.Size(w, h)
+        f.Controls.Add(c)
+        return c
 
-    def ok(s, e):
-        try:
-            float(tb.Text), float(ts.Text)
-        except Exception:
-            forms.alert(u"完成面补偿、间距系数要填数字。", title=TITLE)
-            return
-        st['act'] = 'run'
-        f.Close()
-    b_ok = W.Button()
-    b_ok.Text = u"预览并布置"
-    b_ok.Location = D.Point(20, 322)
-    b_ok.Size = D.Size(130, 34)
-    b_ok.Click += ok
-    f.Controls.Add(b_ok)
-    b_del = W.Button()
-    b_del.Text = u"删除已布置的"
-    b_del.Location = D.Point(160, 322)
-    b_del.Size = D.Size(110, 34)
-    b_del.Click += lambda s, e: (st.__setitem__('act', 'delete'), f.Close())
-    f.Controls.Add(b_del)
-    b_set = W.Button()
-    b_set.Text = u"规则设置…"
-    b_set.Location = D.Point(280, 322)
-    b_set.Size = D.Size(100, 34)
-    b_set.Click += lambda s, e: (st.__setitem__('act', 'settings'), f.Close())
-    f.Controls.Add(b_set)
-    b_fam = W.Button()
-    b_fam.Text = u"支架族与参数…（载入自己的族，三维预览）"
-    b_fam.Location = D.Point(20, 276)
-    b_fam.Size = D.Size(460, 34)
-    b_fam.Click += lambda s, e: (st.__setitem__('act', 'families'), f.Close())
-    f.Controls.Add(b_fam)
-    b_x = W.Button()
-    b_x.Text = u"取消"
-    b_x.Location = D.Point(390, 322)
-    b_x.Size = D.Size(90, 34)
-    b_x.Click += lambda s, e: f.Close()
-    f.Controls.Add(b_x)
-    f.AcceptButton = b_ok
-    ff_fit(f)
-    f.ShowDialog()
-    out = dict(r)
-    if st['act'] in ('run', 'settings', 'families'):      # 去别的窗口前，主界面上改过的也带过去
-        out["mode"], out["prefer"] = modes[cb.SelectedIndex][0], prefs[cp.SelectedIndex][0]
-        for key, t in (("finish_add_mm", tb), ("span_scale_pct", ts)):
+    def combo(items, key, y):
+        c = W.ComboBox()
+        c.DropDownStyle = W.ComboBoxStyle.DropDownList
+        for k, t in items:
+            c.Items.Add(t)
+        keys = [k for k, t in items]
+        c.SelectedIndex = keys.index(r[key]) if r[key] in keys else 0
+        c.Location = D.Point(130, y)
+        c.Size = D.Size(350, 26)
+        f.Controls.Add(c)
+        return c
+    put(W.Label(), picked or u"还没选管线，点右边「框选管线」", 20, 18, 350, 22).AutoEllipsis = True
+    b_re = put(W.Button(), u"重新框选" if picked else u"框选管线", 380, 12, 100, 28)
+    put(W.Label(), u"支架形式", 20, 60, 108, 22)
+    cb = combo(MODES, "mode", 56)
+    put(W.Label(), u"上下都能依托时", 20, 98, 108, 22)
+    cp = combo(PREFS, "prefer", 94)
+    put(W.Label(), u"完成面补偿 mm", 20, 136, 108, 22)
+    tb = put(W.TextBox(), u"%g" % r["finish_add_mm"], 130, 132, 80, 26)
+    put(W.Label(), u"楼板没含面层时，填面层厚度", 222, 136, 258, 22)
+    put(W.Label(), u"间距系数 %", 20, 174, 108, 22)
+    ts = put(W.TextBox(), u"%g" % r["span_scale_pct"], 130, 170, 80, 26)
+    put(W.Label(), u"100 = 按规范表，想密一点改小", 222, 174, 258, 22)
+    b_set = put(W.Button(), u"规则设置…", 20, 210, 130, 30)
+    b_fam = put(W.Button(), u"支架族与参数…", 160, 210, 130, 30)
+    b_ok = put(W.Button(), u"预览并布置", 20, 254, 130, 34)
+    b_ok.Enabled = bool(picked)
+    b_del = put(W.Button(), u"删除已布置的", 160, 254, 130, 34)
+    b_del.Enabled = bool(picked)
+    b_x = put(W.Button(), u"关闭", 390, 254, 90, 34)
+    bar = put(W.Label(), say, 20, 300, 764, 30)
+    bar.AutoEllipsis = True
+    demo = lk_demo(f, CLIPS, 500, 12, 292, 246)
+    demo.follow(b_ok, u"预览并布置")
+    demo.follow(cb, u"自动判断形式")
+    demo.follow(cp, u"自动判断形式")
+    demo.follow(ts, u"改疏密")
+    demo.follow(b_fam, u"换成自己的族")
+    demo.follow(b_del, u"删除已布置的")
+    lk_help(f, TITLE, CLIPS, 720, 262)
+
+    def take(strict):
+        """把界面上改过的收进规则。数字不对时 strict 才拦住。"""
+        o = st['r']
+        o["mode"], o["prefer"] = MODES[cb.SelectedIndex][0], PREFS[cp.SelectedIndex][0]
+        good = True
+        for key, t, low in (("finish_add_mm", tb, None), ("span_scale_pct", ts, 1.0)):
             try:
-                out[key] = float(t.Text)
+                v = float(t.Text)
+                if v != v or abs(v) > 1e5 or (low is not None and v < low):
+                    raise ValueError()
+                o[key] = v
             except ValueError:
-                pass
-    return st['act'], out
+                good = False
+                if strict:
+                    bar.Text = u"「%s」要填数字%s。" % ((u"完成面补偿", u"") if low is None else (u"间距系数", u"，不能小于 1"))
+                    t.Focus()
+                    return False
+        return good or not strict
+
+    def leave(act):
+        def go(s, e):
+            if take(act == 'run'):
+                st['act'] = act
+                f.Close()
+        return go
+
+    def side(fn, done):
+        def go(s, e):
+            take(False)
+            try:
+                st['r'] = fn(st['r'])
+                save_rules(st['r'])
+                tb.Text, ts.Text = u"%g" % st['r']["finish_add_mm"], u"%g" % st['r']["span_scale_pct"]
+                for c, items, key in ((cb, MODES, "mode"), (cp, PREFS, "prefer")):
+                    keys = [k for k, t in items]
+                    if st['r'][key] in keys:
+                        c.SelectedIndex = keys.index(st['r'][key])
+                bar.Text = done
+            except Exception as ex:
+                bar.Text = u"出错了：%s" % _u(ex)
+        return go
+
+    def drop(s, e):
+        try:
+            bar.Text, st['sure'] = delete(st['sure'])
+        except Exception as ex:
+            bar.Text, st['sure'] = u"出错了，没有删：%s" % _u(ex), False
+        b_del.Text = u"确认删除" if st['sure'] else u"删除已布置的"
+
+    def calm(s, e):
+        if st['sure']:
+            st['sure'] = False
+            b_del.Text = u"删除已布置的"
+            bar.Text = u"没有删。"
+    b_re.Click += leave('re-pick')
+    b_ok.Click += leave('run')
+    b_x.Click += lambda s, e: f.Close()
+    b_set.Click += side(settings_dialog, u"规则存好了，点「预览并布置」生效。")
+    b_fam.Click += side(families_dialog, u"支架族存好了，点「预览并布置」生效。")
+    b_del.Click += drop
+    b_del.Leave += calm
+    f.CancelButton = b_x
+    f.AcceptButton = b_ok if picked else b_re
+    lk_main(b_ok if picked else b_re)
+    lk_danger(b_del)
+    ff_fit(f)
+    if WIN_POS:
+        f.StartPosition = W.FormStartPosition.Manual
+        f.Location = WIN_POS['at']
+    f.FormClosing += lambda s, e: WIN_POS.__setitem__('at', f.Location)
+    f.ShowDialog()
+    f.Dispose()
+    return st['act'], st['r']
 
 
 def settings_dialog(r):
@@ -1799,88 +1940,75 @@ def families_dialog(r):
     return out
 
 
-def delete_flow(elems):
-    ids = [thl_eid(e.Id) for e in elems]
-    old = existing_mine_for(ids)
+def delete_flow(elems, sure):
+    """第一次点只数有多少个，第二次点才删。返回 (窗口底部要写的话, 要不要再点一次)。"""
+    old = existing_mine_for([thl_eid(e.Id) for e in elems])
     if not old:
-        forms.alert(u"选中的管线上没有本插件布置的支吊架。", title=TITLE)
-        return
+        return u"选中的管线上没有本插件布置的支吊架。", False
     ok, blocked = wg_split(doc, old)
-    if not forms.alert(u"将删除选中管线上本插件布置的支吊架 %d 个。%s\n确认？" % (len(ok), wg_note(blocked)), title=TITLE, yes=True, no=True):
-        return
+    if not ok:
+        return u"这 %d 个支吊架被别人占用，删不了。" % len(blocked), False
+    if not sure:
+        return u"要删掉选中管线上本插件布置的 %d 个支吊架，再点一次「确认删除」。%s" % (len(ok), u"另有 %d 个被别人占用，不删。" % len(blocked) if blocked else u""), True
     t = _tx(u"删除支吊架")
     t.Start()
     doc.Delete(List[DB.ElementId]([e.Id for e in ok]))
-    t.Commit()
-    forms.alert(u"已删除 %d 个。" % len(ok), title=TITLE)
+    if t.Commit() != DB.TransactionStatus.Committed:
+        return u"没有删成，Revit 把这一步退回了。", False
+    return u"已删除 %d 个，Ctrl+Z 可以撤销。" % len(ok), False
 
 
 def layout_flow(elems, r):
+    """预览、确认、生成。返回窗口底部要写的话。"""
     pl = plan_all(elems, r)
     lines = summarize(pl, r)
     if not pl['plans']:
         forms.alert(u"没有可布置的支吊架。\n" + u"\n".join(lines), title=TITLE)
-        return
+        return u"没有可布置的支吊架。"
     old = existing_mine_for([m.id for m in pl['members']])
     old_ok, old_blocked = wg_split(doc, old)
     if old_blocked:
-        forms.alert(u"这些管线上已布置的支吊架有 %d 个被别人占用、删不了，为避免重复本次不布置。%s" % (len(old_blocked), wg_note(old_blocked)), title=TITLE)
-        return
+        return u"这些管线上已有的支吊架有 %d 个被别人占用、删不了，为避免重复没有布置。" % len(old_blocked)
     if old:
         lines.append(u"这些管线上本插件以前布置的 %d 个支吊架会先删除再重新生成。" % len(old))
-    act = v3_confirm(TITLE + u" — 预览（还没改模型）", lines, layout_scene(pl, r))
-    if act != u"ok":
-        return act
+    if v3_confirm(TITLE + u" — 预览（还没改模型）", lines, layout_scene(pl, r)) != u"ok":
+        return u"没有布置，改好参数再点「预览并布置」。"
     stats = execute(pl, r, old_ok)
     write_log(pl)
-    rep = [u"完成：生成支吊架 %d 个，删除旧的 %d 个。" % (stats['made'], stats['deleted'])]
+    say = u"完成：布置了 %d 个" % stats['made'] + (u"，换掉旧的 %d 个" % stats['deleted'] if stats['deleted'] else u"")
+    rep = []
     if stats['fail']:
         rep.append(u"失败 %d 个：" % stats['fail'])
         rep.extend(u"  · " + x for x in stats['errors'])
     if stats['bad']:
         rep.append(u"族参数没写成（公式控制、只读或名字不对），请在「支架族与参数」里检查：")
         rep.extend(u"  · %s 的「%s」%d 处" % (fn, n, c) for (fn, n), c in sorted(stats['bad'].items()))
-    rep.append(u"明细：%s" % LOG_PATH)
-    forms.alert(u"\n".join(rep), title=TITLE)
+    if rep:
+        forms.alert(say + u"。\n" + u"\n".join(rep) + u"\n明细：%s" % LOG_PATH, title=TITLE)
+        return say + u"，有 %d 个没布置成。" % stats['fail'] if stats['fail'] else say + u"，有的族参数没写成。"
+    return say + u"。可以接着框选别的管线，Ctrl+Z 可以撤销。"
 
 
 def main():
     try:
         r = load_rules()
-        elems = selected_mep()
-        if not elems:
-            elems = pick_mep()
-            if not elems:
-                return
+        elems = selected_mep() or pick_mep() or []
+        say = u"先看三维预览和数量，确认后才生成。荷载只做简化估算，不含抗震支吊架，重要部位请复核。"
         while True:
-            act, r2 = main_dialog(len(elems), r)
+            picked = u"已选 %d 根：%s" % (len(elems), _cat_text(elems)) if elems else u""
+            act, r = main_dialog(picked, r, say, lambda sure: delete_flow(elems, sure))
             if act == 're-pick':
-                e2 = pick_mep()
-                if e2:
-                    elems = e2
-                continue
-            if act == 'settings':
-                r = settings_dialog(r2)
-                save_rules(r)
-                continue
-            if act == 'families':
-                r = families_dialog(r2)
-                save_rules(r)
-                continue
-            if act == 'delete':
-                delete_flow(elems)
-                return
-            if act == 'run':
-                r = r2
+                elems = pick_mep() or elems
+                elems = [e for e in elems if e.IsValidObject]
+                say = u"选好了，点「预览并布置」。" if elems else u"没有选到水管、风管或桥架。"
+            elif act == 'run':
                 save_rules(r)
                 try:
-                    if layout_flow(elems, r) == u"back":
-                        continue
+                    say = layout_flow(elems, r)
                 except UserStop as ex:
-                    forms.alert(_u(ex), title=TITLE)
-                    continue
+                    say = _u(ex)
+            else:
                 return
-            return
     except Exception as ex:
         forms.alert(u"出错了（已回滚，模型没被改）：\n%s\n\n%s" % (_u(ex), _u(traceback.format_exc())), title=TITLE)
 
