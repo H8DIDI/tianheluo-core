@@ -95,7 +95,7 @@ def export_pdf(doc, sheets, folder, template=None, combine=False,
             if doc.Export(folder, ids, opts):
                 done.append(fname + ".pdf")
             else:
-                fail.append("combined export returned False")
+                fail.append(u"合并导出没有成功")
         except Exception as ex:
             fail.append(str(ex))
     else:
@@ -108,9 +108,9 @@ def export_pdf(doc, sheets, folder, template=None, combine=False,
                 if doc.Export(folder, ids, opts):
                     done.append(fname + ".pdf")
                 else:
-                    fail.append("{0}: returned False".format(s.SheetNumber))
+                    fail.append(u"{0}：导出没有成功".format(s.SheetNumber))
             except Exception as ex:
-                fail.append("{0}: {1}".format(s.SheetNumber, ex))
+                fail.append(u"{0}：{1}".format(s.SheetNumber, ex))
     return done, fail
 
 
@@ -142,9 +142,9 @@ def export_dwg(doc, sheets, folder, template=None, extra_tokens=None,
             if doc.Export(folder, fname, ids, opts):
                 done.append(fname + ".dwg")
             else:
-                fail.append("{0}: returned False".format(s.SheetNumber))
+                fail.append(u"{0}：导出没有成功".format(s.SheetNumber))
         except Exception as ex:
-            fail.append("{0}: {1}".format(s.SheetNumber, ex))
+            fail.append(u"{0}：{1}".format(s.SheetNumber, ex))
     return done, fail
 
 
