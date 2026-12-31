@@ -232,7 +232,12 @@ def _ff_anchor(parent, k, vertical=True):
 
 
 def ff_fit(f):
-    """在 ShowDialog() 前调用。出错时什么都不改，窗口照常弹出。"""
+    """在 ShowDialog() 前调用。出错时什么都不改，窗口照常弹出。引入了 look.py 的插件顺带统一样式。"""
+    if 'lk_apply' in globals():
+        try:
+            lk_apply(f)
+        except Exception:
+            pass
     try:
         k = _ff_dpi(f) / 96.0
         fixed = f.FormBorderStyle in _FF_FIXED
