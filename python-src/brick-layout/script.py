@@ -4,7 +4,7 @@ __title__ = "砌体\n排砖"
 __author__ = "tianheluo"
 __doc__ = ("给选中的砌体墙自动排砖：按砌块规格、灰缝、导墙和顶部斜砌高度逐皮排布，避开门窗洞、构造柱、过梁和圈梁，出排砖立面图和用砖量。\n"
            "上下皮自动错缝，搭接不够的地方会数出来；碎块太短时自动和相邻砌块匀一匀；切下来的余料按能再用估算整块数。\n"
-           "排砖图画在新的绘图视图里（切砖带编号和规格表），用量可导出 Excel。不修改墙体；一个事务，Ctrl+Z 可撤销。")
+           "排砖图画在新的绘图视图里（切砖带编号和规格表），砌块同时建到三维模型里（常规模型，重跑自动替换），用量可导出 Excel。墙体本身不改；一个事务，Ctrl+Z 可撤销。")
 
 # ============================================================
 # 纯计算（不碰 Revit，可离线测试）。单位：毫米；x 沿墙，z 从墙底起
@@ -161,6 +161,7 @@ clr.AddReference('System.Drawing')
 from pyrevit import revit, DB, forms
 import System.Windows.Forms as WF
 import System.Drawing as SD
+from System.Collections.Generic import List
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
@@ -213,8 +214,13 @@ class MainForm(WF.Form):
         self.k_xlsx = WF.CheckBox()
         self.k_xlsx.Text = "画完顺便导出用量 Excel"
         self.k_xlsx.Checked = bool(cfg.get("导出Excel", False))
-        self.k_xlsx.Location, self.k_xlsx.Size = SD.Point(12, 252), SD.Size(400, 24)
+        self.k_xlsx.Location, self.k_xlsx.Size = SD.Point(12, 252), SD.Size(230, 24)
         self.Controls.Add(self.k_xlsx)
+        self.k_model = WF.CheckBox()
+        self.k_model.Text = "同时把砌块建到模型里（三维可见）"
+        self.k_model.Checked = bool(cfg.get("建模型", True))
+        self.k_model.Location, self.k_model.Size = SD.Point(248, 252), SD.Size(300, 24)
+        self.Controls.Add(self.k_model)
         ui_btn(self, "计算并预览", 316, 282, 120, 32, cb=self.run)
         lk_help(self, TITLE, _clips(), 12, 284, 78, 28)
         ui_btn(self, "关闭", 446, 282, 100, 32, cb=self.Close)
@@ -238,8 +244,73 @@ class MainForm(WF.Form):
         self.cfg.update(v)
         self.cfg["比例"] = int(v["比例"])
         self.cfg["导出Excel"] = bool(self.k_xlsx.Checked)
+        self.cfg["建模型"] = bool(self.k_model.Checked)
         self.ok = True
         self.Close()
+
+
+MODEL_MARK = u"砌体排砖:"
+COLORS = {"full": (u"排砖-整砖", 196, 190, 178), "cut": (u"排砖-切砖", 217, 101, 10),
+          "base": (u"排砖-导墙", 95, 107, 122), "top": (u"排砖-顶部斜砌", 0, 110, 220)}
+
+
+def brick_material(key):
+    name, r, g, b = COLORS[key]
+    for m in DB.FilteredElementCollector(doc).OfClass(DB.Material):
+        if ar_name(m) == name:
+            return m.Id
+    i = DB.Material.Create(doc, name)
+    doc.GetElement(i).Color = DB.Color(r, g, b)
+    return i
+
+
+def build(res, walls):
+    """按排砖结果在每道墙上建砌块实体（每面比墙凸出 3 mm，灰缝处露出墙面），不改墙体；重跑时换掉上次建的。"""
+    mats = dict((k, brick_material(k)) for k in COLORS)
+    cat = thl_make_eid(DB.BuiltInCategory.OST_GenericModel)
+    old = ar_marked(doc, [DB.BuiltInCategory.OST_GenericModel], MODEL_MARK)
+    done = set(MODEL_MARK + str(r["id"]) for r in res)
+    ar_delete(doc, [e for e in old if e.get_Parameter(DB.BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS).AsString() in done])
+    count = 0
+    for r in res:
+        w = walls[r["id"]]
+        o, u = ar_wall_axes(w)
+        face = w.GetGeometryObjectFromReference(list(DB.HostObjectUtils.GetSideFaces(w, DB.ShellLayerType.Exterior))[0])
+        n = face.FaceNormal
+        half = (r["t"] / 2.0 + 3.0) / AR_FT
+        back = (face.Origin - o).DotProduct(n) - w.Width / 2.0 - half        # 墙中心面再退半个厚度
+        z0, _ = ar_wall_base(w)
+        x0, zz = wall_zero(w)
+        start = DB.XYZ(o.X, o.Y, z0 / AR_FT) + n * back
+        lay_ = r["lay"]
+        shapes = List[DB.GeometryObject]()
+        cells = [(a, b, c, d, "full" if full else "cut") for a, b, c, d, full in lay_["bricks"]]
+        cells += [(a, b, c, d, "base") for a, b, c, d in lay_["base"]] + [(a, b, c, d, "top") for a, b, c, d in lay_["top"]]
+        for xa, xb, za, zb, key in cells:
+            if xb - xa < 2 or zb - za < 2:
+                continue
+            pts = [start + u * ((x + x0) / AR_FT) + DB.XYZ.BasisZ * ((z + zz) / AR_FT) for x, z in ((xa, za), (xb, za), (xb, zb), (xa, zb))]
+            loop = DB.CurveLoop()
+            for i in range(4):
+                loop.Append(DB.Line.CreateBound(pts[i], pts[(i + 1) % 4]))
+            loops = List[DB.CurveLoop]()
+            loops.Add(loop)
+            shapes.Add(DB.GeometryCreationUtilities.CreateExtrusionGeometry(
+                loops, n, half * 2, DB.SolidOptions(mats[key], DB.ElementId.InvalidElementId)))
+            count += 1
+        if not shapes.Count:
+            continue
+        ds = DB.DirectShape.CreateElement(doc, cat)
+        ds.SetShape(shapes)
+        ds.get_Parameter(DB.BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS).Set(MODEL_MARK + str(r["id"]))
+    return count
+
+
+def wall_zero(w):
+    """立面轮廓左下角（排砖坐标的原点）相对墙起点、墙底的毫米偏移。"""
+    pts = [p for l in ar_wall_loops(w) for p in l]
+    x0, z0, _, _ = ag_bbox(pts)
+    return x0, z0
 
 
 def draw(view, res, cfg):
@@ -300,7 +371,7 @@ def _clip_brick(s, t):
 
 
 def _clips():
-    return [lk_clip(u'选墙就排', u'先选中直墙再点插件，看过预览才画，不改墙体。', _clip_brick)]
+    return [lk_clip(u'选墙就排', u'先选中直墙再点插件，看过预览才画；勾上建模型，三维里能看到每块砖。', _clip_brick)]
 
 
 def main():
@@ -332,8 +403,8 @@ def main():
         return
     rows = [[r["name"], "%.0f×%.0f×%.0f" % (r["L"], r["H"], r["t"]), r["lay"]["rows"], r["full"], r["cut"], len(r["specs"]), r["need"],
              r["lay"]["short_lap"] or ""] for r in res]
-    intro = "共 %d 道墙，折合整块 %d 块（不含运输和施工损耗）。确认后新建一张绘图视图画排砖图，不改墙体。\n搭接不足 = 上下皮竖缝错开小于块长 1/3 的处数，多见于洞口和柱边。" % (
-        len(res), sum(r["need"] for r in res))
+    intro = "共 %d 道墙，折合整块 %d 块（不含运输和施工损耗）。确认后新建一张绘图视图画排砖图%s。墙体本身不改。\n搭接不足 = 上下皮竖缝错开小于块长 1/3 的处数，多见于洞口和柱边。" % (
+        len(res), sum(r["need"] for r in res), u"，并把砌块建到三维模型里（常规模型，重新排砖会自动替换）" if cfg.get("建模型", True) else u"")
     if errs:
         intro += "\n跳过：" + "；".join(errs[:3])
     if not ui_preview(TITLE + " · 预览", intro, [("墙", 130), ("长×高×厚", 150), ("皮数", 60), ("整砖", 70), ("切砖", 70), ("切砖规格", 80), ("折合整块", 80), ("搭接不足", 80)],
@@ -350,6 +421,8 @@ def main():
         with ArTx(doc, TITLE):
             v = ar_drafting(doc, "排砖图-%s%s" % (res[0]["name"], " 等%d道" % len(res) if len(res) > 1 else ""), cfg["比例"])
             draw(v, res, cfg)
+            if cfg.get("建模型", True):
+                build(res, dict((thl_eid(w.Id), w) for w in walls))
     except Exception:
         forms.alert("画图失败，已回滚：\n%s" % traceback.format_exc()[-1500:], title=TITLE)
         return
