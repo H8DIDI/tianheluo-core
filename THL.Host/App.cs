@@ -95,6 +95,7 @@ public class App : IExternalApplication
         }
         var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
         BuildHub(app, hub);
+        try { HideHubText(); } catch (Exception ex) { Log("插件中心按钮的文字没藏掉（不影响使用）：" + ex.Message); }
         try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex); }
         SyncRibbon();
         if (tab != null)   // 退到「附加模块」时控件路径不一样，不设默认快捷键
@@ -112,12 +113,8 @@ public class App : IExternalApplication
     /// <summary>第一个面板：插件中心（一个不带字的大图标，AI 端口的开关在里面）；有新装插件时旁边出现「新装 ▾」。</summary>
     void BuildHub(UIControlledApplication app, RibbonPanel hub)
     {
-        // 按钮上不写字，只放大图标，名字放在悬停提示里。Revit 不收空串和空白（用空格会让整个宿主启动失败），
-        // 所以用零宽空格；万一某个版本连它也不收，就退回写字，绝不能因为一个按钮起不来。
-        PushButtonData open;
-        try { open = new PushButtonData("THL_Open", "\u200B", _asmPath, typeof(OpenLauncher).FullName); }
-        catch (Autodesk.Revit.Exceptions.ArgumentException) { open = new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName); }
-        catch (ArgumentException) { open = new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName); }
+        // 按钮上不写字只能事后隐藏（见 HideHubText）：Revit 的 API 不收空串、空格和零宽字符。
+        var open = new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName);
         open.ToolTip = "插件中心：搜索、运行、安装、更新、停用和卸载天河落插件";
         open.LongDescription = "天河落 THL：Revit 插件宿主。";
         try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
@@ -134,6 +131,25 @@ public class App : IExternalApplication
         items[1].Visible = false;
         _fresh = (PulldownButton)items[0];
         _fresh.Visible = false;
+    }
+
+    /// <summary>把插件中心大按钮下面的字藏起来。公开 API 做不到，用 Revit 自带的功能区控件库（AdWindows.dll）按名字找到它。
+    /// 走反射、不加编译引用；找不到就保持带字，什么都不影响。</summary>
+    static void HideHubText()
+    {
+        var type = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "AdWindows")?.GetType("Autodesk.Windows.ComponentManager");
+        var ribbon = type?.GetProperty("Ribbon")?.GetValue(null);
+        static System.Collections.IEnumerable Many(object o, string name) => o.GetType().GetProperty(name)?.GetValue(o) as System.Collections.IEnumerable ?? Array.Empty<object>();
+        if (ribbon == null) return;
+        foreach (var tab in Many(ribbon, "Tabs").Cast<object>())
+            foreach (var panel in Many(tab, "Panels").Cast<object>())
+            {
+                var source = panel.GetType().GetProperty("Source")?.GetValue(panel);
+                if (source == null) continue;
+                foreach (var item in Many(source, "Items").Cast<object>())
+                    if (item.GetType().GetProperty("Id")?.GetValue(item) is string id && id.EndsWith("%THL_Open", StringComparison.Ordinal))
+                        item.GetType().GetProperty("ShowText")?.SetValue(item, false);
+            }
     }
 
     /// <summary>启动时按用途建面板（见 Layout）。Revit 的功能区建好后不能挪动，顺序改动下次启动生效。</summary>
