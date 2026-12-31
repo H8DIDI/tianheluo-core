@@ -54,7 +54,19 @@ internal static class Program
         var help = OptAsk.Make("管综自动优化", "带「怎么用」按钮。").Help(DemoClips()); Window("window-help", help);
         Window("clash", ClashWin()); Window("clash-empty", ClashWin(false)); Window("clash-set", ClashOpt.Window());
         foreach (var i in Enumerable.Range(0, ClashClips.All.Length)) Window("clash-howto" + i, HowTo.Make("管线碰撞检查", ClashClips.All.Skip(i).Take(1).ToArray()), f => All(f).OfType<DemoBox>().First().Still = 0.75f);
+        Window("hub-wall", new HubForm("墙柱梁调整", "可以先在图上选好再点动作，也可以点了再去选。", KaifaTools.WallKit.WallClips.All, "对齐了 6 道墙，2 道原本就齐。\n\n不满意就关掉窗口按 Ctrl+Z 撤销。", 1, 8, () => { }), f => ((HubForm)f).Demo.Still = 0.75f);
+        Window("hub-topo", new HubForm("地形贴合", "链接进来的地形也能识别。项目里没有地形时，可以点一块楼板或屋面当地面用。", KaifaTools.TopoFit.TopoClips.All, "", -1, 0, null), f => ((HubForm)f).Demo.Still = 0.75f);
+        Window("hub-long", new HubForm("构件分段打断", "可以先在图上选好再点动作，也可以点了再去选。", KaifaTools.ElemSplit.SplitClips.All, "处理了 12 个构件，新增 24 段。\n\n没做成的 9 个：\n" + string.Join("\n", Enumerable.Range(1, 9).Select(i => $"基本墙 内墙 200mm（{38200 + i}）：墙编辑过轮廓，没有动")), 0, 21, () => { }), f => ((HubForm)f).Demo.Still = 0.75f);
+        ClipSheet("clips-wall", KaifaTools.WallKit.WallClips.All); ClipSheet("clips-split", KaifaTools.ElemSplit.SplitClips.All); ClipSheet("clips-topo", KaifaTools.TopoFit.TopoClips.All);
         Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
+    }
+
+    /// <summary>一张图看全部演示：一行一段，一列一个时刻。</summary>
+    private static void ClipSheet(string name, Clip[] clips)
+    {
+        float[] at = { 0.2f, 0.45f, 0.7f, 0.97f }; using var b = new Bitmap(290 * at.Length, 134 * clips.Length); using var g = Graphics.FromImage(b); g.Clear(Color.White); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        for (int i = 0; i < clips.Length; i++) for (int j = 0; j < at.Length; j++) { g.ResetTransform(); g.TranslateTransform(290 * j, 134 * i); g.FillRectangle(Brushes.WhiteSmoke, 0, 0, 280, 124); clips[i].Draw(new Stage(g), at[j]); }
+        b.Save(Path.Combine(_out, name + ".png"), ImageFormat.Png);
     }
 
     /// <summary>碰撞检查窗口，放几行样例。</summary>

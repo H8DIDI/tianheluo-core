@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using KaifaTools.Kit;
+using KaifaTools.WallKit;
 
 namespace KaifaTools.Commands;
 
@@ -12,15 +13,8 @@ public class WallKitCommand : KitCommand
     internal override void Run(Ctx c)
     {
         _c = c; _d = c.Doc;
-        switch (Menu.Show(Title, "选要做的动作。", "墙角切角或倒圆（点两道墙）", "墙面对齐到柱、梁的边", "墙端、梁端允许或禁止连接", "门窗位置在贴着的平行墙上也开洞", "梁端缩进（留缝）", "柱到最近轴线的距离写进参数"))
-        {
-            case 0: Corner(); break;
-            case 1: Flush(); break;
-            case 2: Joins(); break;
-            case 3: Through(); break;
-            case 4: BeamGap(); break;
-            case 5: ColumnGrid(); break;
-        }
+        var k = WallClips.All;
+        c.Loop("可以先在图上选好再点动作，也可以点了再去选。", (k[0], Corner), (k[1], Flush), (k[2], Joins), (k[3], Through), (k[4], BeamGap), (k[5], ColumnGrid));
     }
     private static bool Straight(Element e) => e is Wall && e.Location is LocationCurve { Curve: Line };
     private static bool Beam(Element e) => e is FamilyInstance { StructuralType: StructuralType.Beam } && e.Location is LocationCurve;
@@ -29,19 +23,20 @@ public class WallKitCommand : KitCommand
 
     private void Corner()
     {
-        var a = new Ask(Title, "填完后依次点两道相交的直墙，可以连续点几组，按 Esc 结束。", "wall-kit-corner").Choice("how", "形式", new[] { "切角（直线）", "倒圆（圆弧）" }).Num("d", "切角边长或圆弧半径 mm", 500, 10);
+        var a = new Ask(Title, "填完后依次点两道相交的直墙，可以连续点几组，按 Esc 结束。", "wall-kit-corner").Choice("how", "形式", new[] { "切角（直线）", "倒圆（圆弧）" }).Num("d", "切角边长或圆弧半径 mm", 500, 10); a.OkText = "去点墙";
         if (!a.Show()) return;
+        int bad = 0; string why = "";
         for (int n = 0; ; n++)
         {
             Wall w1, w2;
             try { w1 = (Wall)_c.PickOne(Straight, "点第一道墙（Esc 结束）"); w2 = (Wall)_c.PickOne(e => Straight(e) && e.Id != w1.Id, "点第二道墙"); }
-            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { if (n > 0) _c.Done($"处理了 {n} 个墙角。"); return; }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { if (n > 0) _c.Done($"处理了 {n} 个墙角。" + (bad > 0 ? $"跳过 {bad} 处：{why}" : "")); else if (bad > 0) _c.Say(why); return; }
             Line l1 = Ln(w1), l2 = Ln(w2); double z = l1.GetEndPoint(0).Z;
-            if (!Geo.Hit(P(l1.GetEndPoint(0)), P(l1.Direction), P(l2.GetEndPoint(0)), P(l2.Direction), out double t, out _)) { _c.Say("两道墙平行，做不了切角。"); n--; continue; }
+            if (!Geo.Hit(P(l1.GetEndPoint(0)), P(l1.Direction), P(l2.GetEndPoint(0)), P(l2.Direction), out double t, out _)) { bad++; why = "两道墙平行，做不了切角。"; n--; continue; }
             XYZ x = l1.GetEndPoint(0) + l1.Direction * t;
             XYZ Far(Line l) => l.GetEndPoint(0).At(z).DistanceTo(x) > l.GetEndPoint(1).At(z).DistanceTo(x) ? l.GetEndPoint(0).At(z) : l.GetEndPoint(1).At(z);
             XYZ f1 = Far(l1), f2 = Far(l2), u1 = (f1 - x).Normalize(), u2 = (f2 - x).Normalize(); double ang = u1.AngleTo(u2), back = a.I("how") == 0 ? K.Ft(a.N("d")) : K.Ft(a.N("d")) / Math.Tan(ang / 2);
-            if (back > f1.DistanceTo(x) - 0.01 || back > f2.DistanceTo(x) - 0.01) { _c.Say("切角比墙还长，请改小尺寸。"); n--; continue; }
+            if (back > f1.DistanceTo(x) - 0.01 || back > f2.DistanceTo(x) - 0.01) { bad++; why = "切角比墙还长，请改小尺寸。"; n--; continue; }
             XYZ p = x + u1 * back, q = x + u2 * back;
             _c.Tx(Title, () =>
             {
