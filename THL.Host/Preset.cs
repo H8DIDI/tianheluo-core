@@ -157,7 +157,7 @@ public static class Preset
         I("lan-view", "局域网扫码看模型", "扫", "#006EDC", Layout.Share),
         I("model-export", "IFC 与三维格式批量导出", "IFC", "#006EDC", Layout.Share),
 
-        Renamed(I("desk-cat", "工位小羊", "羊", "#006EDC", Layout.Tools)),
+        I("desk-cat", "工位猫", "猫", "#006EDC", Layout.Tools),
         Renamed(I("news-nook", "今日瞅瞅", "瞅", "#006EDC", Layout.Tools)),
         Renamed(I("desk-pulse", "工位操", "操", "#006EDC", Layout.Tools)),
         I("task-hud", "毒舌待办", "毒", "#006EDC", Layout.Tools),
