@@ -17,8 +17,10 @@ public sealed class LauncherWindow : Window
     public bool EggRequested { get; private set; }
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
+    static readonly Brush Blue3 = B("#3B9BFF");
     static readonly Brush Bg = B("#0B0B0E"), Card = B("#14141A"), Line = B("#26262F"), Fg = B("#F2F4F7"),
-                          Mute = B("#8E96A3"), Blue = B("#3B9BFF"), Ok = B("#3DDC97"), Warn = B("#FFC531");
+                          Mute = B("#8E96A3"), Blue = B("#3B9BFF"), Ok = Blue3, Warn = B("#D9650A");
+    // 整个项目只用三种颜色：蓝、灰白、橙（只用于警告和删除）
 
     readonly TextBox _search = new();
     readonly StackPanel _list = new();
@@ -32,6 +34,10 @@ public sealed class LauncherWindow : Window
     readonly TextBlock _bannerText = new();
     readonly Button _bannerBtn = MakeButton("下载更新", true);
     readonly Button _checkBtn = MakeButton("检查更新", false), _updateAll = MakeButton("全部更新", true);
+    readonly Button _objectsBtn = MakeButton("设置", false);
+    readonly Button _aiBtn = MakeButton("AI 端口", false);
+    /// <summary>用户点了「AI 端口详细设置」：关窗后打开它的控制窗口。</summary>
+    public bool AiPanelRequested { get; private set; }
     bool _busy;
     /// <summary>这次打开窗口后是否已联网读过商店清单（读过就不再重复下载）。</summary>
     // 商店清单和下载数整个 Revit 进程共用：10 分钟内再打开插件中心不重复下载（手动「检查更新」除外）
@@ -78,7 +84,17 @@ public sealed class LauncherWindow : Window
         var searchGrid = new Grid { Children = { _search, ph } };
         var topRow = new DockPanel();
         DockPanel.SetDock(logo, Dock.Left);
-        topRow.Children.Add(logo); topRow.Children.Add(searchGrid);
+        var aiMore = MakeButton("…", false);
+        aiMore.ToolTip = "AI 端口详细设置：权限、复制接入说明";
+        aiMore.Click += (_, _) => { AiPanelRequested = true; Close(); };
+        aiMore.Margin = new Thickness(4, 0, 0, 0);
+        _aiBtn.Margin = new Thickness(12, 0, 0, 0);
+        _aiBtn.Click += (_, _) => ToggleAiPort();
+        var ai = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        ai.Children.Add(_aiBtn); ai.Children.Add(aiMore);
+        DockPanel.SetDock(ai, Dock.Right);
+        ShowAiState();
+        topRow.Children.Add(logo); topRow.Children.Add(ai); topRow.Children.Add(searchGrid);
         AttachEgg(logo);
         top.Child = topRow;
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
@@ -131,10 +147,12 @@ public sealed class LauncherWindow : Window
         DockPanel.SetDock(feedback, Dock.Right);
         _checkBtn.Click += async (_, _) => await CheckAllAsync(false);
         _updateAll.Visibility = Visibility.Collapsed;
+        _objectsBtn.ToolTip = "构件、功能区面板、快捷键、备份";
+        _objectsBtn.Click += async (_, _) => await ChooseObjectsAsync();
         _updateAll.Click += async (_, _) => await UpdateAllAsync();
         DockPanel.SetDock(_updateAll, Dock.Right); DockPanel.SetDock(_checkBtn, Dock.Right);
         _status.Foreground = Mute; _status.VerticalAlignment = VerticalAlignment.Center; _status.TextTrimming = TextTrimming.CharacterEllipsis;
-        bar.Children.Add(install); bar.Children.Add(feedback); bar.Children.Add(_updateAll); bar.Children.Add(_checkBtn); bar.Children.Add(_status);
+        bar.Children.Add(install); bar.Children.Add(feedback); bar.Children.Add(_objectsBtn); bar.Children.Add(_updateAll); bar.Children.Add(_checkBtn); bar.Children.Add(_status);
         bottom.Child = bar;
         DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
 
@@ -262,7 +280,7 @@ public sealed class LauncherWindow : Window
         {
             var tip = new TextBlock
             {
-                Text = $"功能区最多放 {Store.MaxSlots} 个插件，排在后面的 {over} 个没有按钮，可以在这里点「运行」。想换哪些上功能区，点「排序」把它们移到前 {Store.MaxSlots} 个，或停用不常用的。",
+                Text = $"功能区最多放 {Store.MaxSlots} 个插件，排在后面的 {over} 个没有按钮，可以在这里点「运行」。想换哪些上功能区，点「排序」把它们移到前面，或停用不常用的。",
                 Foreground = Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 560, VerticalAlignment = VerticalAlignment.Center,
             };
             DockPanel.SetDock(tip, Dock.Left);
@@ -306,7 +324,7 @@ public sealed class LauncherWindow : Window
                 }
             }
             var verText = upd != null ? $"v{p.Manifest.Version} → v{upd.Version}" : "v" + p.Manifest.Version;
-            return Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), StartupBox(p), buttons.ToArray());
+            return Row(Icons.ForPlugin(p, 64, dark: true), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), StartupBox(p), buttons.ToArray());
         });
     }
 
@@ -352,10 +370,10 @@ public sealed class LauncherWindow : Window
                 lb.Items.Add(new ListBoxItem
                 {
                     Content = where + "   " + Store.DisplayName(order[i].Manifest),
-                    Foreground = i < Store.DirectSlots ? Fg : Mute,
+                    Foreground = i < Store.MaxSlots ? Fg : Mute,
                     Padding = new Thickness(6, 4, 6, 4),
                     BorderBrush = Line,
-                    BorderThickness = new Thickness(0, 0, 0, (i == Store.DirectSlots - 1 || i == Store.MaxSlots - 1) && order.Count > i + 1 ? 2 : 0),
+                    BorderThickness = new Thickness(0, 0, 0, i == Store.MaxSlots - 1 && order.Count > i + 1 ? 2 : 0),
                 });
             }
             if (sel >= 0 && sel < order.Count) { lb.SelectedIndex = sel; lb.ScrollIntoView(lb.Items[sel]); lb.Focus(); }
@@ -406,7 +424,7 @@ public sealed class LauncherWindow : Window
             {
                 Store.SetSlotOrder(order.Select(p => p.Manifest.Id).Concat(disabled.Select(p => p.Manifest.Id)));
                 try { App.SyncRibbon(); } catch { }
-                Flash("排序已保存。");
+                Flash("排序已保存，下次打开 " + AppName + " 生效。");
                 dlg.Close(); Render();
             }
             catch (Exception ex) { Flash("保存排序失败：" + Store.Describe(ex)); }
@@ -539,7 +557,7 @@ public sealed class LauncherWindow : Window
                 catch (Exception ex) { Flash("安装失败：" + Store.Describe(ex)); }
                 Render();
             };
-            return Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, null, btn);
+            return Row(Icons.Generate(new Manifest { Id = c.Id, Name = c.Name, Category = c.Category, Glyph = c.Glyph }, 64, dark: true), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, null, btn);
         });
     }
 
@@ -686,6 +704,54 @@ public sealed class LauncherWindow : Window
         Render();
     }
 
+    /// <summary>蓝底实心点＝开着；灰字空心点＝没开。点一下切换。</summary>
+    void ShowAiState()
+    {
+        var server = Mcp.McpHost.Server;
+        bool on = server?.IsRunning == true;
+        _aiBtn.Content = server == null ? "AI 端口不可用" : on ? "● AI 端口已开启" : "○ AI 端口未开启";
+        _aiBtn.IsEnabled = server != null;
+        _aiBtn.Background = on ? Blue : Brushes.Transparent;
+        _aiBtn.Foreground = on ? Brushes.White : Mute;
+        _aiBtn.BorderBrush = on ? Blue : Line;
+        _aiBtn.ToolTip = server == null ? "启动时出错，详见 startup.log" : on ? $"本地端口 127.0.0.1:{server.Port}，点一下关闭" : "点一下开启，让 Claude、Cursor 等 AI 连进来";
+    }
+
+    void ToggleAiPort()
+    {
+        try
+        {
+            var server = Mcp.McpHost.Server;
+            if (server == null) return;
+            if (server.IsRunning) server.Stop();
+            else server.Start();
+            Flash(server.IsRunning ? "AI 端口已开启。关掉插件中心后 AI 就能操作模型。" : "AI 端口已关闭。");
+        }
+        catch (Exception ex) { Flash("AI 端口开关失败：" + ex.Message); }
+        ShowAiState();
+    }
+
+    async Task ChooseObjectsAsync()
+    {
+        if (_busy) return;
+        _busy = true; _objectsBtn.IsEnabled = false;
+        try
+        {
+            bool ok = ObjectsWindow.Ask(this);
+            App.SyncRibbon(); Render();      // 面板开关、导入、恢复默认立刻反映出来
+            if (!ok) return;
+            int todo = Preset.Pending().Count;
+            if (todo == 0) { Flash("设置已保存。"); return; }
+            Flash($"正在装 {todo} 个插件…");
+            string? error = null;
+            int failed = await Preset.InstallMissingAsync(m => error = m);
+            Render();
+            Flash(failed == 0 ? $"装好了 {todo} 个，重启 Revit 后排进各自的面板。" : $"有 {failed} 个没装成，下次启动会再试。{error}");
+        }
+        catch (Exception ex) { Flash("没装成：" + Store.Describe(ex)); }
+        finally { _busy = false; _objectsBtn.IsEnabled = true; }
+    }
+
     async Task UpdateAllAsync()
     {
         var todo = PluginUpdates();
@@ -812,14 +878,14 @@ public sealed class LauncherWindow : Window
     };
 
     // 一句话看懂的配色：与网站一致（动作=蓝底、对象=金、安全承诺：只读绿 / 先预览青 / 会改模型琥珀）
-    static readonly Brush VerbBg = B("#1D3A5C"), VerbLine = B("#3FA9FF"), ObjFg = B("#FCD34D"), ResFg = B("#CBD5E1"),
-                          HowFg = B("#C7D2FE"), HowLine = B("#4B4F8C");
+    static readonly Brush VerbBg = B("#1D3A5C"), VerbLine = B("#3B9BFF"), ObjFg = B("#F2F4F7"), ResFg = B("#CBD5E1"),
+                          HowFg = B("#CBD5E1"), HowLine = B("#4A4A55");
 
     static Brush SafeBrush(string safe) => safe switch
     {
-        "只读" => B("#34D399"),
-        "先预览" => B("#67E8F9"),
-        _ => B("#FBBF24"),
+        "只读" => B("#8E96A3"),
+        "先预览" => B("#3B9BFF"),
+        _ => B("#D9650A"),
     };
 
     static Border Chip(string text, Brush fg, Brush line, Brush? bg = null, double size = 11, bool bold = false) => new()
@@ -848,7 +914,7 @@ public sealed class LauncherWindow : Window
     static Border TrustChip(SigResult s) => s.Level switch
     {
         SigLevel.Verified => WithTip(Chip("✓ 天河落认证", Ok, Ok), "这个插件由天河落签名，文件与发布时一致。"),
-        SigLevel.Bad => WithTip(Chip("⚠ 文件被改过", B("#F87171"), B("#F87171")), s.Detail + "。如果不是你自己改的，建议卸载后从商店重新安装。"),
+        SigLevel.Bad => WithTip(Chip("⚠ 文件被改过", Warn, Warn), s.Detail + "。如果不是你自己改的，建议卸载后从商店重新安装。"),
         _ => WithTip(Chip("未审核", Mute, Line), "没有天河落签名：自己开发、或从别处获得的插件。"),
     };
 
@@ -878,7 +944,7 @@ public sealed class LauncherWindow : Window
         if (pitch != null) { d.MaxHeight = 40; d.TextTrimming = TextTrimming.CharacterEllipsis; d.ToolTip = desc; }
         left.Children.Add(d);
         if (extra != null) left.Children.Add(extra);
-        var img = new System.Windows.Controls.Image { Source = icon, Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = enabled ? 1 : 0.45 };
+        var img = new System.Windows.Controls.Image { Source = icon, Width = 32, Height = 32, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = enabled ? 1 : 0.45 };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         Grid.SetColumn(img, 0); grid.Children.Add(img);
         Grid.SetColumn(left, 1); grid.Children.Add(left);

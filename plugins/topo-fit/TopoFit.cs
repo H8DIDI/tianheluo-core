@@ -13,16 +13,8 @@ public class TopoFitCommand : KitCommand
 
     internal override void Run(Ctx c)
     {
-        int m = Menu.Show(Title, "链接进来的地形也能识别。项目里没有地形时，可以点一块楼板或屋面当地面用。",
-            "构件落到地面上（树、灯、井、车位等）", "楼板、道路面跟着地形起伏", "线投影到地形上", "按场地轮廓平整地形，算挖填方");
-        if (m < 0) return;
-        switch (m)
-        {
-            case 0: Drop(c); break;
-            case 1: Drape(c); break;
-            case 2: Lines(c); break;
-            default: Grade(c); break;
-        }
+        var k = TopoClips.All;
+        c.Loop("链接进来的地形也能识别。项目里没有地形时，可以点一块楼板或屋面当地面用。", (k[0], () => Drop(c)), (k[1], () => Drape(c)), (k[2], () => Lines(c)), (k[3], () => Grade(c)));
     }
 
     private static Tin Surface(Ctx c)

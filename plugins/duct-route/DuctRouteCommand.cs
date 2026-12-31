@@ -17,6 +17,7 @@ public class DuctRouteCommand : IExternalCommand
     /// <summary>Opens the window (also used by tests that have no ExternalCommandData).</summary>
     public static Result Open(UIApplication app)
     {
+        SolverRunner.Year = app.Application.VersionNumber;
         var uidoc = app.ActiveUIDocument; var doc = uidoc.Document;
         var open = System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>().FirstOrDefault(f => f.GetType().FullName == typeof(DuctRouteForm).FullName);
         if (open is not null) { open.Activate(); return Result.Succeeded; }
@@ -85,8 +86,6 @@ public sealed class RouteHandler : IExternalEventHandler
                             var plan = Jogger.Plan(doc, m, new JogOptions { Mode = req.Kind == ReqKind.JogPlane ? "plane" : "vertical" }, out var err);
                             if (plan is null) { form.ShowMessage("不能绕行：" + err); form.Busy(false); break; }
                             form.Log(plan.Summary);
-                            var td = new Autodesk.Revit.UI.TaskDialog("管线绕行") { MainContent = plan.Summary + "\n\n会把这一段切开、中间段绕过去，4 个接头生成 45° 弯头，远端重新接好。出错会整体撤销。继续？", CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No };
-                            if (td.Show() != TaskDialogResult.Yes) { form.ShowMessage("已取消"); form.Busy(false); break; }
                             var (ok, msg, backup) = Jogger.Apply(doc, plan, app);
                             form.ShowMessage(msg + (backup.Length > 0 ? "。备份：" + backup : ""));
                         }
@@ -102,12 +101,10 @@ public sealed class RouteHandler : IExternalEventHandler
                         foreach (var n in notes) form.Log("  " + n);
                         foreach (var p in plans) form.Log("  " + p.Summary);
                         if (plans.Count == 0) { form.ShowMessage("没有能绕行的（见日志）"); form.Busy(false); break; }
-                        var td = new Autodesk.Revit.UI.TaskDialog("沿障碍外沿绕行") { MainContent = $"{plans.Count} 根管线沿障碍外沿绕过去（障碍按真实外形外扩，走最短路，多个转折点，每个转折点生成弯头；会改平面位置）。可用“还原绕行”一次接回。继续？", CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No };
-                        if (td.Show() != TaskDialogResult.Yes) { form.ShowMessage("已取消"); form.Busy(false); break; }
                         var keep = uidoc.Selection.GetElementIds(); uidoc.Selection.SetElementIds(new List<ElementId>());
                         (bool ok, string message) res;
                         try { res = Jogger.ApplyBundle(doc, plans, app); } finally { try { uidoc.Selection.SetElementIds(keep); } catch { } }
-                        form.ShowMessage(res.message); form.Busy(false); break;
+                        form.ShowMessage(res.message + "　不满意点「还原绕行」。"); form.Busy(false); break;
                     }
                 case ReqKind.JogCorridor:
                     {
@@ -118,31 +115,23 @@ public sealed class RouteHandler : IExternalEventHandler
                         foreach (var n in notes) form.Log("  " + n);
                         foreach (var p in plans) form.Log("    " + p.Summary);
                         if (plans.Count == 0) { form.ShowMessage("没有能绕行的（见日志）"); form.Busy(false); break; }
-                        var td = new Autodesk.Revit.UI.TaskDialog("走廊协调绕行") { MainContent = $"选了 {ms.Count} 根，协调后 {plans.Count} 根要绕行（优先上下错开，不行才改平面；平行的并成一束；互相冲突的方案已排除）。一次确认全部执行，可用“还原绕行”一次接回。继续？", CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No };
-                        if (td.Show() != TaskDialogResult.Yes) { form.ShowMessage("已取消"); form.Busy(false); break; }
                         var keep = uidoc.Selection.GetElementIds(); uidoc.Selection.SetElementIds(new List<ElementId>());
                         (bool ok, string message) res;
                         try { res = Jogger.ApplyBundle(doc, plans, app); } finally { try { uidoc.Selection.SetElementIds(keep); } catch { } }
-                        form.ShowMessage(res.message); form.Busy(false); break;
+                        form.ShowMessage(res.message + "　不满意点「还原绕行」。"); form.Busy(false); break;
                     }
                 case ReqKind.JogAuto:
                     {
                         var ms = uidoc.Selection.GetElementIds().Select(i => doc.GetElement(i)).OfType<MEPCurve>().ToList();
                         if (ms.Count == 0) { form.ShowMessage("请先在 Revit 里选要处理的水管、风管、桥架、线管（可以很多根）"); form.Busy(false); break; }
-                        var ask = new Autodesk.Revit.UI.TaskDialog("自动规划多根绕行") { MainInstruction = $"选了 {ms.Count} 根，怎么绕？", CommonButtons = TaskDialogCommonButtons.Cancel };
-                        ask.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "竖向（从障碍上面或下面绕，不改平面位置）");
-                        ask.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "平面（从障碍左边或右边绕，平行的并成一束一起平移）");
-                        var choice = ask.Show(); if (choice != TaskDialogResult.CommandLink1 && choice != TaskDialogResult.CommandLink2) { form.ShowMessage("已取消"); form.Busy(false); break; }
-                        var plans = Jogger.PlanAuto(doc, ms, new JogOptions { Mode = choice == TaskDialogResult.CommandLink2 ? "plane" : "vertical" }, out var notes);
+                        var plans = Jogger.PlanAuto(doc, ms, new JogOptions { Mode = form.AutoPlane ? "plane" : "vertical" }, out var notes);
                         foreach (var n in notes) form.Log("  " + n);
                         foreach (var p in plans) form.Log("  " + p.Summary);
                         if (plans.Count == 0) { form.ShowMessage("没有能绕行的（见日志）"); form.Busy(false); break; }
-                        var td = new Autodesk.Revit.UI.TaskDialog("自动规划多根绕行") { MainContent = $"共 {plans.Count} 根要绕行，{notes.Count} 条说明见日志。一次确认后全部执行，出错的那根会撤销自己；可用“还原绕行”一次全部接回。继续？", CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No };
-                        if (td.Show() != TaskDialogResult.Yes) { form.ShowMessage("已取消"); form.Busy(false); break; }
                         var keep = uidoc.Selection.GetElementIds(); uidoc.Selection.SetElementIds(new List<ElementId>());
                         (bool ok, string message) res;
                         try { res = Jogger.ApplyBundle(doc, plans, app); } finally { try { uidoc.Selection.SetElementIds(keep); } catch { } }
-                        form.ShowMessage(res.message); form.Busy(false); break;
+                        form.ShowMessage(res.message + "　不满意点「还原绕行」。"); form.Busy(false); break;
                     }
                 case ReqKind.JogBundle:
                     {
@@ -150,8 +139,6 @@ public sealed class RouteHandler : IExternalEventHandler
                         var plans = Jogger.PlanBundle(doc, ms, new JogOptions { Mode = "plane" }, out var err);
                         if (plans is null) { form.ShowMessage("不能一起绕行：" + err); form.Busy(false); break; }
                         foreach (var p in plans) form.Log("  " + p.Summary);
-                        var td = new Autodesk.Revit.UI.TaskDialog("一束管线平面绕行") { MainContent = $"{plans.Count} 根平行管线一起平移绕开障碍（会改平面位置），保持互相平行。继续？", CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No };
-                        if (td.Show() != TaskDialogResult.Yes) { form.ShowMessage("已取消"); form.Busy(false); break; }
                         var (ok, msg) = Jogger.ApplyBundle(doc, plans, app); form.ShowMessage(msg); form.Busy(false); break;
                     }
                 case ReqKind.JogRestore:
@@ -276,12 +263,10 @@ public sealed class RouteHandler : IExternalEventHandler
         foreach (var s in skipped) form.Log("  " + s);
         if (plans.Count == 0) { form.ShowMessage("没有需要在 TELCO 井处断开的排管"); form.Busy(false); return; }
         foreach (var p in plans) form.Log($"  {p.BankId} {p.Kind}：在 {string.Join("、", p.Wells)} 处断开成 {p.Pieces.Count} 段（{string.Join(" / ", p.Pieces.Select(x => $"{x.b - x.a:0.0}m"))}）");
-        var td = new Autodesk.Revit.UI.TaskDialog("井处断开") { MainContent = $"有 {plans.Count} 根排管穿过 TELCO 井，将在井处断开（井里那一段去掉，两边标高保持原样一致）。\n断开信息会先备份，可用“还原断开”接回。继续？", CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No };
-        if (td.Show() != TaskDialogResult.Yes) { form.ShowMessage("已取消"); form.Busy(false); return; }
         var keep = uidoc.Selection.GetElementIds(); uidoc.Selection.SetElementIds(new List<ElementId>());
         (int cut, List<string> failed, string backup) r;
         try { r = Cutter.Apply(doc, plans, app); } finally { try { uidoc.Selection.SetElementIds(keep); } catch { } }
-        form.ShowMessage($"已断开 {r.cut} 根，失败 {r.failed.Count} 根。备份：{r.backup}。断开后请再点“计算”重新求解。");
+        form.ShowMessage($"已断开 {r.cut} 根，失败 {r.failed.Count} 根。备份：{r.backup}。不满意点「还原断开」；断开后请再点「计算」。");
         foreach (var f in r.failed.Take(30)) form.Log("  失败 " + f);
         form.Busy(false);
     }

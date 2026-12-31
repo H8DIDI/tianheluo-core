@@ -17,16 +17,8 @@ public class ElemSplitCommand : KitCommand
     internal override void Run(Ctx c)
     {
         _c = c; _d = c.Doc;
-        switch (Menu.Show(Title, "选要做的动作。可以先选中构件再运行，也可以运行后框选。",
-            "墙、柱、立管按标高分段", "梁在柱、墙处断开", "墙在柱、相交墙处断开", "楼板按互不相连的区域拆开", "楼板沿选中的线、轴网切开", "多层墙、楼板拆成单层构件"))
-        {
-            case 0: ByLevel(); break;
-            case 1: Beams(); break;
-            case 2: Walls(); break;
-            case 3: Floors(false); break;
-            case 4: Floors(true); break;
-            case 5: Layers(); break;
-        }
+        var k = SplitClips.All;
+        c.Loop("可以先在图上选好再点动作，也可以点了再去选。", (k[0], ByLevel), (k[1], Beams), (k[2], Walls), (k[3], () => Floors(false)), (k[4], () => Floors(true)), (k[5], Layers));
     }
 
     // ───────── 按标高 ─────────

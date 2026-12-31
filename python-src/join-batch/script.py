@@ -7,7 +7,7 @@ __doc__ = ("对选中的墙、楼板、梁、柱、基础批量处理几何连�
            "② 批量连接：找出和它们实际相交、但还没连接的指定类别构件，一次连上。\n"
            "③ 调整剪切次序：已经连上的，按「柱、梁、板、墙」谁先谁后，把剪反了的调过来；\n"
            "④ 墙端、梁端连接开关：两头一起允许或禁止自动连接。\n"
-           "先告诉你「将处理 N 对」再执行；一个事务，Ctrl+Z 可撤销；失败的对数单独列出。")
+           "一个窗口做完，结果写在窗口底部；每次一个事务，Ctrl+Z 可撤销；没做成的单独列出原因。")
 
 # ============================================================
 # 纯计算（不碰 Revit，可离线测试）
@@ -47,15 +47,28 @@ def should_cut(kind_a, kind_b, order):
 # ============================================================
 # Revit
 # ============================================================
+import io
+import os
+import json
 import clr
+import System
 clr.AddReference('RevitAPI')
+clr.AddReference('RevitAPIUI')
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+import System.Windows.Forms as W
+import System.Drawing as D
 from System.Collections.Generic import List
 from pyrevit import revit, DB, forms
 from Autodesk.Revit.DB.Structure import StructuralFramingUtils
+from Autodesk.Revit.UI.Selection import ISelectionFilter
 
+# @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/compat.py
 
 TITLE = "批量连接 / 取消连接"
+LAST_PATH = os.path.join(System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments), 'KaifaTools', '批量连接.json')
 UNJOIN, JOIN = "取消连接", "批量连接相交的构件"
 ORDER, END_ON, END_OFF = "调整谁剪谁（连接次序）", "墙端、梁端：允许连接", "墙端、梁端：禁止连接"
 KINDS = [
@@ -86,17 +99,216 @@ def _kind(e):
     return None
 
 
-def fix_order(doc, sel):
-    pick = forms.CommandSwitchWindow.show([r[0] for r in RULES], message="前面的剪后面的（基础最优先），选一种次序")
-    if not pick:
-        return
-    order = dict(RULES)[pick]
-    pairs = []
+# ---- 操作演示 ----
+def _dm_join(s, t):
+    on = t > 0.55
+    s.Box(s.Blue if on else s.Mute, 60, 18, 46, 92)
+    s.Box(s.Blue if on else s.Mute, 100, 46, 140, 26)
+    if not on:
+        s.Frame(s.Ink, 60, 18, 46, 92)
+        s.Frame(s.Ink, 100, 46, 140, 26)
+    s.Text('连成一体' if on else '相交但没连接', 176, 94, s.Ink)
+    s.Done(t)
+
+
+def _dm_unjoin(s, t):
+    on = t > 0.55
+    s.Box(s.Mute if on else s.Blue, 60, 18, 46, 92)
+    s.Box(s.Mute if on else s.Blue, 100, 46, 140, 26)
+    if on:
+        s.Frame(s.Ink, 60, 18, 46, 92)
+        s.Frame(s.Ink, 100, 46, 140, 26)
+    s.Text('各是各的' if on else '连成一体', 176, 94, s.Ink)
+    s.Done(t)
+
+
+def _dm_order(s, t):
+    on = t > 0.55
+    s.Box(s.Mute, 40, 46, 200, 26)
+    s.Box(s.Blue, 116, 18, 48, 78 if on else 28)
+    if not on:
+        s.Box(s.Blue, 116, 72, 48, 24)
+    s.Text('柱子贯通，梁断在柱边' if on else '梁把柱子切断了', 140, 112, s.Ink)
+    s.Done(t)
+
+
+def _dm_ends(s, t, on):
+    k = s.Ease(t, 0.45, 0.62) * 10
+    g = 10 - k if on else k
+    s.Box(s.Mute, 134, 14, 12, 80)
+    s.Box(s.Blue, 30, 48, 104 - g, 12)
+    s.Box(s.Blue, 146 + g, 48, 104 - g, 12)
+    s.Text('自动连上' if g < 5 else '断开，不再自动连', 140, 108, s.Ink)
+    s.Done(t)
+
+
+CLIPS = [
+    lk_clip(JOIN, '选好构件，勾上和哪些类别连。实际相交、还没连接的一次连上。', _dm_join),
+    lk_clip(UNJOIN, '选好构件，勾上和哪些类别断开。原来的连接一次去掉。', _dm_unjoin),
+    lk_clip(ORDER, '已经连上、但剪反了的，按你选的次序调过来。', _dm_order),
+    lk_clip(END_ON, '选中的墙和梁，两头都允许自动连接。', lambda s, t: _dm_ends(s, t, True)),
+    lk_clip(END_OFF, '选中的墙和梁，两头都不再自动连接。', lambda s, t: _dm_ends(s, t, False)),
+]
+MODES = [JOIN, UNJOIN, ORDER, END_ON, END_OFF]
+WIN_POS = {}
+
+
+def load_last():
+    try:
+        with io.open(LAST_PATH, encoding='utf-8') as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_last(d):
+    try:
+        if not os.path.isdir(os.path.dirname(LAST_PATH)):
+            os.makedirs(os.path.dirname(LAST_PATH))
+        with io.open(LAST_PATH, 'w', encoding='utf-8') as f:
+            f.write('%s' % json.dumps(d, ensure_ascii=False))
+    except Exception:
+        pass
+
+
+def main_dialog(n, last, say, run):
+    """一个窗口做完。run(动作, 类别名, 次序号) 去改模型，返回 (一句结果, 没做成的明细)。返回 True 表示要重新框选。"""
+    f = W.Form()
+    f.Text = TITLE
+    f.Font = D.Font('Microsoft YaHei UI', 9.0)
+    f.StartPosition = W.FormStartPosition.CenterScreen
+    f.FormBorderStyle = W.FormBorderStyle.FixedDialog
+    f.MaximizeBox = f.MinimizeBox = False
+    f.ClientSize = D.Size(784, 372)
+    st = {'pick': False, 'bad': []}
+
+    def put(c, text, x, y, w, h):
+        c.Text = text
+        c.Location = D.Point(x, y)
+        c.Size = D.Size(w, h)
+        f.Controls.Add(c)
+        return c
+    put(W.Label(), '已选 %d 个构件' % n if n else '还没选构件，点右边「框选构件」', 16, 18, 340, 22)
+    b_re = put(W.Button(), '重新框选' if n else '框选构件', 360, 12, 100, 28)
+    radios = []
+    demo = lk_demo(f, CLIPS, 480, 12, 292, 252)
+    for i, m in enumerate(MODES):
+        q = put(W.RadioButton(), m, 16, 52 + i * 28, 210, 26)
+        demo.follow(q, m)
+        radios.append(q)
+    lc = put(W.Label(), '和哪些类别', 236, 54, 224, 20)
+    ck = put(W.CheckedListBox(), '', 236, 76, 224, 142)
+    ck.CheckOnClick = True
+    ck.IntegralHeight = False
+    for name, b in CATS:
+        ck.Items.Add(name, name in last.get('cats', [c[0] for c in CATS]))
+    lo = put(W.Label(), '谁剪谁（前面的剪后面的）', 236, 54, 224, 20)
+    co = put(W.ComboBox(), '', 236, 78, 224, 26)
+    co.DropDownStyle = W.ComboBoxStyle.DropDownList
+    for name, order in RULES:
+        co.Items.Add(name)
+    co.SelectedIndex = max(0, min(len(RULES) - 1, int(last.get('rule', 0))))
+    b_ok = put(W.Button(), '开始', 16, 236, 120, 34)
+    b_ok.Enabled = n > 0
+    b_x = put(W.Button(), '关闭', 370, 236, 90, 34)
+    bar = put(W.Label(), say, 16, 286, 660, 74)
+    more = put(W.Button(), '没做成的', 684, 286, 88, 28)
+    more.Visible = False
+    lk_link(more)
+    lk_help(f, TITLE, CLIPS, 708, 266)
+
+    def mode():
+        k = [i for i, q in enumerate(radios) if q.Checked]
+        return k[0] if k else 0
+
+    def flip(s, e):
+        i = mode()
+        lc.Visible = ck.Visible = i < 2
+        lo.Visible = co.Visible = i == 2
+        demo.play(MODES[i])
+    for q in radios:
+        q.CheckedChanged += flip
+    radios[max(0, min(4, int(last.get('mode', 0))))].Checked = True
+
+    def keep():
+        last.update({'mode': mode(), 'cats': ['%s' % x for x in ck.CheckedItems], 'rule': co.SelectedIndex})
+        save_last(last)
+
+    def go(s, e):
+        keep()
+        if mode() < 2 and not last['cats']:
+            bar.Text = '右边至少勾一个类别。'
+            return
+        bar.Text = '正在处理…'
+        b_ok.Enabled = False
+        f.Refresh()
+        try:
+            bar.Text, st['bad'] = run(MODES[mode()], last['cats'], co.SelectedIndex)
+        except Exception as ex:
+            bar.Text, st['bad'] = '出错了，模型没动：%s' % ex, []
+        more.Visible = bool(st['bad'])
+        b_ok.Enabled = True
+
+    def again(s, e):
+        keep()
+        st['pick'] = True
+        f.Close()
+    b_ok.Click += go
+    b_re.Click += again
+    b_x.Click += lambda s, e: f.Close()
+    more.Click += lambda s, e: W.MessageBox.Show(f, '\n'.join(st['bad'][:40]) + ('\n…共 %d 条' % len(st['bad']) if len(st['bad']) > 40 else ''), TITLE)
+    f.CancelButton = b_x
+    f.AcceptButton = b_ok if n else b_re
+    lk_main(b_ok if n else b_re)
+    ff_fit(f)
+    flip(None, None)
+    if WIN_POS:
+        f.StartPosition = W.FormStartPosition.Manual
+        f.Location = WIN_POS['at']
+    f.FormClosing += lambda s, e: WIN_POS.__setitem__('at', f.Location)
+    f.ShowDialog()
+    f.Dispose()
+    return st['pick']
+
+
+# ---- 改模型 ----
+def _name(doc, i):
+    e = doc.GetElement(thl_make_eid(i))
+    return '%s（%s）' % (e.Category.Name if e is not None and e.Category is not None else '构件', i)
+
+
+def each_pair(doc, pairs, what, fn):
+    """一个事务里逐对处理，失败的记下来。返回 (成功数, 失败明细)。"""
+    ok, bad = 0, []
+    with revit.Transaction(TITLE + '：' + what):
+        for a, b in pairs:
+            try:
+                fn(doc.GetElement(thl_make_eid(a)), doc.GetElement(thl_make_eid(b)))
+                ok += 1
+            except Exception as ex:
+                bad.append('%s 和 %s：%s' % (_name(doc, a), _name(doc, b), ('%s' % ex).split('\n')[0]))
+    return ok, bad
+
+
+def say_done(ok, bad, unit, more=''):
+    return '完成 %d %s。%s' % (ok, unit, more) + ('没做成 %d %s，点右边看原因。' % (len(bad), unit) if bad else '') + ('不满意就关掉窗口按 Ctrl+Z。' if ok else ''), bad
+
+
+def joined_pairs(doc, sel, keep):
+    out = []
     for e in sel:
-        for nid in DB.JoinGeometryUtils.GetJoinedElements(doc, e):
-            pairs.append((thl_eid(e.Id), thl_eid(nid)))
+        try:
+            near = DB.JoinGeometryUtils.GetJoinedElements(doc, e)
+        except Exception:
+            continue
+        out.extend((thl_eid(e.Id), thl_eid(i)) for i in near if keep(doc.GetElement(i)))
+    return unique_pairs(out)
+
+
+def fix_order(doc, sel, order):
     todo, right = [], 0
-    for a, b in unique_pairs(pairs):
+    for a, b in joined_pairs(doc, sel, lambda e: _kind(e) is not None):
         ea, eb = doc.GetElement(thl_make_eid(a)), doc.GetElement(thl_make_eid(b))
         want = should_cut(_kind(ea), _kind(eb), order)
         if want is None:
@@ -106,29 +318,18 @@ def fix_order(doc, sel):
         else:
             todo.append((a, b))
     if not todo:
-        forms.alert("没有要调整的，{} 对次序都是对的。".format(right), title=TITLE)
-        return
-    if not forms.alert("有 {} 对剪反了，{} 对已经是对的。现在调过来吗？".format(len(todo), right), title=TITLE, yes=True, no=True):
-        return
-    ok, bad = 0, []
-    with revit.Transaction(TITLE + "：调整次序"):
-        for a, b in todo:
-            try:
-                DB.JoinGeometryUtils.SwitchJoinOrder(doc, doc.GetElement(thl_make_eid(a)), doc.GetElement(thl_make_eid(b)))
-                ok += 1
-            except Exception as ex:
-                bad.append("{} - {}：{}".format(a, b, ex))
-    report(ok, bad, "对")
+        return ('没有要调整的，%d 对次序都是对的。' % right if right else '选中的构件里没有已经连上的，先批量连接。'), []
+    ok, bad = each_pair(doc, todo, '调整次序', lambda x, y: DB.JoinGeometryUtils.SwitchJoinOrder(doc, x, y))
+    return say_done(ok, bad, '对', '另有 %d 对本来就对。' % right if right else '')
 
 
 def set_ends(doc, sel, on):
     ok, bad, other = 0, [], 0
-    with revit.Transaction(TITLE + "：" + (END_ON if on else END_OFF)):
+    with revit.Transaction(TITLE + '：' + (END_ON if on else END_OFF)):
         for e in sel:
-            k = _kind(e)
             if isinstance(e, DB.Wall):
                 fn = DB.WallUtils.AllowWallJoinAtEnd if on else DB.WallUtils.DisallowWallJoinAtEnd
-            elif k == "梁" and isinstance(e, DB.FamilyInstance):
+            elif _kind(e) == '梁' and isinstance(e, DB.FamilyInstance):
                 fn = StructuralFramingUtils.AllowJoinAtEnd if on else StructuralFramingUtils.DisallowJoinAtEnd
             else:
                 other += 1
@@ -138,82 +339,70 @@ def set_ends(doc, sel, on):
                 fn(e, 1)
                 ok += 1
             except Exception as ex:
-                bad.append("{}：{}".format(thl_eid(e.Id), ex))
-    report(ok, bad, "个", "\n另有 {} 个不是墙或梁，没有动。".format(other) if other else "")
+                bad.append('%s：%s' % (_name(doc, thl_eid(e.Id)), ('%s' % ex).split('\n')[0]))
+    if not ok and not bad:
+        return '选中的里面没有墙或梁。', []
+    return say_done(ok, bad, '个', '另有 %d 个不是墙或梁，没有动。' % other if other else '')
 
 
-def report(ok, bad, unit, more=""):
-    msg = "完成 {} {}。".format(ok, unit) + more
-    if bad:
-        msg += "\n失败 {} {}：\n".format(len(bad), unit) + "\n".join(bad[:10])
-    forms.alert(msg, title=TITLE)
+def work(doc, sel, mode, cats, rule):
+    sel = [e for e in sel if e.IsValidObject]
+    if mode == ORDER:
+        return fix_order(doc, sel, RULES[rule][1])
+    if mode in (END_ON, END_OFF):
+        return set_ends(doc, sel, mode == END_ON)
+    bics = [b for n, b in CATS if n in cats]
+    if mode == UNJOIN:
+        ids = set(int(b) for b in bics)
+        pairs = joined_pairs(doc, sel, lambda e: _cat_int(e) in ids)
+        if not pairs:
+            return '选中的构件和这些类别没有连接。', []
+        ok, bad = each_pair(doc, pairs, mode, lambda x, y: DB.JoinGeometryUtils.UnjoinGeometry(doc, x, y))
+        return say_done(ok, bad, '对')
+    pairs = []
+    flt = DB.ElementMulticategoryFilter(List[DB.BuiltInCategory](bics))
+    for e in sel:
+        try:
+            near = DB.FilteredElementCollector(doc).WherePasses(flt).WhereElementIsNotElementType() \
+                .WherePasses(DB.ElementIntersectsElementFilter(e)).ToElementIds()
+        except Exception:
+            continue
+        pairs.extend((thl_eid(e.Id), thl_eid(i)) for i in near if not DB.JoinGeometryUtils.AreElementsJoined(doc, e, doc.GetElement(i)))
+    pairs = unique_pairs(pairs)
+    if not pairs:
+        return '没有相交又没连接的构件。', []
+    ok, bad = each_pair(doc, pairs, mode, lambda x, y: DB.JoinGeometryUtils.JoinGeometry(doc, x, y))
+    return say_done(ok, bad, '对')
+
+
+class _Pick(ISelectionFilter):
+    def AllowElement(self, e):
+        return _cat_int(e) in PICK_IDS
+
+    def AllowReference(self, r, p):
+        return False
+
+
+PICK_IDS = set(int(b) for n, b in CATS)
+
+
+def pick(uidoc):
+    try:
+        return list(uidoc.Selection.PickElementsByRectangle(_Pick(), '框选墙、板、梁、柱、基础、屋顶，拖出框就行（Esc 取消）'))
+    except Exception:
+        return []
 
 
 def main():
     doc, uidoc = revit.doc, revit.uidoc
     sel = [doc.GetElement(i) for i in uidoc.Selection.GetElementIds()]
-    sel = [e for e in sel if e is not None and e.Category is not None and not isinstance(e, DB.ElementType)]
-    if not sel:
-        forms.alert("请先选中要处理的构件（墙、楼板、梁、柱、基础等）。", title=TITLE)
-        return
-    mode = forms.CommandSwitchWindow.show([UNJOIN, JOIN, ORDER, END_ON, END_OFF], message="已选 {} 个构件".format(len(sel)))
-    if not mode:
-        return
-    if mode == ORDER:
-        fix_order(doc, sel)
-        return
-    if mode in (END_ON, END_OFF):
-        set_ends(doc, sel, mode == END_ON)
-        return
-    picked = forms.SelectFromList.show([c[0] for c in CATS], title="和哪些类别{}？（可多选）".format("取消连接" if mode == UNJOIN else "连接"),
-                                       multiselect=True, button_name="下一步")
-    if not picked:
-        return
-    bics = [b for n, b in CATS if n in picked]
-    cat_ids = set(thl_eid(DB.Category.GetCategory(doc, b).Id) for b in bics if DB.Category.GetCategory(doc, b) is not None)
-    sel_ids = set(thl_eid(e.Id) for e in sel)
-
-    pairs = []
-    if mode == UNJOIN:
-        for e in sel:
-            for nid in DB.JoinGeometryUtils.GetJoinedElements(doc, e):
-                n = doc.GetElement(nid)
-                if _cat_int(n) in cat_ids:
-                    pairs.append((thl_eid(e.Id), thl_eid(nid)))
-    else:
-        flt = DB.ElementMulticategoryFilter(List[DB.BuiltInCategory](bics))
-        for e in sel:
-            try:
-                near = DB.FilteredElementCollector(doc).WherePasses(flt).WhereElementIsNotElementType() \
-                    .WherePasses(DB.ElementIntersectsElementFilter(e)).ToElementIds()
-            except Exception:
-                continue
-            for nid in near:
-                if not DB.JoinGeometryUtils.AreElementsJoined(doc, e, doc.GetElement(nid)):
-                    pairs.append((thl_eid(e.Id), thl_eid(nid)))
-    pairs = unique_pairs(pairs)
-    if not pairs:
-        forms.alert("没有需要{}的构件对。".format("取消连接" if mode == UNJOIN else "连接"), title=TITLE)
-        return
-    if not forms.alert("将{} {} 对构件。继续吗？".format("取消连接" if mode == UNJOIN else "连接", len(pairs)),
-                       title=TITLE, yes=True, no=True):
-        return
-    ok, bad = 0, []
-    with revit.Transaction(TITLE + "：" + mode):
-        for a, b in pairs:
-            ea, eb = doc.GetElement(thl_make_eid(a)), doc.GetElement(thl_make_eid(b))
-            try:
-                if mode == UNJOIN:
-                    DB.JoinGeometryUtils.UnjoinGeometry(doc, ea, eb)
-                else:
-                    DB.JoinGeometryUtils.JoinGeometry(doc, ea, eb)
-                ok += 1
-            except Exception as ex:
-                bad.append("{} - {}：{}".format(a, b, ex))
-    msg = "完成 {} 对。".format(ok)
-    if bad:
-        msg += "\n失败 {} 对（这两类构件 Revit 不允许连接，或一方被锁定）：\n".format(len(bad)) + "\n".join(bad[:10])
-    forms.alert(msg, title=TITLE)
+    sel = [e for e in sel if e is not None and _cat_int(e) in PICK_IDS and not isinstance(e, DB.ElementType)] or pick(uidoc)
+    last, say = load_last(), '点「开始」就做，做完窗口还在，可以接着换动作。'
+    try:
+        while main_dialog(len(sel), last, say, lambda m, c, r: work(doc, sel, m, c, r)):
+            sel = pick(uidoc) or [e for e in sel if e.IsValidObject]
+    except Exception as ex:
+        forms.alert('出错了：%s' % ex, title=TITLE)
 
 
 if __name__ == "__main__":

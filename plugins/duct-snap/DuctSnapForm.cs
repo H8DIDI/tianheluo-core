@@ -21,9 +21,6 @@ public sealed class DuctSnapForm : Form
     public const string FilterFit = "只看已贴合";
     public const string FilterAll = "全部";
 
-    static readonly Color ReadyColour = Color.FromArgb(232, 248, 236);
-    static readonly Color ManualColour = Color.FromArgb(255, 238, 214);
-
     private SnapReport _report;
     private readonly BindingList<SnapRow> _shown = new();
     private readonly DataGridView _grid = new();
@@ -34,6 +31,7 @@ public sealed class DuctSnapForm : Form
     private string _summaryBase = "";
     private readonly CheckBox _pin = new();
     private readonly NumericUpDown _into = new();
+    private readonly Button _go;
 
     public Action<DuctSnapRequest>? Requested { get; set; }
 
@@ -71,6 +69,7 @@ public sealed class DuctSnapForm : Form
         _pin.Margin = new Padding(12, 4, 0, 0);
         _pin.CheckedChanged += (_, _) => TopMost = _pin.Checked;
         top.Controls.Add(_pin);
+        var help = Kit.Look.Link(Kit.HowTo.Button("排管贴井内壁", SnapClips.All)); help.Margin = new Padding(12, 0, 0, 0); top.Controls.Add(help);
         root.Controls.Add(top, 0, 0);
 
         _summary.AutoSize = true;
@@ -82,7 +81,6 @@ public sealed class DuctSnapForm : Form
         _grid.AutoGenerateColumns = false;
         _grid.AllowUserToAddRows = false;
         _grid.AllowUserToDeleteRows = false;
-        _grid.ReadOnly = true;
         _grid.RowHeadersVisible = false;
         _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _grid.MultiSelect = false;
@@ -90,15 +88,17 @@ public sealed class DuctSnapForm : Form
         _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         _grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False; // one-line headers: the columns size to them
         _grid.DataSource = _shown;
-        _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Jump(); };
+        _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) Jump(); };
+        _grid.CellBeginEdit += (_, e) => { if (_grid.Rows[e.RowIndex].DataBoundItem is SnapRow { Status: not "可修改" }) e.Cancel = true; };      // 只有能改的才能勾
+        _grid.CurrentCellDirtyStateChanged += (_, _) => { if (_grid.IsCurrentCellDirty) { _grid.CommitEdit(DataGridViewDataErrorContexts.Commit); UpdateSummaryCounts(); } };
         _grid.DataBindingComplete += (_, _) => ColourRows();
         // Columns fit their content (short headers); the note takes the rest of the width and does not wrap,
         // so every row keeps one height. The full note is in the cell's tooltip.
-        void Col(string header, string prop, bool fill = false)
+        void Col(string header, string prop, bool fill = false, int min = 40)
         {
             _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                Name = prop, HeaderText = header, DataPropertyName = prop,
+                Name = prop, HeaderText = header, DataPropertyName = prop, ReadOnly = true, MinimumWidth = min,
                 AutoSizeMode = fill ? DataGridViewAutoSizeColumnMode.Fill : DataGridViewAutoSizeColumnMode.DisplayedCells,
             });
         }
@@ -107,22 +107,22 @@ public sealed class DuctSnapForm : Form
             Name = nameof(SnapRow.Checked), HeaderText = "执行", DataPropertyName = nameof(SnapRow.Checked),
             AutoSizeMode = DataGridViewAutoSizeColumnMode.None, Width = 52,
         });
-        Col("状态", nameof(SnapRow.Status));
-        Col("动作", nameof(SnapRow.Action));
+        Col("状态", nameof(SnapRow.Status), min: 64);
+        Col("动作", nameof(SnapRow.Action), min: 96);
         Col("移动mm", nameof(SnapRow.Move));
-        Col("排管ID", nameof(SnapRow.BankId));
-        Col("端", nameof(SnapRow.End));
+        Col("排管ID", nameof(SnapRow.BankId), min: 70);
+        Col("端", nameof(SnapRow.End), min: 48);
         Col("本端 X,Y,Z", nameof(SnapRow.EndXyz));
         Col("对端 X,Y,Z", nameof(SnapRow.OtherXyz));
         Col("长mm", nameof(SnapRow.LengthMm));
-        Col("井ID", nameof(SnapRow.WellId));
-        Col("井族", nameof(SnapRow.WellFamily));
+        Col("井ID", nameof(SnapRow.WellId), min: 70);
+        Col("井族", nameof(SnapRow.WellFamily), min: 110);
         Col("转角°", nameof(SnapRow.TurnDeg));
         Col("井内腔(外接框)", nameof(SnapRow.CavityText));
         Col("起点标高 改前→后", nameof(SnapRow.StartZ));
         Col("终点标高 改前→后", nameof(SnapRow.EndZ));
-        Col("排管族", nameof(SnapRow.BankFamily));
-        Col("说明", nameof(SnapRow.Note), fill: true);
+        Col("排管族", nameof(SnapRow.BankFamily), min: 120);
+        Col("说明", nameof(SnapRow.Note), fill: true, min: 160);
         _grid.Columns[nameof(SnapRow.Note)]!.MinimumWidth = 260;
         _grid.DefaultCellStyle.Padding = new Padding(4, 0, 4, 0);
         _grid.RowTemplate.Height = 22;
@@ -132,7 +132,7 @@ public sealed class DuctSnapForm : Form
         _notes.AutoSize = true;
         _notes.MaximumSize = new Size(1240, 0);
         _notes.Padding = new Padding(10, 2, 10, 2);
-        _notes.ForeColor = Color.FromArgb(70, 70, 70);
+        _notes.ForeColor = Kit.Look.Mute;
         root.Controls.Add(_notes, 0, 3);
 
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 8) };
@@ -147,14 +147,14 @@ public sealed class DuctSnapForm : Form
         buttons.Controls.Add(_into);
         buttons.Controls.Add(new Label { AutoSize = true, Text = "mm（0=贴平内壁）", Padding = new Padding(0, 8, 12, 0) });
         buttons.Controls.Add(Btn("重新检查", () => { SaveInto(); Requested?.Invoke(new DuctSnapRequest(DuctSnapRequestKind.Recheck)); }));
-        buttons.Controls.Add(Btn("执行贴合…", ApplyWithConfirm));
-        buttons.Controls.Add(Btn("定位到选中的排管", Jump));
-        buttons.Controls.Add(Btn("导出 CSV", ExportCsv));
-        buttons.Controls.Add(Btn("打开规则文件", OpenRules));
+        _go = Btn("贴合", Apply); Kit.Look.Main(_go); buttons.Controls.Add(_go);
+        buttons.Controls.Add(Btn("去图上看", Jump));
+        buttons.Controls.Add(Btn("导出表格", ExportCsv));
+        buttons.Controls.Add(Btn("设置…", Settings));
         buttons.Controls.Add(Btn("关闭", Close));
         root.Controls.Add(buttons, 0, 4);
 
-        DpiFit.Apply(this);
+        Kit.Look.Apply(this); DpiFit.Apply(this);
         ShowReport(report, null);
     }
 
@@ -172,7 +172,6 @@ public sealed class DuctSnapForm : Form
         var notes = new List<string>();
         if (report.RulesError is not null) notes.Add("⚠ " + report.RulesError);
         notes.AddRange(report.Notes);
-        notes.Add("规则文件：" + DuctSnapRules.FilePath + "（改完点“重新检查”生效）");
         _notes.Text = string.Join("\n", notes);
         RefreshShown();
     }
@@ -220,12 +219,8 @@ public sealed class DuctSnapForm : Form
         foreach (DataGridViewRow r in _grid.Rows)
         {
             if (r.DataBoundItem is not SnapRow row) continue;
-            r.DefaultCellStyle.BackColor = row.Status switch
-            {
-                "可修改" => ReadyColour,
-                "需人工" => ManualColour,
-                _ => Color.White,
-            };
+            var c = row.Status switch { "可修改" => Kit.Look.Blue, "需人工" => Kit.Look.Orange, _ => Kit.Look.Mute };
+            r.Cells[nameof(SnapRow.Status)].Style.ForeColor = r.Cells[nameof(SnapRow.Status)].Style.SelectionForeColor = c;
             r.Cells[nameof(SnapRow.Note)].ToolTipText = row.Note; // the full note, since the cell does not wrap
         }
     }
@@ -244,30 +239,20 @@ public sealed class DuctSnapForm : Form
     private void UpdateSummaryCounts()
     {
         int chosen = _report.Rows.Count(r => r.Checked && r.Status == "可修改");
-        _summary.Text = _summaryBase + $"\n当前勾选执行 {chosen} 个端点（取消勾选的不会写入模型）。";
+        _summary.Text = _summaryBase + $"\n勾选了 {chosen} 个端点。只改平面位置，标高不变；写入后逐根核对，不对就整次撤销。";
+        _go.Text = chosen > 0 ? $"贴合 {chosen} 个" : "贴合"; _go.Enabled = chosen > 0;
     }
 
-    private void ApplyWithConfirm()
+    private void Apply()
     {
-        var saved = DuctSnapRules.Load(out _).IntoWallMm;
-        if (Math.Abs(saved - (double)_into.Value) >= 0.01)
+        if (Math.Abs(DuctSnapRules.Load(out _).IntoWallMm - (double)_into.Value) >= 0.01)
         {
-            _notes.Text = $"「端头伸进井内壁」改成了 {_into.Value} mm，请先点「重新检查」看新结果，再执行。\n" + _notes.Text;
-            return;
+            SaveInto(); ShowMessage($"「端头伸进井内壁」改成了 {_into.Value} mm，正在按新的数重新检查，看过再点「贴合」。");
+            Requested?.Invoke(new DuctSnapRequest(DuctSnapRequestKind.Recheck)); return;
         }
         var excluded = _report.Rows.Where(r => r.Status == "可修改" && !r.Checked).Select(r => (r.BankId, r.EndIndex)).ToList();
-        int chosen = _report.Rows.Count(r => r.Status == "可修改" && r.Checked);
-        if (chosen == 0)
-        {
-            _notes.Text = "没有勾选任何可以修改的端点。\n" + _notes.Text;
-            return;
-        }
-        string text = $"将修改 {chosen} 个端点（取消勾选的 {excluded.Count} 个不改）。\n"
-            + "只改平面位置，端点标高保持不变。需人工的端点不会被改动。\n"
-            + "写入后会从模型里逐根读回核对两端标高；有任何一根标高变了，整次修改全部撤销。\n"
-            + "一次操作，可用 Ctrl+Z 撤销。\n\n继续吗？";
-        var r = MessageBox.Show(this, text, "排管贴井内壁", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (r == DialogResult.Yes) Requested?.Invoke(new DuctSnapRequest(DuctSnapRequestKind.Apply, Excluded: excluded));
+        if (!_report.Rows.Any(r => r.Status == "可修改" && r.Checked)) { ShowMessage("没有勾选能修改的端点。"); return; }
+        ShowMessage("正在贴合…"); Requested?.Invoke(new DuctSnapRequest(DuctSnapRequestKind.Apply, Excluded: excluded));
     }
 
     private void ExportCsv()
@@ -298,16 +283,26 @@ public sealed class DuctSnapForm : Form
         catch { }
     }
 
-    private void OpenRules()
+    /// <summary>原来要手改规则文件，现在在窗口里填。规则还存在同一个文件里。</summary>
+    private void Settings()
     {
-        try
-        {
-            DuctSnapRules.Load(out _); // creates the file with defaults when missing
-            Process.Start(new ProcessStartInfo(DuctSnapRules.FilePath) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            _notes.Text = "打开失败：" + ex.Message + "\n" + _notes.Text;
-        }
+        var r = DuctSnapRules.Load(out var err); if (err is not null) { ShowMessage(err); return; }
+        if (!SettingsAsk(r, out var a)) return;
+        r.MaxExtendMm = a.N("ext"); r.MaxTrimMm = a.N("trim"); r.MaxEdgeTrimMm = a.N("edge"); r.ToleranceMm = a.N("tol"); r.MinLengthMm = a.N("min");
+        r.DuctKeywords = Words(a.S("duct")); r.WellPrefixes = Words(a.S("well")); r.Exclude = Words(a.S("no")); DuctSnapRules.Save(r);
+        ShowMessage("设置好了，正在重新检查…"); Requested?.Invoke(new DuctSnapRequest(DuctSnapRequestKind.Recheck));
+    }
+    private static string[] Words(string s) => s.Split(new[] { ',', '，', '、' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+
+    private static bool SettingsAsk(DuctSnapRules r, out Kit.Ask a)
+    {
+        var m = new Kit.Memo("duct-snap-set");      // 以规则文件里的数为准，别的机器拷来的规则也认
+        foreach (var (k, v) in new[] { ("ext", r.MaxExtendMm), ("trim", r.MaxTrimMm), ("edge", r.MaxEdgeTrimMm), ("tol", r.ToleranceMm), ("min", r.MinLengthMm) }) m[k] = v.ToString("0.####");
+        m["duct"] = string.Join("，", r.DuctKeywords); m["well"] = string.Join("，", r.WellPrefixes); m["no"] = string.Join("，", r.Exclude); m.Save(); var d = new DuctSnapRules();
+        a = new Kit.Ask("排管贴井内壁设置", "", "duct-snap-set") { OkText = "保存" }
+            .Num("ext", "离内壁多远以内就延伸 mm", d.MaxExtendMm, 0, 20000).Num("trim", "伸进井里多长以内就修剪 mm", d.MaxTrimMm, 0, 20000).Num("edge", "走在井壁里，多出多长以内就剪到井边 mm", d.MaxEdgeTrimMm, 0, 20000)
+            .Num("tol", "差多少以内算已经贴好 mm", d.ToleranceMm, 0, 500).Num("min", "改完短于多少就不改 mm", d.MinLengthMm, 0, 20000)
+            .Text("duct", "排管族名里有这些字", string.Join("，", d.DuctKeywords), true, "几个字之间用逗号隔开。").Text("well", "井的族名以这些字开头", string.Join("，", d.WellPrefixes), true).Text("no", "族名里有这些字的不动", string.Join("，", d.Exclude));
+        return a.Show();
     }
 }

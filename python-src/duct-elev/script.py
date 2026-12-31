@@ -12,6 +12,7 @@ from pyrevit import revit, DB, UI, forms
 from Autodesk.Revit.UI.Selection import ISelectionFilter
 
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/ws_guard.py
 # @include _shared/compat.py
 import clr
@@ -159,7 +160,7 @@ class _FrameFilter(ISelectionFilter):
 def pick_elements():
     """框选排管（只让选结构框架）。取消（Esc）返回 None。"""
     try:
-        return list(uidoc.Selection.PickElementsByRectangle(_FrameFilter(), u'框选要调标高的排管，框完点 Finish（Esc 回到窗口）'))
+        return list(uidoc.Selection.PickElementsByRectangle(_FrameFilter(), u'框选要调标高的排管，拖出框就行（Esc 回到窗口）'))
     except Exception:
         return None
 
@@ -174,14 +175,71 @@ def _rg(vals):
     return u'%.3f' % lo if abs(hi - lo) < 0.0005 else u'%.3f ~ %.3f' % (lo, hi)
 
 
+# ---- 操作演示 ----
+def _dm_bank(s, y0, y1, c=None):
+    """一根排管的侧面，左右两端各有高度。"""
+    s.Pipe(c or s.Blue, 22, 60, y0, 220, y1)
+
+
+def _dm_field(s, t, label, val):
+    s.Text(label, 20, 112, s.Ink, 11, -1)
+    s.Frame(s.Blue, 96, 102, 66, 19)
+    if t > 0.3:
+        s.Text(val, 129, 112, s.Ink)
+
+
+def _dm_bot(s, t):
+    y = 28 + 34 * s.Ease(t, 0.5, 0.7)
+    s.Dash(s.Ink, 1, 20, 73, 260, 73)
+    s.Text(u'2.500', 250, 84, s.Ink)
+    _dm_bank(s, y, y)
+    _dm_field(s, t, u'管底标高', u'2.500')
+    s.Done(t)
+
+
+def _dm_top(s, t):
+    y = 70 - 26 * s.Ease(t, 0.5, 0.7)
+    s.Dash(s.Ink, 1, 20, 33, 260, 33)
+    s.Text(u'3.200', 250, 24, s.Ink)
+    _dm_bank(s, y, y)
+    _dm_field(s, t, u'管顶标高', u'3.200')
+    s.Done(t)
+
+
+def _dm_shift(s, t):
+    d = 24 * s.Ease(t, 0.5, 0.7)
+    _dm_bank(s, 40, 58, s.Gray)
+    _dm_bank(s, 40 - d + 8, 58 - d + 8)
+    _dm_field(s, t, u'整体升降', u'0.300')
+    s.Done(t)
+
+
+def _dm_slope(s, t):
+    k = s.Ease(t, 0.5, 0.7)
+    _dm_bank(s, 54 - 24 * k, 54 + 18 * k)
+    s.Text(u'起点', 34, 54 - 24 * k, s.Ink)
+    s.Text(u'终点', 246, 54 + 18 * k, s.Ink)
+    s.Text(u'起点 3.000　终点 2.700', 140, 112, s.Ink)
+    s.Done(t)
+
+
+CLIPS = [
+    lk_clip(u'填管底标高', u'只填起点就行，终点自动同值。点「应用」后选中的排管都到这个高度。', _dm_bot),
+    lk_clip(u'填管顶标高', u'同一端的管底和管顶只填一个，断面高度不变。', _dm_top),
+    lk_clip(u'整体升降', u'正数抬高，负数降低，坡度不变。', _dm_shift),
+    lk_clip(u'斜的排管两端分开填', u'起点、终点各填各的；取消勾选可以只改一端。', _dm_slope),
+]
+WIN_POS = {}
+
+
 def main_dialog(st, groups):
     """窗口（保持在最前面）：看选中排管当前的标高，填要改的，点应用。返回 'apply' / 'pick' / 'close'；填的数在 st 里，下次打开还在。"""
     f = WF.Form()
     f.Text = TITLE
     f.TopMost = True
     f.StartPosition = WF.FormStartPosition.CenterScreen
-    f.ClientSize = SD.Size(780, 470)
-    f.MinimumSize = SD.Size(780, 470)
+    f.ClientSize = SD.Size(1084, 470)
+    f.MinimumSize = SD.Size(1084, 470)
     f.Font = SD.Font(u'Microsoft YaHei UI', 9.0)
     A = WF.AnchorStyles
     n = sum(len(v) for v in groups.values())
@@ -192,6 +250,10 @@ def main_dialog(st, groups):
     stl.Size = SD.Size(756, 40)
     stl.Anchor = A.Top | A.Left | A.Right
     f.Controls.Add(stl)
+
+    demo = lk_demo(f, CLIPS, 780, 12, 292, 300)
+    demo.box.Anchor = A.Top | A.Right
+    lk_help(f, TITLE, CLIPS, 1008, 424).Anchor = A.Bottom | A.Right
 
     lv = WF.ListView()
     lv.View = WF.View.Details
@@ -233,6 +295,7 @@ def main_dialog(st, groups):
         t.Size = SD.Size(100, 24)
         t.Text = st.get(key) or u''
         gb.Controls.Add(t)
+        demo.follow(t, u'整体升降' if key == 'sh' else u'填管顶标高' if key[0] == 't' else u'填管底标高')
         return t
     _lb(14, 31, 90, u'管底标高')
     _lb(110, 31, 40, u'起点')
@@ -253,6 +316,7 @@ def main_dialog(st, groups):
     same.Size = SD.Size(730, 38)
     same.Checked = st.get('same', True)
     gb.Controls.Add(same)
+    demo.follow(same, u'斜的排管两端分开填')
 
     def _btn(text, x, w, handler, anchor):
         b = WF.Button()
@@ -275,16 +339,16 @@ def main_dialog(st, groups):
                 try:
                     vals = dict((k, _num(t.Text)) for k, t in (('bs', tbs), ('be', tbe), ('ts', tts), ('te', tte), ('shift', tsh)))
                 except Exception:
-                    WF.MessageBox.Show(u'请输入数字（单位米）。', TITLE)
+                    stl.Text = u'标高要填数字，单位是米。'
                     return
                 if all(v is None for v in vals.values()):
-                    WF.MessageBox.Show(u'没有填要改的标高。', TITLE)
+                    stl.Text = u'没有填要改的标高。'
                     return
                 if vals['shift'] is not None and any(vals[k] is not None for k in ('bs', 'be', 'ts', 'te')):
-                    WF.MessageBox.Show(u'「整体升降」不能和管底/管顶标高一起填，分两次改。', TITLE)
+                    stl.Text = u'「整体升降」不能和管底/管顶标高一起填，分两次改。'
                     return
                 if (vals['bs'] is not None and vals['ts'] is not None) or (vals['be'] is not None and vals['te'] is not None):
-                    WF.MessageBox.Show(u'同一端的管底和管顶只能填一个（断面高度固定，管底 + 断面高 = 管顶）。', TITLE)
+                    stl.Text = u'同一端的管底和管顶只能填一个（断面高度固定，管底 + 断面高 = 管顶）。'
                     return
                 if same.Checked and vals['shift'] is None:           # 只填一端：另一端同值
                     for a, b, c, d_ in (('bs', 'be', 'ts', 'te'),):
@@ -303,6 +367,10 @@ def main_dialog(st, groups):
     ba = _btn(u'应用到选中的排管', 12, 190, _go('apply'), A.Bottom | A.Left)
     _btn(u'重新框选排管', 210, 150, _go('pick'), A.Bottom | A.Left)
     bc = _btn(u'关闭', 668, 100, _go('close'), A.Bottom | A.Right)
+    if WIN_POS:
+        f.StartPosition = WF.FormStartPosition.Manual
+        f.Location = WIN_POS['at']
+    f.FormClosing += lambda s_, a_: WIN_POS.__setitem__('at', f.Location)
     f.AcceptButton = ba
     f.CancelButton = bc
     ff_fit(f)

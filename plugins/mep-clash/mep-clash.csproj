@@ -5,14 +5,9 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Compile Include="..\_shared\Kit\*.cs" LinkBase="Kit" />
     <Compile Include="..\_shared\DpiFit.cs" Link="DpiFit.cs" />
-    <Compile Include="..\duct-route\Model.cs" Link="Model.cs" />
-    <Compile Include="..\duct-route\Extract.cs" Link="Extract.cs" />
-    <Compile Include="..\duct-route\Writer.cs" Link="Writer.cs" />
-    <Compile Include="..\duct-route\GeneralCheck.cs" Link="GeneralCheck.cs" />
-    <Compile Include="..\duct-route\Jogger.cs" Link="Jogger.cs" />
-    <Compile Include="..\duct-route\JoggerPath.cs" Link="JoggerPath.cs" />
-    <Compile Include="..\duct-route\JoggerBreak.cs" Link="JoggerBreak.cs" />
-    <Compile Include="..\duct-route\MepTools.cs" Link="MepTools.cs" />
   </ItemGroup>
 </Project>

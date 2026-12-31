@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using KaifaTools.BankBuild;
 using KaifaTools.Cable3d;
 using KaifaTools.Kit;
+using KaifaTools.MepClash;
 using KaifaTools.MepOptimize;
 using KaifaTools.PitEarth;
 using KaifaTools.StairQuick;
@@ -49,7 +50,35 @@ internal static class Program
         Shot("mep-before", () => Mep(new Opt(), true)); Shot("mep-after", () => Mep(new Opt(), false)); Shot("mep-90", () => Mep(new Opt { Angle = 90, Prefer = 2 }, false)); Fails("mep-order", () => Mep(new Opt { Order = "消防" }, false));
         Window("window-load", LoadAsk(), f => { foreach (var b in All(f).OfType<Button>().Where(b => b.Text == "载入族…").Take(1)) b.PerformClick(); var cs = All(f).OfType<ComboBox>().ToList(); bool ok = cs.Count == 2 && cs[0].Text == "自己的灯 : A" && cs.All(c => c.Items.Count == 2 && c.SelectedIndex == 0); if (!ok) _bad++; Console.WriteLine((ok ? "通过" : "失败") + " 载入族后同一份清单的两行都能选"); });
         Window("window0", TrussAsk()); var (rs, ss) = MepData(); Window("window-mep", OptAsk.Make("管综自动优化", "选了 7 根横管，附近还有 0 根没选中的管线、2 个梁柱板和管件设备当障碍（含链接）。只上下翻弯，不改平面位置。").Preview(a => { var sv = new Solver(rs, ss, OptAsk.Get(a)); return OptPreview.Make(sv, sv.Go(), a.I("view") == 1); }));
+        Window("howto", HowTo.Make("示例工具", DemoClips()), f => { var d = All(f).OfType<DemoBox>().First(); d.Still = 0.75f; });
+        var help = OptAsk.Make("管综自动优化", "带「怎么用」按钮。").Help(DemoClips()); Window("window-help", help);
+        Window("clash", ClashWin()); Window("clash-empty", ClashWin(false)); Window("clash-set", ClashOpt.Window());
+        foreach (var i in Enumerable.Range(0, ClashClips.All.Length)) Window("clash-howto" + i, HowTo.Make("管线碰撞检查", ClashClips.All.Skip(i).Take(1).ToArray()), f => All(f).OfType<DemoBox>().First().Still = 0.75f);
+        Window("hub-wall", new HubForm("墙柱梁调整", "可以先在图上选好再点动作，也可以点了再去选。", KaifaTools.WallKit.WallClips.All, "对齐了 6 道墙，2 道原本就齐。\n\n不满意就关掉窗口按 Ctrl+Z 撤销。", 1, 8, () => { }), f => ((HubForm)f).Demo.Still = 0.75f);
+        Window("hub-topo", new HubForm("地形贴合", "链接进来的地形也能识别。项目里没有地形时，可以点一块楼板或屋面当地面用。", KaifaTools.TopoFit.TopoClips.All, "", -1, 0, null), f => ((HubForm)f).Demo.Still = 0.75f);
+        Window("hub-long", new HubForm("构件分段打断", "可以先在图上选好再点动作，也可以点了再去选。", KaifaTools.ElemSplit.SplitClips.All, "处理了 12 个构件，新增 24 段。\n\n没做成的 9 个：\n" + string.Join("\n", Enumerable.Range(1, 9).Select(i => $"基本墙 内墙 200mm（{38200 + i}）：墙编辑过轮廓，没有动")), 0, 21, () => { }), f => ((HubForm)f).Demo.Still = 0.75f);
+        ClipSheet("clips-wall", KaifaTools.WallKit.WallClips.All); ClipSheet("clips-split", KaifaTools.ElemSplit.SplitClips.All); ClipSheet("clips-topo", KaifaTools.TopoFit.TopoClips.All);
         Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
+    }
+
+    /// <summary>一张图看全部演示：一行一段，一列一个时刻。</summary>
+    private static void ClipSheet(string name, Clip[] clips)
+    {
+        float[] at = { 0.2f, 0.45f, 0.7f, 0.97f }; using var b = new Bitmap(290 * at.Length, 134 * clips.Length); using var g = Graphics.FromImage(b); g.Clear(Color.White); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        for (int i = 0; i < clips.Length; i++) for (int j = 0; j < at.Length; j++) { g.ResetTransform(); g.TranslateTransform(290 * j, 134 * i); g.FillRectangle(Brushes.WhiteSmoke, 0, 0, 280, 124); clips[i].Draw(new Stage(g), at[j]); }
+        b.Save(Path.Combine(_out, name + ".png"), ImageFormat.Png);
+    }
+
+    /// <summary>碰撞检查窗口，放几行样例。</summary>
+    private static Form ClashWin(bool rows = true)
+    {
+        var v = new ClashView(); var f = new Form { Text = "管线碰撞检查", Font = Ui.Font, ClientSize = new Size(ClashView.W, ClashView.H + 40) };
+        var bar = new Label { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(6, 4, 6, 4), Text = rows ? "查了 1286 根，14 处碰撞，其中 5 处以前勾过「处理过」。用时 8.4 秒。双击一行去图上看。" : "选好查哪些、和谁碰，点「开始检查」。只看不改模型。" };
+        f.Controls.Add(v); f.Controls.Add(bar); v.BringToFront();
+        if (rows) for (int i = 0; i < 14; i++) v.Table.Items.Add(new ClashRow { A = 38210 + i, B = 40100 + i * 7, AText = i % 3 == 0 ? $"风管 SF-{i} 矩形风管 800x320（{38210 + i}）" : $"管道 ZP-{i} 镀锌钢管 DN{65 + i * 5}（{38210 + i}）", BText = i % 4 == 1 ? $"结构框架 300 x 700mm（{40100 + i * 7}）" : i % 4 == 3 ? $"基本墙 内墙 200mm（{40100 + i * 7}）" : $"电缆桥架 强电 400x100（{40100 + i * 7}）", Kind = i % 4 == 1 ? "frame" : i % 4 == 3 ? "wall" : "mep", Level = i < 8 ? "F1" : "B1", Deep = 18 + i * 23 % 170, Link = i % 4 == 1 ? "结构.rvt" : "", Done = i % 3 == 0 });
+        if (rows) { v.Table.Refill(); v.Ready(true); } Look.Apply(f);
+        foreach (var g in All(f).OfType<DataGridView>()) g.ColumnHeadersDefaultCellStyle.Font = g.DefaultCellStyle.Font = Ui.Font;   // mono 不会自己取窗口字体
+        return f;
     }
 
     private static void Shot(string name, Func<Scene> f)
@@ -78,10 +107,23 @@ internal static class Program
             .Preview(x => TrussPreview.Make(x.I("s"), x.I("w"), 24000, (int)x.N("n"), x.N("h"), x.N("he"), x.N("c"), (int)x.N("k"), x.N("gap")));
     private static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
     private static Ask LoadAsk() { var g = new object(); Func<List<string>?> load = () => new List<string> { "自己的灯 : A", "自己的灯 : B" }; return new Ask("批量放置构件", "项目里还没有合适的族。", "test-load").ChoiceMore("s", "放哪个族类型", new List<string>(), 0, "载入族…", g, load).ChoiceMore("s2", "备用类型", new List<string>(), 0, "载入族…", g, load).Num("z", "离标高 mm", 0); }
-    private static void Window(string name, Ask a, Action<Form>? before = null)
+    private static Clip[] DemoClips() => new[]
+    {
+        new Clip("框选后对齐", "先框选管线，再点「对齐」，几根管就一样高了。", (s, t) =>
+        {
+            float k = Stage.Ease(t, 0.62f, 0.8f); float[] y = { 30, 58, 80 };
+            foreach (var v in y) s.Pipe(t > 0.4f ? Stage.Blue : Stage.Gray, 7, 30, v + (58 - v) * k, 180, v + (58 - v) * k);
+            if (t < 0.42f) s.Drag(18, 14, 194, 96, Stage.Ease(t, 0.08f, 0.35f));
+            s.Button("对齐", 206, 92, 60, t > 0.55f && t < 0.62f); s.Click(t, 0.55f, 236, 103); s.Mouse(t, 0.08f, 18, 14, 0.35f, 194, 96, 0.52f, 236, 103); s.Done(t);
+        }),
+        new Clip("勾选后删除", "勾上不要的，再点删除。", (s, t) => { for (int i = 0; i < 4; i++) s.Row(i, "视图 " + (i + 1), i == 1 && t > 0.4f, i == 1); s.Mouse(t, 0.1f, 200, 100, 0.35f, 32, 40); s.Click(t, 0.38f, 32, 40); }),
+    };
+    private static void Window(string name, Ask a, Action<Form>? before = null) => Window(name, () => a.Show(), before);
+    private static void Window(string name, Form w, Action<Form>? before = null) => Window(name, () => w.ShowDialog(), before);
+    private static void Window(string name, Action show, Action<Form>? before)
     {
         int n = 0; using var t = new System.Windows.Forms.Timer { Interval = 1500 };
         t.Tick += (_, _) => { t.Stop(); foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { before?.Invoke(f); Application.DoEvents(); using var b = new Bitmap(f.Width, f.Height); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(f.Left, f.Top, 0, 0, b.Size); b.Save(Path.Combine(_out, name + ".png")); f.DialogResult = DialogResult.Cancel; f.Close(); n++; } };
-        t.Start(); a.Show(); if (n == 0) { _bad++; Console.WriteLine("失败 参数窗口没有打开"); }
+        t.Start(); show(); if (n == 0) { _bad++; Console.WriteLine("失败 参数窗口没有打开"); }
     }
 }

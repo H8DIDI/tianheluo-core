@@ -5,7 +5,7 @@ __author__ = 'didi'
 __doc__ = ('把当前三维视图，或一次勾选多个三维视图，导出成 Navisworks 的 NWC（每个视图一个文件）。\n'
            '一个窗口里选好范围、坐标、链接、是否带属性和保存位置（都会记住），带进度条可取消，导完列出每个文件的大小和用时。\n'
            '默认不转换链接的 CAD（最常见的卡死原因）。\n'
-           '需要电脑上装有 Navisworks 导出插件（Navisworks NWC Export Utility）。')
+           '需要装 Autodesk 免费的 NWC 导出组件（不用装 Navisworks 本体）。')
 
 import io
 import os
@@ -146,8 +146,14 @@ def dialog(s, views, act):
 
 def main():
     if not DB.OptionalFunctionalityUtils.IsNavisworksExporterAvailable():
-        forms.alert('没有找到 Navisworks 导出插件。\n请安装与 Revit 2026 对应的「Navisworks NWC Export Utility」，'
-                    '装好后在「附加模块 → 外部工具」里能看到 Navisworks。', title=TITLE)
+        year = doc.Application.VersionNumber
+        page = 'https://www.autodesk.com/products/navisworks/3d-viewers'
+        if forms.alert('这台电脑的 Revit %s 还没装 NWC 导出组件，所以导不出 NWC。\n\n'
+                       '组件是 Autodesk 免费提供的「Navisworks NWC Export Utility」，不需要安装 Navisworks 本体。\n'
+                       '下载和 Revit 年份相同的 %s 版，装好后重启 Revit。\n\n'
+                       '不需要 NWC 的话，可以改用「网页漫游」或「模型导出」（IFC 等）。\n\n现在打开官方下载页吗？' % (year, year),
+                       title=TITLE, yes=True, no=True):
+            System.Diagnostics.Process.Start(page)
         return
     views = [v for v in DB.FilteredElementCollector(doc).OfClass(DB.View3D) if not v.IsTemplate]
     views.sort(key=lambda v: v.Name)

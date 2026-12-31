@@ -4,284 +4,211 @@ using Autodesk.Revit.UI;
 
 namespace THL.Host;
 
-// Revit 需要真实的类才能做功能区按钮；这里预置 40 个“槽位”（前 18 个直显，其余进「更多 ▾」下拉），启动时按已安装插件分配。
+// Revit 需要真实的类才能做功能区按钮；这里预置 200 个“槽位”，启动时按布局分配给插件。编号取自类名。
 
-[Transaction(TransactionMode.Manual)]
-public class Slot01 : IExternalCommand
+public abstract class SlotCommand : IExternalCommand
 {
     public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(1, data, ref message, elements);
+        => Launcher.RunSlot(int.Parse(GetType().Name.Substring(4)), data, ref message, elements);
 }
 
-[Transaction(TransactionMode.Manual)]
-public class Slot02 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(2, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot03 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(3, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot04 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(4, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot05 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(5, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot06 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(6, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot07 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(7, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot08 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(8, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot09 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(9, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot10 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(10, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot11 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(11, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot12 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(12, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot13 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(13, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot14 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(14, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot15 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(15, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot16 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(16, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot17 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(17, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot18 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(18, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot19 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(19, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot20 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(20, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot21 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(21, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot22 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(22, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot23 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(23, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot24 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(24, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot25 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(25, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot26 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(26, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot27 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(27, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot28 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(28, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot29 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(29, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot30 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(30, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot31 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(31, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot32 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(32, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot33 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(33, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot34 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(34, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot35 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(35, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot36 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(36, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot37 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(37, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot38 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(38, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot39 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(39, data, ref message, elements);
-}
-
-[Transaction(TransactionMode.Manual)]
-public class Slot40 : IExternalCommand
-{
-    public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-        => Launcher.RunSlot(40, data, ref message, elements);
-}
+[Transaction(TransactionMode.Manual)] public class Slot01 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot02 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot03 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot04 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot05 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot06 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot07 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot08 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot09 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot10 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot11 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot12 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot13 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot14 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot15 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot16 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot17 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot18 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot19 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot20 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot21 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot22 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot23 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot24 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot25 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot26 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot27 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot28 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot29 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot30 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot31 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot32 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot33 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot34 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot35 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot36 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot37 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot38 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot39 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot40 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot41 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot42 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot43 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot44 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot45 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot46 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot47 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot48 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot49 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot50 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot51 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot52 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot53 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot54 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot55 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot56 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot57 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot58 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot59 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot60 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot61 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot62 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot63 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot64 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot65 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot66 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot67 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot68 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot69 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot70 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot71 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot72 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot73 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot74 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot75 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot76 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot77 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot78 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot79 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot80 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot81 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot82 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot83 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot84 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot85 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot86 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot87 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot88 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot89 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot90 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot91 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot92 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot93 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot94 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot95 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot96 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot97 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot98 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot99 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot100 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot101 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot102 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot103 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot104 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot105 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot106 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot107 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot108 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot109 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot110 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot111 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot112 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot113 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot114 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot115 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot116 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot117 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot118 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot119 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot120 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot121 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot122 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot123 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot124 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot125 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot126 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot127 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot128 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot129 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot130 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot131 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot132 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot133 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot134 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot135 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot136 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot137 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot138 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot139 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot140 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot141 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot142 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot143 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot144 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot145 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot146 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot147 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot148 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot149 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot150 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot151 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot152 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot153 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot154 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot155 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot156 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot157 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot158 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot159 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot160 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot161 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot162 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot163 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot164 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot165 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot166 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot167 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot168 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot169 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot170 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot171 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot172 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot173 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot174 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot175 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot176 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot177 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot178 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot179 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot180 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot181 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot182 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot183 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot184 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot185 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot186 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot187 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot188 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot189 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot190 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot191 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot192 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot193 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot194 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot195 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot196 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot197 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot198 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot199 : SlotCommand { }
+[Transaction(TransactionMode.Manual)] public class Slot200 : SlotCommand { }

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -89,8 +88,9 @@ internal sealed class ReviewHandler : IExternalEventHandler
                 Jump(uidoc, req.Id);
                 break;
             case ReviewRequestKind.Write:
-                Write(doc, Form.Rows);
+                var said = Write(doc, Form.Rows);
                 Reanalyse(doc);     // show the new state of the wells
+                Form.ShowMessage(said);
                 break;
             case ReviewRequestKind.Reanalyse:
                 Reanalyse(doc);
@@ -107,12 +107,12 @@ internal sealed class ReviewHandler : IExternalEventHandler
 
     // ---- jump: select the well and show it. The window stays open. ----
 
-    private static void Jump(UIDocument uidoc, long id)
+    private void Jump(UIDocument uidoc, long id)
     {
         var eid = EidCompat.MakeEid(id);
         if (uidoc.Document.GetElement(eid) is null)
         {
-            TaskDialog.Show("调整井深", "这口井已经不在模型里了，请重新检查（点“保存规则并重新分析”）。");
+            Form!.ShowMessage("这口井已经不在模型里了，点「保存规则并重新检查」刷新。");
             return;
         }
         uidoc.Selection.SetElementIds(new List<ElementId> { eid });
@@ -121,14 +121,11 @@ internal sealed class ReviewHandler : IExternalEventHandler
 
     // ---- write the ticked wells in ONE transaction ----
 
-    private static void Write(Document doc, List<WellRow> rows)
+    private static string Write(Document doc, List<WellRow> rows)
     {
         var todo = rows.Where(r => r.Write && r.CanWrite).ToList();
         if (todo.Count == 0)
-        {
-            TaskDialog.Show("调整井深", "没有勾选可写入的井。");
-            return;
-        }
+            return "没有勾选能写入的井。";
 
         int written = 0;
         var failed = new List<string>();
@@ -147,16 +144,8 @@ internal sealed class ReviewHandler : IExternalEventHandler
         }
 
         string csv = ReviewCsv.Write(rows);
-        var sb = new StringBuilder();
-        sb.AppendLine($"本次写入：{written} 口");
-        int manual = todo.Count(r => !string.IsNullOrWhiteSpace(r.NewBottomInput) || !string.IsNullOrWhiteSpace(r.NewDepthInput));
-        if (manual > 0) sb.AppendLine($"其中手动覆盖的：{manual} 口");
         int uncertain = todo.Count(r => r.Uncertain.Length > 0);
-        if (uncertain > 0) sb.AppendLine($"写入的井里有 {uncertain} 口带“不确定原因”，请在 Revit 里核对。");
-        if (failed.Count > 0)
-            sb.AppendLine($"\n写入失败 {failed.Count} 口：\n" + string.Join("\n", failed.Take(10)) + (failed.Count > 10 ? "\n…" : ""));
-        sb.AppendLine($"\n清单（含写入前的旧值）：{csv}");
-        sb.AppendLine("不满意可按 Ctrl+Z 一次撤销。");
-        TaskDialog.Show("调整井深", sb.ToString());
+        return $"写好 {written} 口，不满意按 Ctrl+Z 一次撤销。" + (uncertain > 0 ? $"其中 {uncertain} 口带「不确定原因」，请在图上核对。" : "") +
+            (failed.Count > 0 ? $"没写成 {failed.Count} 口：" + string.Join("；", failed.Take(3)) + (failed.Count > 3 ? "…" : "") : "") + $"写入前的数存在 {csv}";
     }
 }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 开洞、贴井、避让、井深四个表格窗口出图，不启动 Revit。Linux：dotnet build 后 xvfb-run mono bin/Release/net48/EditShots.exe 输出目录 -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework><UseWindowsForms>true</UseWindowsForms><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion><EnableWindowsTargeting>true</EnableWindowsTargeting><NoWarn>MSB3270;CS0436</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="2022.1.1" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2022.1.1" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <Reference Include="System.Net.Http" /><Reference Include="System.IO.Compression" /><Reference Include="System.IO.Compression.FileSystem" />
+    <Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" />
+    <Compile Include="..\..\plugins\_shared\Net472Compat.cs;..\..\plugins\_shared\EidCompat.cs;..\..\plugins\_shared\Kit\*.cs" LinkBase="Kit" />
+    <Compile Include="..\..\plugins\mep-opening\*.cs;..\..\plugins\duct-snap\*.cs;..\..\plugins\well-depth\*.cs;..\..\plugins\duct-route\DuctRouteForm.cs;..\..\plugins\duct-route\RouteClips.cs;..\..\plugins\duct-route\Model.cs" Exclude="..\..\plugins\**\*Command.cs" LinkBase="Plugins" />
+  </ItemGroup>
+</Project>

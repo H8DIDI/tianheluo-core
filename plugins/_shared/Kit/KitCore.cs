@@ -166,12 +166,36 @@ internal sealed class Ctx
         return (ok, fail);
     }
 
-    public void Say(string msg) => TaskDialog.Show(Title, msg);
+    /// <summary>在 Loop 里写到主窗口底部，别的时候弹窗。</summary>
+    public void Say(string msg) { if (_talk is null) TaskDialog.Show(Title, msg); else _talk += (_talk.Length > 0 ? "\n" : "") + msg; }
+    private string? _talk;
+
+    /// <summary>主窗口：点一个动作就做，做完回到窗口，结果写在底部，接着做下一个。Clip 的标题就是按钮上的字。</summary>
+    public void Loop(string intro, params (Clip Clip, Action Do)[] items)
+    {
+        var clips = items.Select(i => i.Clip).ToList(); string say = ""; int last = -1; System.Drawing.Point? at = null; bool any = Changed;
+        while (true)
+        {
+            using (var f = new HubForm(Title, intro, clips, say, last, Ui.Selection.GetElementIds().Count, () => Select(Array.Empty<ElementId>())))
+            {
+                if (at is { } p) { f.StartPosition = System.Windows.Forms.FormStartPosition.Manual; f.Location = p; }
+                f.ShowDialog(Owner.Me); at = f.Location; if (f.Pick < 0) { Changed = any; return; }
+                last = f.Pick;
+            }
+            _talk = ""; Warnings = 0; Changed = false;
+            try { items[last].Do(); }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { }
+            catch (OperationCanceledException) { }
+            catch (KitException ex) { Say(ex.Message); }
+            catch (Exception ex) { KitLog.Write(Title, ex); Say("运行出错，没有完成的修改已撤回：" + ex.Message + "\n详细信息在 " + KitLog.File + "，可以发回来排查。"); }
+            finally { say = _talk.Length > 0 ? _talk : Changed ? "做好了。" : "取消了，模型没动。"; _talk = null; any |= Changed; Changed = any; }
+        }
+    }
     public void Done(string msg, IList<string>? fail = null)
     {
         if (fail is { Count: > 0 }) msg += $"\n\n没做成的 {fail.Count} 个：\n" + string.Join("\n", fail.Take(12)) + (fail.Count > 12 ? "\n…" : "");
         if (Warnings > 0) msg += $"\n\nRevit 给了 {Warnings} 条警告，可在「管理 → 警告」里看。";
-        if (Changed) msg += "\n\n不满意可以 Ctrl+Z 撤销。";
+        if (Changed) msg += _talk is null ? "\n\n不满意可以 Ctrl+Z 撤销。" : "\n\n不满意就关掉窗口按 Ctrl+Z 撤销。";
         Say(msg);
     }
     public void Select(IEnumerable<ElementId> ids) => Ui.Selection.SetElementIds(ids.ToList());

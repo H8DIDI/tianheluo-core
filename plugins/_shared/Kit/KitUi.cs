@@ -50,7 +50,7 @@ internal static class Menu
         }
         f.ClientSize = new Size(460, y + 6);
         f.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) f.DialogResult = DialogResult.Cancel; };
-        DpiFit.Apply(f);
+        Look.Apply(f); DpiFit.Apply(f);
         f.ShowDialog(Owner.Me);
         return pick;
     }
@@ -74,7 +74,9 @@ internal sealed class Ask
     private readonly List<Row> _rows = new List<Row>();
     private readonly Dictionary<string, object> _v = new Dictionary<string, object>();
     private readonly string _title, _intro, _id; private readonly Memo _memo; private Func<Ask, Scene>? _scene;
-    public string OkText = "下一步";
+    public string OkText = "下一步"; private IReadOnlyList<Clip>? _help;
+    /// <summary>左下角加「怎么用」按钮，点开放动画。</summary>
+    public Ask Help(params Clip[] clips) { _help = clips; return this; }
     public Ask(string title, string intro, string memo) { _title = title; _intro = intro; _id = memo; _memo = new Memo(memo); }
     /// <summary>右边加三维预览：参数一改就重画。f 里照常用 a.N / a.I / a.B 取当前值；这组值做不出来时抛 KitException 说明原因。</summary>
     public Ask Preview(Func<Ask, Scene> f) { _scene = f; return this; }
@@ -142,6 +144,14 @@ internal sealed class Ask
                         var c = new CheckedListBox { CheckOnClick = true, IntegralHeight = false };
                         var on = new HashSet<string>(val.Split('|'));
                         foreach (var i in r.Items) c.Items.Add(i, val == "*" || on.Contains(i));
+                        // 按住 Shift 再点：中间一段跟着一起勾上或去掉
+                        int from = -1; bool busy = false;
+                        c.ItemCheck += (_, e) =>
+                        {
+                            if (busy || !c.Focused) return; bool shift = (Control.ModifierKeys & Keys.Shift) != 0; busy = true;
+                            if (shift && from >= 0) for (int i = Math.Min(from, e.Index); i <= Math.Max(from, e.Index); i++) if (i != e.Index) c.SetItemCheckState(i, e.NewValue);
+                            from = e.Index; busy = false;
+                        };
                         r.C = c; break;
                     }
                 default: r.C = new TextBox { Text = val }; break;
@@ -150,7 +160,7 @@ internal sealed class Ask
             r.C.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             if (r.Load != null) { r.C.Width = CW - 82; AddMore(f, panel, r, X + CW - 76, y); }
             panel.Controls.Add(r.C); y += Math.Max(h, lh) + 4;
-            if (r.Hint.Length > 0) { int hh = Ui.TextHeight(r.Hint, CW); panel.Controls.Add(new Label { Text = r.Hint, ForeColor = Color.Gray, Left = r.Kind == "bool" ? 30 : X, Top = y - 2, Width = CW, Height = hh }); y += hh; }
+            if (r.Hint.Length > 0) { int hh = Ui.TextHeight(r.Hint, CW); panel.Controls.Add(new Label { Text = r.Hint, ForeColor = Look.Mute, Left = r.Kind == "bool" ? 30 : X, Top = y - 2, Width = CW, Height = hh }); y += hh; }
             y += 4;
         }
         int ph = Math.Min(y + 6, 560); if (_scene != null) ph = Math.Max(ph, 460);
@@ -163,8 +173,9 @@ internal sealed class Ask
         f.Controls.Add(ok); f.Controls.Add(ca); f.CancelButton = ca;
         if (!_rows.Any(r => r.Kind == "memo")) f.AcceptButton = ok;
         if (_rows.Count >= 3) Plans(f, top + ph + 10);
+        Look.Main(ok); if (_help != null) { var how = HowTo.Button(_title, _help); how.Left = _rows.Count >= 3 ? 218 : 12; how.Top = top + ph + 10; how.Anchor = AnchorStyles.Bottom | AnchorStyles.Left; f.Controls.Add(how); }
         System.Windows.Forms.Timer? tm = _scene == null ? null : AddView(f, L, top, PV, ph);
-        DpiFit.Apply(f);
+        Look.Apply(f); DpiFit.Apply(f);
         try { return f.ShowDialog(Owner.Me) == DialogResult.OK; } finally { tm?.Dispose(); }
     }
 
@@ -172,7 +183,7 @@ internal sealed class Ask
     {
         AnchorStyles tl = AnchorStyles.Top | AnchorStyles.Left; var v = new SceneBox { Left = x + 6, Top = top + 30, Width = w - 16, Height = h - 78, Anchor = tl | AnchorStyles.Right | AnchorStyles.Bottom };
         int bx = x + 6; foreach (var (t, k) in new[] { ("轴测", "iso"), ("正面", "front"), ("侧面", "side"), ("俯视", "top") }) { var b = new Button { Text = t, Left = bx, Top = top, Width = 54, Height = 26, Anchor = tl }; b.Click += (_, _) => v.Look(k); f.Controls.Add(b); bx += 57; }
-        f.Controls.Add(new Label { Text = "左键转 · 右键移 · 滚轮缩放", ForeColor = Color.Gray, Left = bx + 4, Top = top + 5, Width = w - (bx - x) - 12, Height = 20, Anchor = tl | AnchorStyles.Right });
+        f.Controls.Add(new Label { Text = "左键转 · 右键移 · 滚轮缩放", ForeColor = Look.Mute, Left = bx + 4, Top = top + 5, Width = w - (bx - x) - 12, Height = 20, Anchor = tl | AnchorStyles.Right });
         var note = new Label { Left = x + 6, Top = top + h - 44, Width = w - 16, Height = 44, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom }; f.Controls.Add(v); f.Controls.Add(note);
         var tm = new System.Windows.Forms.Timer { Interval = 250 };
         void Draw() { try { var e = Read(); if (e != null) { v.Fail(e); return; } var s = _scene!(this); v.Show(s); note.Text = s.Note; } catch (Exception ex) { v.Fail(ex is KitException ? ex.Message : "这组参数预览不了：" + ex.Message); } }
@@ -219,7 +230,7 @@ internal sealed class Ask
     {
         using var f = new Form { Text = "方案名字", Font = Ui.Font, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, ClientSize = new Size(340, 90) };
         var t = new TextBox { Text = def, Left = 12, Top = 12, Width = 316 }; var ok = new Button { Text = "保存", Left = 150, Top = 50, Width = 84, Height = 28, DialogResult = DialogResult.OK }; var ca = new Button { Text = "取消", Left = 244, Top = 50, Width = 84, Height = 28, DialogResult = DialogResult.Cancel };
-        f.Controls.Add(t); f.Controls.Add(ok); f.Controls.Add(ca); f.AcceptButton = ok; f.CancelButton = ca; DpiFit.Apply(f); if (f.ShowDialog(owner) != DialogResult.OK) return null;
+        f.Controls.Add(t); f.Controls.Add(ok); f.Controls.Add(ca); f.AcceptButton = ok; f.CancelButton = ca; Look.Apply(f); DpiFit.Apply(f); if (f.ShowDialog(owner) != DialogResult.OK) return null;
         string n = t.Text.Trim(); foreach (char ch in Path.GetInvalidFileNameChars()) n = n.Replace(ch, '_'); return n.Length == 0 ? null : n;
     }
 
@@ -302,12 +313,12 @@ internal static class Sheet
             f.Controls.Add(all); f.Controls.Add(none);
             var ok = new Button { Text = okText, Left = W - 226, Top = H - 42, Width = 106, Height = 30, Anchor = br };
             ok.Click += (_, _) => { if (lv.CheckedItems.Count == 0) MessageBox.Show(f, "没有勾选任何一行。", title); else f.DialogResult = DialogResult.OK; };
-            f.Controls.Add(ok);
+            f.Controls.Add(ok); Look.Main(ok);
         }
-        else if (locate != null) f.Controls.Add(new Label { Text = "双击一行可以在模型里选中它。", Left = 132, Top = H - 36, Width = 260, Height = 22, ForeColor = Color.Gray, Anchor = bl });
+        else if (locate != null) f.Controls.Add(new Label { Text = "双击一行可以在模型里选中它。", Left = 132, Top = H - 36, Width = 260, Height = 22, ForeColor = Look.Mute, Anchor = bl });
         var ca = new Button { Text = okText != null ? "取消" : "关闭", Left = W - 112, Top = H - 42, Width = 100, Height = 30, Anchor = br, DialogResult = DialogResult.Cancel };
         f.Controls.Add(ca); f.CancelButton = ca;
-        DpiFit.Apply(f);
+        Look.Apply(f); DpiFit.Apply(f);
         return f.ShowDialog(Owner.Me) == DialogResult.OK ? lv.CheckedItems.Cast<ListViewItem>().Select(i => (int)i.Tag!).OrderBy(i => i).ToList() : null;
     }
 
