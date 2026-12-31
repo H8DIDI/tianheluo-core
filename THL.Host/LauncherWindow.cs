@@ -17,8 +17,10 @@ public sealed class LauncherWindow : Window
     public bool EggRequested { get; private set; }
 
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
+    static readonly Brush Blue3 = B("#3B9BFF");
     static readonly Brush Bg = B("#0B0B0E"), Card = B("#14141A"), Line = B("#26262F"), Fg = B("#F2F4F7"),
-                          Mute = B("#8E96A3"), Blue = B("#3B9BFF"), Ok = B("#3DDC97"), Warn = B("#FFC531");
+                          Mute = B("#8E96A3"), Blue = B("#3B9BFF"), Ok = Blue3, Warn = B("#D9650A");
+    // 整个项目只用三种颜色：蓝、灰白、橙（只用于警告和删除）
 
     readonly TextBox _search = new();
     readonly StackPanel _list = new();
@@ -306,7 +308,7 @@ public sealed class LauncherWindow : Window
                 }
             }
             var verText = upd != null ? $"v{p.Manifest.Version} → v{upd.Version}" : "v" + p.Manifest.Version;
-            return Row(Icons.ForPlugin(p, 96), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), StartupBox(p), buttons.ToArray());
+            return Row(Icons.ForPlugin(p, 64, dark: true), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), StartupBox(p), buttons.ToArray());
         });
     }
 
@@ -539,7 +541,7 @@ public sealed class LauncherWindow : Window
                 catch (Exception ex) { Flash("安装失败：" + Store.Describe(ex)); }
                 Render();
             };
-            return Row(Icons.Generate(new Manifest { Name = c.Name, Category = c.Category, Glyph = c.Glyph, Color = c.Color }, 96), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, null, btn);
+            return Row(Icons.Generate(new Manifest { Id = c.Id, Name = c.Name, Category = c.Category, Glyph = c.Glyph }, 64, dark: true), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, null, btn);
         });
     }
 
@@ -812,14 +814,14 @@ public sealed class LauncherWindow : Window
     };
 
     // 一句话看懂的配色：与网站一致（动作=蓝底、对象=金、安全承诺：只读绿 / 先预览青 / 会改模型琥珀）
-    static readonly Brush VerbBg = B("#1D3A5C"), VerbLine = B("#3FA9FF"), ObjFg = B("#FCD34D"), ResFg = B("#CBD5E1"),
-                          HowFg = B("#C7D2FE"), HowLine = B("#4B4F8C");
+    static readonly Brush VerbBg = B("#1D3A5C"), VerbLine = B("#3B9BFF"), ObjFg = B("#F2F4F7"), ResFg = B("#CBD5E1"),
+                          HowFg = B("#CBD5E1"), HowLine = B("#4A4A55");
 
     static Brush SafeBrush(string safe) => safe switch
     {
-        "只读" => B("#34D399"),
-        "先预览" => B("#67E8F9"),
-        _ => B("#FBBF24"),
+        "只读" => B("#8E96A3"),
+        "先预览" => B("#3B9BFF"),
+        _ => B("#D9650A"),
     };
 
     static Border Chip(string text, Brush fg, Brush line, Brush? bg = null, double size = 11, bool bold = false) => new()
@@ -848,7 +850,7 @@ public sealed class LauncherWindow : Window
     static Border TrustChip(SigResult s) => s.Level switch
     {
         SigLevel.Verified => WithTip(Chip("✓ 天河落认证", Ok, Ok), "这个插件由天河落签名，文件与发布时一致。"),
-        SigLevel.Bad => WithTip(Chip("⚠ 文件被改过", B("#F87171"), B("#F87171")), s.Detail + "。如果不是你自己改的，建议卸载后从商店重新安装。"),
+        SigLevel.Bad => WithTip(Chip("⚠ 文件被改过", Warn, Warn), s.Detail + "。如果不是你自己改的，建议卸载后从商店重新安装。"),
         _ => WithTip(Chip("未审核", Mute, Line), "没有天河落签名：自己开发、或从别处获得的插件。"),
     };
 
@@ -878,7 +880,7 @@ public sealed class LauncherWindow : Window
         if (pitch != null) { d.MaxHeight = 40; d.TextTrimming = TextTrimming.CharacterEllipsis; d.ToolTip = desc; }
         left.Children.Add(d);
         if (extra != null) left.Children.Add(extra);
-        var img = new System.Windows.Controls.Image { Source = icon, Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = enabled ? 1 : 0.45 };
+        var img = new System.Windows.Controls.Image { Source = icon, Width = 32, Height = 32, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = enabled ? 1 : 0.45 };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         Grid.SetColumn(img, 0); grid.Children.Add(img);
         Grid.SetColumn(left, 1); grid.Children.Add(left);

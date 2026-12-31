@@ -120,7 +120,7 @@ public class App : IExternalApplication
             {
                 ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。点开后点「启动」即可；默认全权限，可在窗口里改成只读。",
             };
-            try { var m = new Manifest { Name = "AI 端口", Glyph = "AI", Color = "#006EDC" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
+            try { var m = new Manifest { Id = "ai-port", Name = "AI 端口", Glyph = "AI" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
         }
         catch (Exception ex) { Log("AI 端口初始化失败（不影响插件中心）：" + ex); }
 
