@@ -98,10 +98,21 @@ internal static class HotLoader
 
 public static class Launcher
 {
-    /// <summary>功能区槽位按钮 → 第 n 个已启用的插件。</summary>
+    /// <summary>功能区槽位按钮 → 启动时分给它的那个插件。</summary>
     public static Result RunSlot(int slot, ExternalCommandData data, ref string message, ElementSet elements)
     {
-        var id = Store.PluginInSlot(slot);
+        var id = App.PluginOfButton(slot);
+        // 常用插件还没下载完就点了：当场装上再运行
+        if (id != null && Preset.Pending().Any(i => i.Id == id))
+        {
+            try { Task.Run(() => Preset.InstallOneAsync(id)).GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                TaskDialog.Show("天河落", $"「{Preset.Find(id)!.Name}」还没下载成功，请检查网络后再点一次。\n\n" + Store.Describe(ex));
+                return Result.Cancelled;
+            }
+            App.SyncRibbon();
+        }
         var plugin = id == null ? null : Store.List().FirstOrDefault(p => p.Manifest.Id == id && p.Enabled);
         if (plugin == null)
         {

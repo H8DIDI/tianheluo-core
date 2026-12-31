@@ -8,12 +8,13 @@ namespace THL.Host;
 public class App : IExternalApplication
 {
     const string TabName = "天河落";
-    public const int MaxSlots = Store.MaxSlots;
-    static RibbonPanel? _panel;
-    static PulldownButton? _more;
     static string _asmPath = "";
-    static readonly Dictionary<int, PushButton> _buttons = new();       // 1..DirectSlots 直显
-    static readonly Dictionary<int, PushButton> _moreButtons = new();   // DirectSlots+1..MaxSlots 在「更多 ▾」下拉
+    static readonly Dictionary<string, PushButton> _buttons = new();              // 插件 id → 按钮
+    static readonly Dictionary<int, string> _slotIds = new();                     // SlotNN 的编号 → 插件 id
+    static readonly List<(RibbonPanel Panel, List<string> Ids, PulldownButton? More, List<string> MoreIds)> _panels = new();
+    static PulldownButton? _fresh;                                                // 本次运行中新装的插件
+
+    internal static string? PluginOfButton(int slot) => _slotIds.TryGetValue(slot, out var id) ? id : null;
 
     public Result OnStartup(UIControlledApplication app)
     {
@@ -92,30 +93,102 @@ public class App : IExternalApplication
             }
         }
         var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
-        var open = (PushButton)hub.AddItem(new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName)
-        {
-            ToolTip = "搜索、运行、安装、更新、停用和卸载天河落插件",
-            LongDescription = "天河落 THL：Revit 插件宿主。",
-        });
-        try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
-
-        // AI 端口（MCP）：启动时只做准备，不开端口；出错不影响宿主其它功能
-        try
-        {
-            Mcp.McpHost.Init(app);
-            var ai = (PushButton)hub.AddItem(new PushButtonData("THL_AiPort", "AI 端口", _asmPath, typeof(Mcp.OpenAiPortCommand).FullName)
-            {
-                ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。点开后点「启动」即可；默认全权限，可在窗口里改成只读。",
-            });
-            try { var m = new Manifest { Name = "AI 端口", Glyph = "AI", Color = "#0EA5E9" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
-        }
-        catch (Exception ex) { Log("AI 端口初始化失败（不影响插件中心）：" + ex); }
-
-        _panel = tab != null ? app.CreateRibbonPanel(tab, "已装插件") : app.CreateRibbonPanel("已装插件");
+        BuildHub(app, hub);
+        try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex); }
         SyncRibbon();
+        // 常用插件在后台下载，不拖慢 Revit 启动；这里不碰功能区（只能在 Revit 主线程改）
+        Task.Run(async () => { try { await Preset.InstallMissingAsync(Log); } catch (Exception ex) { Log("常用插件自动安装出错：" + ex); } });
         return Result.Succeeded;
     }
 
+    /// <summary>第一个面板：插件中心、AI 端口、新装（有新装插件时才出现），一列小按钮。</summary>
+    void BuildHub(UIControlledApplication app, RibbonPanel hub)
+    {
+        var open = new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName)
+        {
+            ToolTip = "搜索、运行、安装、更新、停用和卸载天河落插件",
+            LongDescription = "天河落 THL：Revit 插件宿主。",
+        };
+        try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
+
+        // AI 端口（MCP）：启动时只做准备，不开端口；出错不影响宿主其它功能
+        PushButtonData? ai = null;
+        try
+        {
+            Mcp.McpHost.Init(app);
+            ai = new PushButtonData("THL_AiPort", "AI 端口", _asmPath, typeof(Mcp.OpenAiPortCommand).FullName)
+            {
+                ToolTip = "让 Claude / Cursor / WorkBuddy 等 AI 通过 MCP 读取和操作当前模型。点开后点「启动」即可；默认全权限，可在窗口里改成只读。",
+            };
+            try { var m = new Manifest { Name = "AI 端口", Glyph = "AI", Color = "#006EDC" }; ai.LargeImage = Icons.Generate(m, 32); ai.Image = Icons.Generate(m, 16); } catch { }
+        }
+        catch (Exception ex) { Log("AI 端口初始化失败（不影响插件中心）：" + ex); }
+
+        var fresh = new PulldownButtonData("THL_Fresh", "新装 ▾") { ToolTip = "这次打开 Revit 后新装的插件；重启 Revit 后归到各自的面板" };
+        try { fresh.LargeImage = Icons.Logo(32); fresh.Image = Icons.Logo(16); } catch { }
+        var items = ai == null ? hub.AddStackedItems(open, fresh) : hub.AddStackedItems(open, ai, fresh);
+        _fresh = (PulldownButton)items[items.Count - 1];
+        _fresh.Visible = false;
+    }
+
+    /// <summary>启动时按用途建面板（见 Layout）。Revit 的功能区建好后不能挪动，顺序改动下次启动生效。</summary>
+    void BuildPanels(UIControlledApplication app, string? tab)
+    {
+        var installed = Store.List();
+        var pending = Preset.Pending();
+        var alive = installed.Select(i => i.Manifest.Id).Concat(pending.Select(i => i.Id)).ToList();
+        Store.ReleaseMissingSlots(alive);
+        // 顺序：用户在插件中心排过的在前，其余常用插件按默认顺序
+        var slots = Store.SlotMap();
+        var order = alive.OrderBy(id => slots.TryGetValue(id, out var n) ? n : int.MaxValue)
+            .ThenBy(id => { int i = Array.FindIndex(Preset.Items, x => x.Id == id); return i < 0 ? int.MaxValue : i; }).ToList();
+        Store.SetSlotOrder(order);
+
+        var byId = installed.ToDictionary(i => i.Manifest.Id);
+        var shown = order.Where(id => !byId.TryGetValue(id, out var p) || p.Enabled).Take(Store.MaxSlots)
+            .Select(id => (id, byId.TryGetValue(id, out var p) ? Store.CategoryOf(p.Manifest) : ""));
+        foreach (var plan in Layout.Plan(shown))
+        {
+            try
+            {
+                var panel = tab != null ? app.CreateRibbonPanel(tab, plan.Title) : app.CreateRibbonPanel(plan.Title);
+                PulldownButton? more = null;
+                var ids = new List<string>();
+                for (int c = 0; c < plan.Columns.Count; c++)
+                {
+                    var column = plan.Columns[c];
+                    var data = column.Select(id => id == null ? MoreData(plan.Title) : (RibbonItemData)NewButton(id)).ToList();
+                    bool alone = data.Count == 1;                  // 单独一个会变成大图标：垫一个看不见的格子
+                    if (alone) data.Add(new PulldownButtonData("THL_Pad_" + plan.Title + c, "更多 ▾"));
+                    var items = data.Count == 2 ? panel.AddStackedItems(data[0], data[1]) : panel.AddStackedItems(data[0], data[1], data[2]);
+                    for (int k = 0; k < column.Count; k++)
+                        if (column[k] is { } id) { _buttons[id] = (PushButton)items[k]; ids.Add(id); }
+                        else more = (PulldownButton)items[k];
+                    if (alone) items[1].Visible = false;
+                }
+                if (more != null)
+                    foreach (var id in plan.More) _buttons[id] = more.AddPushButton(NewButton(id));
+                _panels.Add((panel, ids, more, plan.More));
+            }
+            catch (Exception ex) { Log($"面板「{plan.Title}」创建失败：{ex.GetType().Name}: {ex.Message}"); }
+        }
+    }
+
+    static PulldownButtonData MoreData(string panel)
+    {
+        var data = new PulldownButtonData("THL_More_" + panel, "更多 ▾") { ToolTip = panel + "：更多插件（在插件中心点「排序」可以换前面的）" };
+        try { data.LargeImage = Icons.Logo(32); data.Image = Icons.Logo(16); } catch { }
+        return data;
+    }
+
+    /// <summary>给一个插件分配按钮类；名字和图标随后由 SyncRibbon 填。
+    /// 控件名从 1001 起：按钮编号不再等于配置里的槽位号，旧版「命令搜索」按槽位号认按钮，编号错开它就改用插件 id 运行，不会点错。</summary>
+    static PushButtonData NewButton(string id)
+    {
+        int n = _slotIds.Count + 1;
+        _slotIds[n] = id;
+        return new PushButtonData($"THL_Slot{1000 + n}", Preset.Find(id)?.Name ?? id, _asmPath, $"THL.Host.Slot{n:00}");
+    }
 
 #if NETFRAMEWORK
     /// <summary>
@@ -159,55 +232,61 @@ public class App : IExternalApplication
         return Result.Succeeded;
     }
 
-    /// <summary>让功能区和磁盘上的已安装插件一致：前 18 个直显，其余进「更多 ▾」下拉；卸载/停用的隐藏。无需重启。</summary>
+    /// <summary>让功能区和磁盘上的已安装插件一致：卸载/停用的隐藏，本次新装的放进「新装 ▾」。无需重启。</summary>
     public static void SyncRibbon()
     {
-        if (_panel == null) return;
+        if (_fresh == null) return;
         try
         {
             var installed = Store.List();
-            Store.ReleaseMissingSlots(installed.Select(i => i.Manifest.Id));
+            var pending = Preset.Pending();
+            Store.ReleaseMissingSlots(installed.Select(i => i.Manifest.Id).Concat(pending.Select(i => i.Id)));
             Store.MakeRoomForEnabled(installed.Where(i => i.Enabled).Select(i => i.Manifest.Id));
-            // 槽位 → 插件（只排已启用的；Store 的 Slots 顺序就是用户在插件中心拖出来的顺序）
-            var bySlot = new Dictionary<int, Installed>();
+            var byId = installed.ToDictionary(i => i.Manifest.Id);
+
             foreach (var p in installed.Where(i => i.Enabled))
             {
-                int slot = Store.AssignSlot(p.Manifest.Id);
-                if (slot >= 1 && slot <= Store.MaxSlots) bySlot[slot] = p;
+                var id = p.Manifest.Id;
+                Store.AssignSlot(id);
+                if (!_buttons.ContainsKey(id) && _slotIds.Count < Store.MaxSlots)
+                    try { _buttons[id] = _fresh.AddPushButton(NewButton(id)); }
+                    catch (Exception ex) { Log($"功能区按钮（{id}）创建失败：{ex.GetType().Name}: {ex.Message}"); }
             }
-            bool needMore = bySlot.Keys.Any(s => s > Store.DirectSlots);
-            if (needMore) EnsureMore();
 
-            for (int slot = 1; slot <= Store.MaxSlots; slot++)
-            {
-                bool direct = slot <= Store.DirectSlots;
-                var map = direct ? _buttons : _moreButtons;
-                bySlot.TryGetValue(slot, out var p);
+            var visible = new HashSet<string>();
+            foreach (var kv in _buttons)
                 try
                 {
-                    if (p == null) { if (map.TryGetValue(slot, out var hide)) hide.Visible = false; continue; }
-                    if (!map.TryGetValue(slot, out var btn))
-                    {
-                        var data = new PushButtonData($"THL_Slot{slot:00}", p.Manifest.Name, _asmPath, $"THL.Host.Slot{slot:00}");
-                        btn = direct ? (PushButton)_panel!.AddItem(data) : _more!.AddPushButton(data);
-                        map[slot] = btn;
-                    }
-                    ConfigureButton(btn, p);
+                    if (byId.TryGetValue(kv.Key, out var p) && p.Enabled) ConfigureButton(kv.Value, p);
+                    else if (pending.FirstOrDefault(i => i.Id == kv.Key) is { } item) ConfigurePending(kv.Value, item);
+                    else { kv.Value.Visible = false; continue; }
+                    visible.Add(kv.Key);
                 }
-                catch (Exception ex) { Log($"功能区第 {slot} 个按钮（{p?.Manifest.Id}）更新失败：{ex.GetType().Name}: {ex.Message}"); }   // 一个插件出错不影响后面的按钮
+                catch (Exception ex) { Log($"功能区按钮（{kv.Key}）更新失败：{ex.GetType().Name}: {ex.Message}"); }   // 一个插件出错不影响后面的按钮
+
+            var placed = new HashSet<string>();
+            foreach (var (panel, ids, more, moreIds) in _panels)
+            {
+                placed.UnionWith(ids); placed.UnionWith(moreIds);
+                try
+                {
+                    bool anyMore = moreIds.Any(visible.Contains);
+                    if (more != null) more.Visible = anyMore;
+                    panel.Visible = anyMore || ids.Any(visible.Contains);
+                }
+                catch { }
             }
-            if (_more != null) try { _more.Visible = needMore; } catch { }
+            try { _fresh.Visible = visible.Any(id => !placed.Contains(id)); } catch { }
         }
         catch (Exception ex) { Log("功能区同步失败（不影响插件中心）：" + ex); }
     }
 
-    /// <summary>第一次有插件溢出到第 19 位时，建一个「更多 ▾」下拉按钮。</summary>
-    static void EnsureMore()
+    static void ConfigurePending(PushButton btn, Preset.Item item)
     {
-        if (_more != null || _panel == null) return;
-        var data = new PulldownButtonData("THL_More", "更多 ▾") { ToolTip = "更多已装插件（在插件中心拖动可调整哪些直显）" };
-        _more = (PulldownButton)_panel.AddItem(data);
-        try { _more.LargeImage = Icons.Logo(32); _more.Image = Icons.Logo(16); } catch { }
+        btn.ItemText = item.Name;
+        btn.ToolTip = item.Name + "\n常用插件，正在后台下载；点一下会立即下载并运行。";
+        try { var m = item.AsManifest(); btn.LargeImage = Icons.Generate(m, 32); btn.Image = Icons.Generate(m, 16); } catch { }
+        btn.Visible = true;
     }
 
     static void ConfigureButton(PushButton btn, Installed p)

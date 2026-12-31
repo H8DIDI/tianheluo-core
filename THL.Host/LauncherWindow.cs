@@ -262,7 +262,7 @@ public sealed class LauncherWindow : Window
         {
             var tip = new TextBlock
             {
-                Text = $"功能区最多放 {Store.MaxSlots} 个插件，排在后面的 {over} 个没有按钮，可以在这里点「运行」。想换哪些上功能区，点「排序」把它们移到前 {Store.MaxSlots} 个，或停用不常用的。",
+                Text = $"功能区最多放 {Store.MaxSlots} 个插件，排在后面的 {over} 个没有按钮，可以在这里点「运行」。想换哪些上功能区，点「排序」把它们移到前面，或停用不常用的。",
                 Foreground = Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 560, VerticalAlignment = VerticalAlignment.Center,
             };
             DockPanel.SetDock(tip, Dock.Left);
@@ -352,10 +352,10 @@ public sealed class LauncherWindow : Window
                 lb.Items.Add(new ListBoxItem
                 {
                     Content = where + "   " + Store.DisplayName(order[i].Manifest),
-                    Foreground = i < Store.DirectSlots ? Fg : Mute,
+                    Foreground = i < Store.MaxSlots ? Fg : Mute,
                     Padding = new Thickness(6, 4, 6, 4),
                     BorderBrush = Line,
-                    BorderThickness = new Thickness(0, 0, 0, (i == Store.DirectSlots - 1 || i == Store.MaxSlots - 1) && order.Count > i + 1 ? 2 : 0),
+                    BorderThickness = new Thickness(0, 0, 0, i == Store.MaxSlots - 1 && order.Count > i + 1 ? 2 : 0),
                 });
             }
             if (sel >= 0 && sel < order.Count) { lb.SelectedIndex = sel; lb.ScrollIntoView(lb.Items[sel]); lb.Focus(); }
@@ -406,7 +406,7 @@ public sealed class LauncherWindow : Window
             {
                 Store.SetSlotOrder(order.Select(p => p.Manifest.Id).Concat(disabled.Select(p => p.Manifest.Id)));
                 try { App.SyncRibbon(); } catch { }
-                Flash("排序已保存。");
+                Flash("排序已保存，下次打开 " + AppName + " 生效。");
                 dlg.Close(); Render();
             }
             catch (Exception ex) { Flash("保存排序失败：" + Store.Describe(ex)); }

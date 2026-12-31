@@ -133,7 +133,7 @@ File.AppendAllText(Path.Combine(goodInst.Dir, goodInst.MainFile), " ");
 Check("改了主文件显示被改过", Store.SignatureOf(goodInst).Level == SigLevel.Bad);
 
 // 功能区槽位：顺序、分配、紧凑
-Check("直显 18 / 可达 40", Store.DirectSlots == 18 && Store.MaxSlots == 40);
+Check("可达 200", Store.MaxSlots == 200);
 Store.SetSlotOrder(new[] { "a", "b", "c" });
 Check("SetSlotOrder 决定顺序", Store.SlotOf("a") == 1 && Store.SlotOf("b") == 2 && Store.SlotOf("c") == 3);
 Check("AssignSlot 已有返回原槽", Store.AssignSlot("b") == 2);
@@ -142,10 +142,22 @@ Store.ReleaseMissingSlots(new[] { "a", "c", "d" }); // 移除 b
 Check("ReleaseMissingSlots 去洞紧凑重排", Store.SlotOf("a") == 1 && Store.SlotOf("c") == 2 && Store.SlotOf("d") == 3 && Store.SlotOf("b") == 0);
 Store.MakeRoomForEnabled(new[] { "a", "d", "e" });
 Check("位置够时停用的插件保留原位置", Store.SlotOf("c") == 2);
-Store.SetSlotOrder(Enumerable.Range(1, Store.MaxSlots).Select(i => "p" + i));   // 40 个占满，p2 停用，再装一个 new
+Store.SetSlotOrder(Enumerable.Range(1, Store.MaxSlots).Select(i => "p" + i));   // 200 个占满，p2 停用，再装一个 new
 Store.MakeRoomForEnabled(Enumerable.Range(1, Store.MaxSlots).Where(i => i != 2).Select(i => "p" + i).Concat(new[] { "new" }));
 Check("位置满时停用的让出来，新装的有按钮", Store.SlotOf("p2") == 0 && Store.SlotOf("p3") == 2 && Store.AssignSlot("new") == Store.MaxSlots);
 Store.SetSlotOrder(new[] { "a", "c", "d" });
+
+// 默认常用插件与功能区布局
+Check("常用插件编号不重复", Preset.Items.Select(i => i.Id).Distinct().Count() == Preset.Items.Length);
+Check("常用插件每个面板不超过 6 个", Preset.Items.GroupBy(i => i.Panel).All(g => g.Count() <= Layout.Cells));
+Check("常用插件装好前都算待装", Preset.Pending().Count == Preset.Items.Count(i => Store.List().All(p => p.Manifest.Id != i.Id)));
+var plans = Layout.Plan(Preset.Items.Select(i => (i.Id, "")));
+Check("面板顺序固定", plans.Select(p => p.Title).SequenceEqual(Layout.Panels.Where(t => Preset.Items.Any(i => i.Panel == t))));
+Check("每列 1～3 个、每面板最多两列", plans.All(p => p.Columns.Count <= 2 && p.Columns.All(c => c.Count is >= 1 and <= 3)));
+var many = Layout.Plan(Enumerable.Range(1, 9).Select(i => ("x" + i, "机电管线"))).Single();
+Check("超过 6 个：前 5 个直显，其余进「更多」", many.Columns.SelectMany(c => c).Count() == 6 && many.Columns[1][2] == null && many.More.SequenceEqual(new[] { "x6", "x7", "x8", "x9" }));
+Check("4 个排成 2+2", Layout.Plan(Enumerable.Range(1, 4).Select(i => ("y" + i, "机电管线"))).Single().Columns.Select(c => c.Count).SequenceEqual(new[] { 2, 2 }));
+Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools);
 
 Check("版本比较 0.2.0 > 0.1.0", Store.IsNewer("0.2.0", "0.1.0"));
 Check("版本比较 0.1.0 不大于 0.1.0", !Store.IsNewer("0.1.0", "0.1.0"));

@@ -140,7 +140,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 - Committers and reviewers: [H8DIDI](https://github.com/H8DIDI)
 - Approvers: [H8DIDI](https://github.com/H8DIDI)
-- Privacy: the host reads the store and update lists, and downloads packages when you click install or update. It sends what you type only when you submit feedback or a plugin. The website keeps the IP address and approximate city of visits and downloads for 180 days. See the [privacy page](https://tianheluo.com/privacy).
+- Privacy: the host reads the store and update lists, and downloads packages when you click install or update; on first run it also installs a set of common plugins. It sends what you type only when you submit feedback or a plugin. The website keeps the IP address and approximate city of visits and downloads for 180 days. See the [privacy page](https://tianheluo.com/privacy).
 
 ## License and credits
 

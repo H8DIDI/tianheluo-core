@@ -150,6 +150,8 @@ public static class Store
         /// <summary>宿主最新版本信息（可改成本地路径或内网地址，便于离线/测试）。</summary>
         [JsonPropertyName("hostUpdateUrl")] public string HostUpdateUrl { get; set; } = DefaultHostUpdateUrl;
         [JsonPropertyName("disabled")] public List<string> Disabled { get; set; } = new();
+        /// <summary>已经自动装过一次的常用插件（见 Preset）；卸载后不会再装回来。</summary>
+        [JsonPropertyName("presetDone")] public List<string> PresetDone { get; set; } = new();
         /// <summary>用户打开了「随 Revit 启动」的插件 id；出错被关掉的记在 startupErrors（id → 原因）。</summary>
         [JsonPropertyName("startup")] public List<string> Startup { get; set; } = new();
         [JsonPropertyName("startupErrors")] public Dictionary<string, string> StartupErrors { get; set; } = new();
@@ -162,10 +164,8 @@ public static class Store
     /// <summary>服务端 API 根地址（去掉结尾斜杠）。</summary>
     public static string ApiBase => LoadConfig().ApiBase.TrimEnd('/');
 
-    /// <summary>功能区「直接显示」的按钮数；其余的进「更多 ▾」下拉。</summary>
-    public const int DirectSlots = 18;
-    /// <summary>功能区可达（直显 + 下拉）的插件总数，等于预置的 SlotNN 类数量。超出的只能在插件中心运行。</summary>
-    public const int MaxSlots = 40;
+    /// <summary>功能区可达（直接显示 + 下拉）的插件总数，等于预置的 SlotNN 类数量。超出的只能在插件中心运行。</summary>
+    public const int MaxSlots = 200;
 
     /// <summary>这个宿主跑在哪个 Revit 年份上（运行时取：RevitAPI.dll 的主版本号 18~26 → 2018~2026）。
     /// net472 一套编译用于 2018~2024，net8 用于 2025 和 2026.0~2026.4，net10 用于 2026.5+，所以年份不能写死。
