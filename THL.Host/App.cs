@@ -112,12 +112,14 @@ public class App : IExternalApplication
     /// <summary>第一个面板：插件中心（一个不带字的大图标，AI 端口的开关在里面）；有新装插件时旁边出现「新装 ▾」。</summary>
     void BuildHub(UIControlledApplication app, RibbonPanel hub)
     {
-        // 按钮上不写字，只放大图标；名字放在悬停提示里。Revit 不收空字符串，用一个空格。
-        var open = new PushButtonData("THL_Open", " ", _asmPath, typeof(OpenLauncher).FullName)
-        {
-            ToolTip = "插件中心：搜索、运行、安装、更新、停用和卸载天河落插件",
-            LongDescription = "天河落 THL：Revit 插件宿主。",
-        };
+        // 按钮上不写字，只放大图标，名字放在悬停提示里。Revit 不收空串和空白（用空格会让整个宿主启动失败），
+        // 所以用零宽空格；万一某个版本连它也不收，就退回写字，绝不能因为一个按钮起不来。
+        PushButtonData open;
+        try { open = new PushButtonData("THL_Open", "\u200B", _asmPath, typeof(OpenLauncher).FullName); }
+        catch (Autodesk.Revit.Exceptions.ArgumentException) { open = new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName); }
+        catch (ArgumentException) { open = new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName); }
+        open.ToolTip = "插件中心：搜索、运行、安装、更新、停用和卸载天河落插件";
+        open.LongDescription = "天河落 THL：Revit 插件宿主。";
         try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
 
         // AI 端口（MCP）：启动时只做准备，不开端口，开关在插件中心里；出错不影响宿主其它功能
