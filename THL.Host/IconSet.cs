@@ -31,6 +31,8 @@ public static class IconSet
         ["sheet-organize"] = new("M7,4 H14 M7,8 H14 M7,12 H14", "M2,4 L3.5,3 V6 M2,10 H4 L2,13 H4"),
         // 出图标注
         ["export-dwg"] = new("M9,1.5 H3 V14.5 H13 V5.5 Z M9,1.5 V5.5 H13", "M5,10 H11 M9,8 L11,10 L9,12"),
+        ["web-preview"] = new("M1.5,3 H14.5 V13 H1.5 Z M1.5,6 H14.5", "M6.5,7.5 L10.5,9.5 L6.5,11.5 Z"),
+        ["model-export"] = new("M2,5 L6,2.5 L10,5 V10 L6,12.5 L2,10 Z M2,5 L6,7.5 L10,5 M6,7.5 V12.5", "M9,13.5 H15 M13,11.5 L15,13.5 L13,15.5"),
         ["export-nwc"] = new("M2,5 L6,2.5 L10,5 V10 L6,12.5 L2,10 Z M2,5 L6,7.5 L10,5 M6,7.5 V12.5", "M9,13.5 H15 M13,11.5 L15,13.5 L13,15.5"),
         ["sheet-manager"] = new("M5,2 H14 V11 H5 Z", "M5,5 H2 V14 H11 V11"),
         ["tag-tidy"] = new("M5,2.5 H14 V6 H5 Z M5,10 H12 V13.5 H5 Z", "M2,1.5 V14.5"),

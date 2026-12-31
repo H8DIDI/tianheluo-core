@@ -32,6 +32,8 @@ public static class Shortcuts
         ("sheet-organize", "TZBH"),   // 图纸编号：避开图纸管理 TZGL
         ("export-dwg", "TZDC"),
         ("export-nwc", "NWCD"),
+        ("web-preview", "WYMY"),
+        ("model-export", "MXDC"),
         ("sheet-manager", "TZGL"),
         ("tag-tidy", "BJZL"),
         ("anno-avoid", "BZBR"),

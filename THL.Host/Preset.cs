@@ -53,7 +53,7 @@ public static class Preset
         ["export-dwg"] = "图纸导出", ["plan-batch"] = "批量平面", ["mep-clash"] = "管线碰撞", ["clash-any"] = "通用碰撞",
         ["model-cleanup"] = "模型清理", ["elec-calc"] = "负荷计算", ["conc-face"] = "模板抹灰", ["pit-earth"] = "基坑土方",
         ["circuit-kit"] = "电气回路", ["schedule-excel"] = "表格互导", ["family-rename"] = "改名工具", ["project-element-count"] = "构件统计", ["view-type-count"] = "视图统计", ["wall-type-length"] = "墙长统计",
-        ["export-nwc"] = "NWC导出",
+        ["export-nwc"] = "NWC导出", ["web-preview"] = "网页漫游", ["model-export"] = "模型导出",
     };
 
     /// <summary>已经并进别处的旧插件：新工具装着（且版本够新）时，旧的自动停用一次，功能区只留新工具。
@@ -137,7 +137,9 @@ public static class Preset
         I("schedule-excel", "明细表Excel互导", "表", "#006EDC", Layout.Data),
         I("family-rename", "族与类型批量改名", "名", "#006EDC", Layout.Data),
 
-        I("export-nwc", "模型导出 NWC", "NWC", "#006EDC", Layout.Share),
+        // NWC 导出要另装 Autodesk 导出组件，不默认带，要用的人在插件中心装
+        I("web-preview", "模型网页预览漫游", "网", "#006EDC", Layout.Share),
+        I("model-export", "IFC 与三维格式批量导出", "IFC", "#006EDC", Layout.Share),
 
         I("desk-cat", "工位猫", "猫", "#006EDC", Layout.Tools),
         Renamed(I("news-nook", "今日瞅瞅", "瞅", "#006EDC", Layout.Tools)),
