@@ -172,6 +172,16 @@ public static class Shortcuts
 
         helper!.GetMethod("LoadCommands", Type.EmptyTypes)?.Invoke(null, null);
         if (load.Invoke(null, null) is not System.Collections.IDictionary items) return false;
+        // LoadShortcuts 只给「已经有键」的命令（实测 2025：202 条，没有我们的按钮）；
+        // 全部命令在 Commands 里，把我们的按钮从那里补进表。不能整张换成 Commands。
+        if (helper.GetProperty("Commands")?.GetValue(null) is System.Collections.IDictionary all)
+            foreach (var b in buttons)
+            {
+                var tail = "%" + b.CommandId.Split('%').Last();
+                bool Ours(object k) => k is string id && id.EndsWith(tail, StringComparison.Ordinal);
+                if (items.Keys.Cast<object>().Any(Ours)) continue;
+                if (all.Keys.Cast<object>().FirstOrDefault(Ours) is { } key) items[key] = all[key];
+            }
         var table = new Dictionary<string, List<string>>();
         System.Collections.IList? KeysOf(object? item) => item?.GetType().GetProperty("Shortcuts")?.GetValue(item) as System.Collections.IList;
         foreach (System.Collections.DictionaryEntry e in items)
