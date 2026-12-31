@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-**Revit 开源插件宿主 + 共享插件商店。** 装一次宿主，之后在 Revit 里一键下载、热加载、更新各种插件，**不用重启 Revit**。免费、非商业。宿主和 2026-12-23 以前上架的插件开源（MIT），之后的新官方插件免费使用，但不公开源码。
+**Revit 开源插件宿主 + 共享插件商店。** 装一次宿主，之后在 Revit 里一键下载、热加载、更新各种插件，**不用重启 Revit**。免费、非商业。宿主和仍放在本仓库里的插件开源（MIT）；预装插件和新的官方插件免费使用、照常更新，但不再公开源码。
 
 🌐 官网：<https://tianheluo.com> · 插件商店：<https://tianheluo.com/store>
 📦 网站源码：<https://github.com/H8DIDI/tianheluo-web>
@@ -47,7 +47,7 @@
 
 - `THL.Host/`  宿主（.NET 8 / .NET 10：Revit 2025/2026）· `THL.Host2020/`  宿主（.NET Framework 4.7.2：Revit 2018~2024，共用 `THL.Host` 源码）· `THL.Egg/`  彩蛋小游戏
 - `dwgslim/`  「一键导出井大样DWG」用的 DWG 瘦身算法
-- `plugins/`   C# 插件源码（井深调整、明细表 Excel 互导）
+- `plugins/`   仍开源的 C# 插件源码
 - `plugin-sources/`  **早期插件发布出去的源码**（Python 脚本等，自动展开自发布包，[索引](plugin-sources/README.md)）
 - `setup/`     安装程序（`inno/` 为 THL-Setup.exe 的 Inno Setup 脚本）与 zip 方式用的安装脚本（`install.bat` 纯 ASCII 外壳，真正逻辑在 `install.ps1`）
 - `tools/`     打包与发布脚本（可复现构建；`publish.py` 一键发布）

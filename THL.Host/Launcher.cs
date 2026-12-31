@@ -17,6 +17,8 @@ internal static class HotLoader
 #if NETFRAMEWORK
     static readonly Dictionary<string, Assembly> Loaded = new(StringComparer.OrdinalIgnoreCase);
 
+    internal static bool IsLoaded(Assembly a) { lock (Loaded) return Loaded.ContainsValue(a); }
+
     /// <summary>读文件字节并加载；同一路径、同一内容只加载一次。</summary>
     static Assembly LoadBytes(string path)
     {
@@ -35,6 +37,7 @@ internal static class HotLoader
     public static Result Run(Installed p, ExternalCommandData data, ref string message, ElementSet elements, bool startup = false)
     {
         if (p.Manifest.HostApi > Store.HostApiVersion) { message = $"「{p.Manifest.Name}」需要更新的宿主（插件接口 v{p.Manifest.HostApi}）。请在插件中心更新宿主。"; return Result.Failed; }
+        using var guard = Guard.Enter();   // 插件窗口里的错误由宿主接住，不让 Revit 跟着退出
         if (p.Manifest.IsPython) return PyRunner.Run(p, data, ref message, startup);
         if (!File.Exists(p.DllPath)) { message = "找不到 " + p.DllPath; return Result.Failed; }
 

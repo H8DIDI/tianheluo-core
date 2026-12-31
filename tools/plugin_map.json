@@ -153,14 +153,6 @@
       "group": "井大样出图",
       "status": "proven"
     },
-    "well-sheets": {
-      "group": "井大样出图",
-      "status": "proven"
-    },
-    "well-annotate": {
-      "group": "井大样出图",
-      "status": "proven"
-    },
     "well-sheet-fit": {
       "group": "井大样出图",
       "status": "proven"
@@ -173,21 +165,9 @@
       "group": "井大样出图",
       "status": "proven"
     },
-    "sheet-organize": {
-      "group": "井大样出图",
-      "status": "proven"
-    },
     "well-number": {
       "group": "参数与族",
       "status": "tested"
-    },
-    "well-depth": {
-      "group": "井与排管",
-      "status": "proven"
-    },
-    "duct-snap": {
-      "group": "井与排管",
-      "status": "proven"
     },
     "well-zone": {
       "group": "井与排管",
@@ -217,30 +197,6 @@
       "group": "结构与钢筋",
       "status": "tested"
     },
-    "rebar-3d-view": {
-      "group": "结构与钢筋",
-      "status": "tested"
-    },
-    "quantity-export": {
-      "group": "工程量统计",
-      "status": "tested"
-    },
-    "sheet-manager": {
-      "group": "图纸与导出",
-      "status": "beta"
-    },
-    "view-manager": {
-      "group": "视图与显示",
-      "status": "beta"
-    },
-    "issue-manager": {
-      "group": "图纸与导出",
-      "status": "beta"
-    },
-    "plan-batch": {
-      "group": "视图与显示",
-      "status": "beta"
-    },
     "sheet-preview": {
       "group": "图纸与导出",
       "status": "tested"
@@ -248,14 +204,6 @@
     "tag-check": {
       "group": "标注与标记",
       "status": "beta"
-    },
-    "schedule-excel": {
-      "group": "参数与族",
-      "status": "tested"
-    },
-    "export-dwg": {
-      "group": "图纸与导出",
-      "status": "proven"
     },
     "export-nwc": {
       "group": "图纸与导出",
@@ -277,16 +225,8 @@
       "group": "井与排管",
       "status": "beta"
     },
-    "duct-elev": {
-      "group": "井与排管",
-      "status": "tested"
-    },
     "pipe-support": {"group": "井与排管", "status": "beta"},
     "well-duct-diff": {"group": "井与排管", "status": "beta"},
-    "duct-route": {
-      "group": "井与排管",
-      "status": "beta"
-    },
     "mep-hop": {
       "group": "机电管线",
       "status": "beta"
@@ -343,16 +283,10 @@
       "group": "井与排管",
       "status": "beta"
     },
-    "tag-tidy": {
-      "group": "标注与标记",
-      "status": "beta"
-    },
     "tag-align": {"group": "标注与标记", "status": "beta"},
     "snap-to-face": {"group": "机电管线", "status": "beta"},
-    "family-rename": {"group": "参数与族", "status": "beta"},
     "model-lint": {"group": "模型检查与清理", "status": "beta"},
     "slab-chairs": {"group": "结构与钢筋", "status": "beta"},
-    "join-batch": {"group": "结构与钢筋", "status": "beta"},
     "dup-types": {"group": "模型检查与清理", "status": "beta"},
     "pipe-merge": {"group": "机电管线", "status": "beta"},
     "qty-summary": {"group": "工程量统计", "status": "beta"},
@@ -372,15 +306,9 @@
     "dup-instances": {"group": "模型检查与清理", "status": "beta"},
     "room-tag-place": {"group": "标注与标记", "status": "beta"},
     "crop-fit": {"group": "视图与显示", "status": "beta"},
-    "news-nook": {"group": "工位小工具", "status": "beta"},
-    "desk-pulse": {"group": "工位小工具", "status": "beta"},
-    "desk-cat": {"group": "工位小工具", "status": "beta"},
-    "task-hud": {"group": "工位小工具", "status": "beta"},
-    "word-float": {"group": "工位小工具", "status": "beta"},
     "clip-hub": {"group": "工位小工具", "status": "beta"},
     "view-snap": {"group": "视图与显示", "status": "beta"},
     "sheet-qr": {"group": "图纸与导出", "status": "beta"},
-    "web-preview": {"group": "图纸与导出", "status": "beta"},
     "energy-score": {"group": "模型检查与清理", "status": "beta"},
     "model-patrol": {"group": "模型检查与清理", "status": "beta"},
     "clearance-check": {"group": "机电管线", "status": "beta"},
@@ -390,7 +318,6 @@
     "survey-topo": {"group": "场地与道路", "status": "beta"},
     "bi-feed": {"group": "协同与对接", "status": "beta"},
     "clash-back": {"group": "协同与对接", "status": "beta"},
-    "lan-view": {"group": "协同与对接", "status": "beta"},
     "proj-vault": {"group": "协同与对接", "status": "beta"},
     "submit-log": {"group": "协同与对接", "status": "beta"},
     "code-check": {"group": "模型检查与清理", "status": "beta"},
@@ -403,7 +330,6 @@
     "cost-estimate": {"group": "工程量统计", "status": "beta"},
     "level-change": {"group": "参数与族", "status": "beta"},
     "where-visible": {"group": "图纸与导出", "status": "beta"},
-    "section-box-fit": {"group": "视图与显示", "status": "beta"},
     "crop-copy": {"group": "视图与显示", "status": "beta"},
     "filter-audit": {"group": "视图与显示", "status": "beta"},
     "room-mass": {"group": "视图与显示", "status": "beta"},
@@ -423,7 +349,6 @@
     "finish-base": {"group": "砌体与装修", "status": "beta"},
     "qty-fill": {"group": "工程量统计", "status": "beta"},
     "fill-blank": {"group": "参数与族", "status": "beta"},
-    "model-cleanup": {"group": "模型检查与清理", "status": "beta"},
     "sheet-print": {"group": "图纸与导出", "status": "beta"},
     "diffuser-ceiling": {"group": "机电管线", "status": "beta"},
     "door-rooms": {"group": "参数与族", "status": "beta"},
@@ -445,32 +370,22 @@
     "rev-cloud-elements": {"group": "图纸与导出", "status": "beta"},
     "graphics-match": {"group": "视图与显示", "status": "beta"},
     "zu-cloud": {"group": "参数与族", "status": "beta"},
-    "int-elevs": {"group": "视图与显示", "status": "beta"},
     "line-style-purge": {"group": "模型检查与清理", "status": "beta"},
     "text-increment": {"group": "标注与标记", "status": "beta"},
     "dwg-layers": {"group": "视图与显示", "status": "beta"},
     "halftone-sel": {"group": "视图与显示", "status": "beta"},
     "room-callouts": {"group": "视图与显示", "status": "beta"},
-    "cmd-search": {"group": "工位小工具", "status": "beta"},
     "bank-cable": {"group": "井与排管", "status": "beta"},
-    "mep-opening": {"group": "机电管线", "status": "beta"},
     "batch-upgrade": {"group": "模型检查与清理", "status": "beta"},
     "dim-split-merge": {"group": "标注与标记", "status": "beta"},
     "sprinkler-layout": {"group": "机电管线", "status": "beta"},
     "sprinkler-cad": {"group": "机电管线", "status": "beta"},
     "script-pad": {"group": "工位小工具", "status": "beta"},
     "link-batch": {"group": "协同与对接", "status": "beta"},
-    "model-export": {"group": "图纸与导出", "status": "beta"},
     "param-swap": {"group": "参数与族", "status": "beta"},
     "nested-params": {"group": "参数与族", "status": "beta"},
-    "rebar-bsw": {"group": "结构与钢筋", "status": "beta"},
     "pipe-spool": {"group": "机电管线", "status": "beta"},
     "auto-save": {"group": "模型检查与清理", "status": "beta"},
-    "room-finish": {"group": "砌体与装修", "status": "beta"},
-    "infill-frame": {"group": "砌体与装修", "status": "beta"},
-    "brick-layout": {"group": "砌体与装修", "status": "beta"},
-    "tile-layout": {"group": "砌体与装修", "status": "beta"},
-    "opening-detail": {"group": "图纸与导出", "status": "beta"},
     "car-ramp": {"group": "场地与道路", "status": "beta"},
     "legend-labels": {"group": "标注与标记", "status": "beta"},
     "dim-freeze": {"group": "标注与标记", "status": "beta"},
@@ -496,7 +411,6 @@
     "text-io": {"group": "标注与标记", "status": "beta"},
     "quick-section": {"group": "视图与显示", "status": "beta"},
     "vis-across": {"group": "视图与显示", "status": "beta"},
-    "why-hidden": {"group": "视图与显示", "status": "beta"},
     "view-marks": {"group": "视图与显示", "status": "beta"},
     "view-batch": {"group": "视图与显示", "status": "beta"},
     "view-sync": {"group": "视图与显示", "status": "beta"},
@@ -517,23 +431,17 @@
     "quick-tools": {"group": "工位小工具", "status": "beta"},
     "line-build": {"group": "砌体与装修", "status": "beta"},
     "grid-tools": {"group": "砌体与装修", "status": "beta"},
-    "wall-kit": {"group": "砌体与装修", "status": "beta"},
-    "elem-split": {"group": "砌体与装修", "status": "beta"},
     "place-batch": {"group": "参数与族", "status": "beta"},
     "stair-quick": {"group": "砌体与装修", "status": "beta"},
     "elem-locate": {"group": "参数与族", "status": "beta"},
     "mat-paint": {"group": "视图与显示", "status": "beta"},
     "pattern-maker": {"group": "砌体与装修", "status": "beta"},
-    "conc-face": {"group": "工程量统计", "status": "beta"},
-    "stud-frame": {"group": "砌体与装修", "status": "beta"},
     "sweep-build": {"group": "场地与道路", "status": "beta"},
     "curtain-sort": {"group": "工程量统计", "status": "beta"},
     "text-3d": {"group": "视图与显示", "status": "beta"},
-    "room-unfold": {"group": "砌体与装修", "status": "beta"},
     "slab-slope": {"group": "砌体与装修", "status": "beta"},
     "size-types": {"group": "参数与族", "status": "beta"},
     "weight-cg": {"group": "工程量统计", "status": "beta"},
-    "clash-any": {"group": "模型检查与清理", "status": "beta"},
     "issue-board": {"group": "协同与对接", "status": "beta"},
     "link-datum": {"group": "协同与对接", "status": "beta"},
     "link-elements": {"group": "协同与对接", "status": "beta"},
@@ -553,18 +461,13 @@
     "insul-batch": {"group": "机电管线", "status": "beta"},
     "mep-iso": {"group": "机电管线", "status": "beta"},
     "bank-build": {"group": "井与排管", "status": "beta"},
-    "cable-3d": {"group": "机电管线", "status": "beta"},
-    "circuit-kit": {"group": "机电管线", "status": "beta"},
-    "panel-sld": {"group": "机电管线", "status": "beta"},
     "coverage": {"group": "机电管线", "status": "beta"},
     "rebar-list": {"group": "结构与钢筋", "status": "beta"},
     "stair-rebar": {"group": "结构与钢筋", "status": "beta"},
     "truss-build": {"group": "结构与钢筋", "status": "beta"},
     "steel-detail": {"group": "结构与钢筋", "status": "beta"},
     "cut-list": {"group": "工程量统计", "status": "beta"},
-    "pit-earth": {"group": "工程量统计", "status": "beta"},
     "boq-code": {"group": "工程量统计", "status": "beta"},
-    "topo-fit": {"group": "场地与道路", "status": "beta"},
     "cloud-tools": {"group": "场地与道路", "status": "beta"},
     "geo-import": {"group": "场地与道路", "status": "beta"},
     "strata-model": {"group": "场地与道路", "status": "beta"},
@@ -572,7 +475,6 @@
     "duct-size": {"group": "机电管线", "status": "beta"},
     "hvac-load": {"group": "机电管线", "status": "beta"},
     "lux-calc": {"group": "机电管线", "status": "beta"},
-    "elec-calc": {"group": "机电管线", "status": "beta"},
     "sprinkler-calc": {"group": "机电管线", "status": "beta"},
     "struct-check": {"group": "结构与钢筋", "status": "beta"},
     "joint-calc": {"group": "结构与钢筋", "status": "beta"},
@@ -585,7 +487,6 @@
     "scaffold": {"group": "结构与钢筋", "status": "beta"},
     "form-shore": {"group": "结构与钢筋", "status": "beta"},
     "tower-crane": {"group": "场地与道路", "status": "beta"},
-    "site-layout": {"group": "场地与道路", "status": "beta"},
     "form-panel": {"group": "结构与钢筋", "status": "beta"},
     "precast-split": {"group": "结构与钢筋", "status": "beta"},
     "precast-rate": {"group": "工程量统计", "status": "beta"},

@@ -65,6 +65,7 @@ public class App : IExternalApplication
         catch (Exception ex) { return ex.Message; }
     }
 
+    internal static string LogFile => LogPath;
     static string LogPath => Path.Combine(Store.Root, "logs", "startup.log");
 
     internal static void Log(string text)

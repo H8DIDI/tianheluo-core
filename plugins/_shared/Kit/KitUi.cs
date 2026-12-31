@@ -50,7 +50,7 @@ internal static class Menu
         }
         f.ClientSize = new Size(460, y + 6);
         f.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) f.DialogResult = DialogResult.Cancel; };
-        DpiFit.Apply(f);
+        Look.Apply(f); DpiFit.Apply(f);
         f.ShowDialog(Owner.Me);
         return pick;
     }
@@ -74,7 +74,9 @@ internal sealed class Ask
     private readonly List<Row> _rows = new List<Row>();
     private readonly Dictionary<string, object> _v = new Dictionary<string, object>();
     private readonly string _title, _intro, _id; private readonly Memo _memo; private Func<Ask, Scene>? _scene;
-    public string OkText = "下一步";
+    public string OkText = "下一步"; private IReadOnlyList<Clip>? _help;
+    /// <summary>左下角加「怎么用」按钮，点开放动画。</summary>
+    public Ask Help(params Clip[] clips) { _help = clips; return this; }
     public Ask(string title, string intro, string memo) { _title = title; _intro = intro; _id = memo; _memo = new Memo(memo); }
     /// <summary>右边加三维预览：参数一改就重画。f 里照常用 a.N / a.I / a.B 取当前值；这组值做不出来时抛 KitException 说明原因。</summary>
     public Ask Preview(Func<Ask, Scene> f) { _scene = f; return this; }
@@ -107,6 +109,40 @@ internal sealed class Ask
     /// <summary>可以从列表里选，也可以手填。</summary>
     public Ask Combo(string k, string label, IList<string> items, string def = "", bool required = true, string hint = "") { _rows.Add(new Row { Key = k, Label = label, Kind = "combo", Items = items, Def = def, Required = required, Hint = hint }); return this; }
     public Ask Checks(string k, string label, IList<string> items, bool on = false, int lines = 8) { _rows.Add(new Row { Key = k, Label = label, Kind = "checks", Items = items, Def = on ? "*" : "", Lines = lines }); return this; }
+
+    /// <summary>表格填写：cols 是表头，值按行存成「a, b, c」的文字，用 Lines(k) 取。可以直接从 Excel 复制几行贴进来。</summary>
+    public Ask Table(string k, string label, string[] cols, string def, int lines = 8, string hint = "") { _rows.Add(new Row { Key = k, Label = label, Kind = "table", Items = cols, Def = def, Lines = lines, Hint = hint }); return this; }
+
+    private static DataGridView Grid(IList<string> cols, string val)
+    {
+        var g = new DataGridView { RowHeadersVisible = false, AllowUserToResizeRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Color.White, EditMode = DataGridViewEditMode.EditOnEnter };
+        for (int i = 0; i < cols.Count; i++) g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = cols[i], FillWeight = i == 0 ? 50 : 20, SortMode = DataGridViewColumnSortMode.NotSortable });
+        g.Columns.Add(new DataGridViewButtonColumn { Text = "✕", UseColumnTextForButtonValue = true, FillWeight = 9 });
+        g.CellClick += (_, e) => { if (e.ColumnIndex == cols.Count && e.RowIndex >= 0 && !g.Rows[e.RowIndex].IsNewRow) { g.EndEdit(); g.Rows.RemoveAt(e.RowIndex); } };
+        g.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.V && Clipboard.ContainsText()) { Fill(g, (TableText(g) + "\n" + Clipboard.GetText().Replace('\t', ',')).Trim()); e.Handled = true; } };
+        Fill(g, val); return g;
+    }
+    private static void Fill(DataGridView g, string val)
+    {
+        g.Rows.Clear(); int n = g.Columns.Count - 1;
+        foreach (var line in val.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0))
+        {
+            var p = line.Split(new[] { ',', '，', '\t' }).Select(x => x.Trim()).ToArray();
+            g.Rows.Add(Enumerable.Range(0, n).Select(i => (object)(i < p.Length ? p[i] : "")).ToArray());
+        }
+    }
+    private static string TableText(DataGridView g)
+    {
+        g.EndEdit(); int n = g.Columns.Count - 1; var r = new List<string>();
+        foreach (DataGridViewRow row in g.Rows)
+        {
+            var cells = Enumerable.Range(0, n).Select(i => (row.Cells[i].Value?.ToString() ?? "").Replace(',', ' ').Replace('，', ' ').Trim()).ToList();
+            if (cells.All(c => c.Length == 0)) continue;
+            while (cells.Count > 0 && cells[cells.Count - 1].Length == 0) cells.RemoveAt(cells.Count - 1);
+            r.Add(string.Join(", ", cells));
+        }
+        return string.Join("\n", r);
+    }
 
     public double N(string k) => (double)_v[k];
     public string S(string k) => (string)_v[k];
@@ -142,15 +178,24 @@ internal sealed class Ask
                         var c = new CheckedListBox { CheckOnClick = true, IntegralHeight = false };
                         var on = new HashSet<string>(val.Split('|'));
                         foreach (var i in r.Items) c.Items.Add(i, val == "*" || on.Contains(i));
+                        // 按住 Shift 再点：中间一段跟着一起勾上或去掉
+                        int from = -1; bool busy = false;
+                        c.ItemCheck += (_, e) =>
+                        {
+                            if (busy || !c.Focused) return; bool shift = (Control.ModifierKeys & Keys.Shift) != 0; busy = true;
+                            if (shift && from >= 0) for (int i = Math.Min(from, e.Index); i <= Math.Max(from, e.Index); i++) if (i != e.Index) c.SetItemCheckState(i, e.NewValue);
+                            from = e.Index; busy = false;
+                        };
                         r.C = c; break;
                     }
+                case "table": h = r.Lines * 24 + 26; r.C = Grid(r.Items, val); break;
                 default: r.C = new TextBox { Text = val }; break;
             }
             r.C.Left = r.Kind == "bool" ? 12 : X; r.C.Top = y; r.C.Width = r.Kind == "bool" ? L - 40 : CW; r.C.Height = h;
             r.C.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             if (r.Load != null) { r.C.Width = CW - 82; AddMore(f, panel, r, X + CW - 76, y); }
             panel.Controls.Add(r.C); y += Math.Max(h, lh) + 4;
-            if (r.Hint.Length > 0) { int hh = Ui.TextHeight(r.Hint, CW); panel.Controls.Add(new Label { Text = r.Hint, ForeColor = Color.Gray, Left = r.Kind == "bool" ? 30 : X, Top = y - 2, Width = CW, Height = hh }); y += hh; }
+            if (r.Hint.Length > 0) { int hh = Ui.TextHeight(r.Hint, CW); panel.Controls.Add(new Label { Text = r.Hint, ForeColor = Look.Mute, Left = r.Kind == "bool" ? 30 : X, Top = y - 2, Width = CW, Height = hh }); y += hh; }
             y += 4;
         }
         int ph = Math.Min(y + 6, 560); if (_scene != null) ph = Math.Max(ph, 460);
@@ -161,10 +206,11 @@ internal sealed class Ask
         var ca = new Button { Text = "取消", Left = W - 112, Top = top + ph + 10, Width = 100, Height = 30, Anchor = AnchorStyles.Bottom | AnchorStyles.Right, DialogResult = DialogResult.Cancel };
         ok.Click += (_, _) => { var err = Read(); if (err != null) MessageBox.Show(f, err, _title); else { _memo.Save(); f.DialogResult = DialogResult.OK; } };
         f.Controls.Add(ok); f.Controls.Add(ca); f.CancelButton = ca;
-        if (!_rows.Any(r => r.Kind == "memo")) f.AcceptButton = ok;
+        if (!_rows.Any(r => r.Kind is "memo" or "table")) f.AcceptButton = ok;
         if (_rows.Count >= 3) Plans(f, top + ph + 10);
+        Look.Main(ok); if (_help != null) { var how = HowTo.Button(_title, _help); how.Left = _rows.Count >= 3 ? 218 : 12; how.Top = top + ph + 10; how.Anchor = AnchorStyles.Bottom | AnchorStyles.Left; f.Controls.Add(how); }
         System.Windows.Forms.Timer? tm = _scene == null ? null : AddView(f, L, top, PV, ph);
-        DpiFit.Apply(f);
+        Look.Apply(f); DpiFit.Apply(f);
         try { return f.ShowDialog(Owner.Me) == DialogResult.OK; } finally { tm?.Dispose(); }
     }
 
@@ -172,22 +218,23 @@ internal sealed class Ask
     {
         AnchorStyles tl = AnchorStyles.Top | AnchorStyles.Left; var v = new SceneBox { Left = x + 6, Top = top + 30, Width = w - 16, Height = h - 78, Anchor = tl | AnchorStyles.Right | AnchorStyles.Bottom };
         int bx = x + 6; foreach (var (t, k) in new[] { ("轴测", "iso"), ("正面", "front"), ("侧面", "side"), ("俯视", "top") }) { var b = new Button { Text = t, Left = bx, Top = top, Width = 54, Height = 26, Anchor = tl }; b.Click += (_, _) => v.Look(k); f.Controls.Add(b); bx += 57; }
-        f.Controls.Add(new Label { Text = "左键转 · 右键移 · 滚轮缩放", ForeColor = Color.Gray, Left = bx + 4, Top = top + 5, Width = w - (bx - x) - 12, Height = 20, Anchor = tl | AnchorStyles.Right });
+        f.Controls.Add(new Label { Text = "左键转 · 右键移 · 滚轮缩放", ForeColor = Look.Mute, Left = bx + 4, Top = top + 5, Width = w - (bx - x) - 12, Height = 20, Anchor = tl | AnchorStyles.Right });
         var note = new Label { Left = x + 6, Top = top + h - 44, Width = w - 16, Height = 44, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom }; f.Controls.Add(v); f.Controls.Add(note);
         var tm = new System.Windows.Forms.Timer { Interval = 250 };
         void Draw() { try { var e = Read(); if (e != null) { v.Fail(e); return; } var s = _scene!(this); v.Show(s); note.Text = s.Note; } catch (Exception ex) { v.Fail(ex is KitException ? ex.Message : "这组参数预览不了：" + ex.Message); } }
         tm.Tick += (_, _) => { tm.Stop(); Draw(); }; void Go(object? s, EventArgs e) { tm.Stop(); tm.Start(); }
-        foreach (var r in _rows) switch (r.C) { case CheckBox c: c.CheckedChanged += Go; break; case ComboBox c: c.TextChanged += Go; c.SelectedIndexChanged += Go; break; case CheckedListBox c: c.SelectedIndexChanged += Go; break; default: r.C!.TextChanged += Go; break; }
+        foreach (var r in _rows) switch (r.C) { case CheckBox c: c.CheckedChanged += Go; break; case ComboBox c: c.TextChanged += Go; c.SelectedIndexChanged += Go; break; case CheckedListBox c: c.SelectedIndexChanged += Go; break; case DataGridView g: g.CellEndEdit += (s, e) => Go(s, e); g.RowsRemoved += (s, e) => Go(s, e); break; default: r.C!.TextChanged += Go; break; }
         f.Shown += (_, _) => Draw(); return tm;
     }
 
     // ---- 参数方案 ----
     private string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "KaifaTools", "参数方案", _id);
-    private static string Now(Row r) => r.C switch { CheckBox c => c.Checked ? "1" : "0", CheckedListBox c => string.Join("|", c.CheckedIndices.Cast<int>().Select(i => r.Items[i])), _ => r.C!.Text.Trim() };
+    private static string Now(Row r) => r.C switch { DataGridView g => TableText(g), CheckBox c => c.Checked ? "1" : "0", CheckedListBox c => string.Join("|", c.CheckedIndices.Cast<int>().Select(i => r.Items[i])), _ => r.C!.Text.Trim() };
     private static void Put(Row r, string v)
     {
         switch (r.C)
         {
+            case DataGridView g: Fill(g, v); break;
             case CheckBox c: c.Checked = v == "1"; break;
             case CheckedListBox c: { var on = new HashSet<string>(v.Split('|')); for (int i = 0; i < r.Items.Count; i++) c.SetItemChecked(i, v == "*" || on.Contains(r.Items[i])); break; }
             case ComboBox c when r.Kind == "choice": { int i = r.Items.IndexOf(v); if (i >= 0) c.SelectedIndex = i; break; }      // 这个项目里没有的族、标高保持现状
@@ -219,7 +266,7 @@ internal sealed class Ask
     {
         using var f = new Form { Text = "方案名字", Font = Ui.Font, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, ClientSize = new Size(340, 90) };
         var t = new TextBox { Text = def, Left = 12, Top = 12, Width = 316 }; var ok = new Button { Text = "保存", Left = 150, Top = 50, Width = 84, Height = 28, DialogResult = DialogResult.OK }; var ca = new Button { Text = "取消", Left = 244, Top = 50, Width = 84, Height = 28, DialogResult = DialogResult.Cancel };
-        f.Controls.Add(t); f.Controls.Add(ok); f.Controls.Add(ca); f.AcceptButton = ok; f.CancelButton = ca; DpiFit.Apply(f); if (f.ShowDialog(owner) != DialogResult.OK) return null;
+        f.Controls.Add(t); f.Controls.Add(ok); f.Controls.Add(ca); f.AcceptButton = ok; f.CancelButton = ca; Look.Apply(f); DpiFit.Apply(f); if (f.ShowDialog(owner) != DialogResult.OK) return null;
         string n = t.Text.Trim(); foreach (char ch in Path.GetInvalidFileNameChars()) n = n.Replace(ch, '_'); return n.Length == 0 ? null : n;
     }
 
@@ -235,6 +282,7 @@ internal sealed class Ask
                     if (d < r.Min) return $"「{r.Label}」不能小于 {r.Min:0.####}。";
                     if (d > r.Max) return $"「{r.Label}」不能大于 {r.Max:0.####}。";
                     _v[r.Key] = d; _memo[r.Key] = t; break;
+                case "table": var tx = TableText((DataGridView)r.C); _v[r.Key] = tx; _memo[r.Key] = tx; break;
                 case "bool": _v[r.Key] = ((CheckBox)r.C).Checked; _memo[r.Key] = ((CheckBox)r.C).Checked ? "1" : "0"; break;
                 case "choice": if (((ComboBox)r.C).SelectedIndex < 0) return $"「{r.Label}」还没有可选的" + (r.Load != null ? $"，请点旁边的「{r.More}」。" : "。"); _v[r.Key] = ((ComboBox)r.C).SelectedIndex; _memo[r.Key] = r.Items[((ComboBox)r.C).SelectedIndex]; break;
                 case "checks":
@@ -302,12 +350,12 @@ internal static class Sheet
             f.Controls.Add(all); f.Controls.Add(none);
             var ok = new Button { Text = okText, Left = W - 226, Top = H - 42, Width = 106, Height = 30, Anchor = br };
             ok.Click += (_, _) => { if (lv.CheckedItems.Count == 0) MessageBox.Show(f, "没有勾选任何一行。", title); else f.DialogResult = DialogResult.OK; };
-            f.Controls.Add(ok);
+            f.Controls.Add(ok); Look.Main(ok);
         }
-        else if (locate != null) f.Controls.Add(new Label { Text = "双击一行可以在模型里选中它。", Left = 132, Top = H - 36, Width = 260, Height = 22, ForeColor = Color.Gray, Anchor = bl });
+        else if (locate != null) f.Controls.Add(new Label { Text = "双击一行可以在模型里选中它。", Left = 132, Top = H - 36, Width = 260, Height = 22, ForeColor = Look.Mute, Anchor = bl });
         var ca = new Button { Text = okText != null ? "取消" : "关闭", Left = W - 112, Top = H - 42, Width = 100, Height = 30, Anchor = br, DialogResult = DialogResult.Cancel };
         f.Controls.Add(ca); f.CancelButton = ca;
-        DpiFit.Apply(f);
+        Look.Apply(f); DpiFit.Apply(f);
         return f.ShowDialog(Owner.Me) == DialogResult.OK ? lv.CheckedItems.Cast<ListViewItem>().Select(i => (int)i.Tag!).OrderBy(i => i).ToList() : null;
     }
 
