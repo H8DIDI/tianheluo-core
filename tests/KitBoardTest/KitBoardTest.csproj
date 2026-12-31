@@ -9,5 +9,6 @@
     <Compile Include="..\..\plugins\_shared\Kit\KitData.cs;..\..\plugins\_shared\Kit\KitScene.cs;..\..\plugins\_shared\Kit\KitView3D.cs;..\..\plugins\_shared\Kit\KitUi.cs;..\..\plugins\_shared\Kit\KitLook.cs;..\..\plugins\_shared\Kit\KitDemo.cs;..\..\plugins\_shared\Kit\KitTable.cs" LinkBase="Kit" />
     <Compile Include="..\..\plugins\_shared\Kit\KitBoard.cs;..\..\plugins\_shared\Kit\KitTin.cs" LinkBase="Kit" />
     <Compile Include="..\..\plugins\elec-calc\ElecMath.cs;..\..\plugins\elec-calc\ElecBoard.cs;..\..\plugins\conc-face\ConcBoard.cs;..\..\plugins\pit-earth\Pit*.cs" Exclude="..\..\plugins\pit-earth\PitEarth.cs" LinkBase="Plugin" />
+    <Compile Include="..\..\plugins\clash-any\ClashMath.cs;..\..\plugins\clash-any\ClashBoard.cs;..\..\plugins\circuit-kit\CircuitMath.cs;..\..\plugins\circuit-kit\CircuitBoard.cs;..\..\plugins\schedule-excel\ScheduleBoard.cs;..\..\plugins\schedule-excel\Xlsx.cs;..\..\plugins\family-rename\Rename*.cs" LinkBase="Plugin" />
   </ItemGroup>
 </Project>

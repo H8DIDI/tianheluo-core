@@ -1,0 +1,15 @@
+{
+  "id": "clash-any",
+  "name": "任意类别碰撞检查",
+  "version": "0.2.0",
+  "description": "任意两组构件查碰撞：梁和风管、门和柱、本模型和链接模型都行，也能查净距不够的。\n左边勾类别，右边自动出清单；双击去三维里看，确认没问题的标一下，下次不再列出；能导出 Excel 和 BCF。",
+  "category": "模型检查与清理",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "ClashAny.dll",
+  "entry": "KaifaTools.Commands.ClashAnyCommand",
+  "glyph": "撞",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}

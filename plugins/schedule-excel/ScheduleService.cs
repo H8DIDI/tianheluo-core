@@ -21,6 +21,10 @@ public sealed class ApplyResult
 {
     public int Ok;
     public List<string> Failed { get; } = new();
+    /// <summary>哪一处没写成、为什么。</summary>
+    public List<(Change Item, string Why)> Bad { get; } = new();
+    /// <summary>Revit 整个没接受，一处都没写。</summary>
+    public bool Rolled;
 }
 
 /// <summary>明细表 ⇄ Excel：导出为 .xlsx，修改后按构件 ID 把改动写回 Revit。</summary>
@@ -76,8 +80,11 @@ public static class ScheduleService
         return p.StorageType == StorageType.String ? (p.AsString() ?? "") : (p.AsValueString() ?? "");
     }
 
+    /// <summary>列表里显示用：几列、其中几列是实例参数（导回时可能能改）。</summary>
+    public static (int All, int Edit) CountColumns(ViewSchedule s) { var c = Columns(s); return (c.Count, c.Count(x => x.Editable)); }
+
     // ------------------------------------------------------------ 导出
-    public static int Export(Document doc, IReadOnlyList<ViewSchedule> schedules, string path)
+    public static int Export(Document doc, IReadOnlyList<ViewSchedule> schedules, string path, bool onlyEdit = false)
     {
         var sheets = new List<Sheet>(); var map = new Sheet(MetaSheet) { Hidden = true };
         map.Rows.Add(new List<string> { "SheetName", "ScheduleName", "ScheduleUniqueId", "Project" });
@@ -94,6 +101,8 @@ public static class ScheduleService
             // 只有“实例参数且参数本身可写”的列才标 RW（例如墙的长度是只读的，标 RO）
             foreach (var c in cols.Where(c => c.Editable))
                 c.Editable = elems.Take(50).Select(e => FindParam(doc, e, c.Field)).Any(p => p != null && !p.IsReadOnly);
+            if (onlyEdit && cols.Any(c => c.Editable))      // 留第一列认构件，其余只读的不导
+                cols = cols.Where((c, i) => i == 0 || c.Editable).ToList();
             sh.Rows.Add(new List<string> { IdHeader }.Concat(cols.Select(c => c.Heading)).ToList());
             sh.Rows.Add(new List<string> { "RO" }.Concat(cols.Select(c => c.Editable ? "RW" : "RO")).ToList());
 
@@ -211,12 +220,14 @@ public static class ScheduleService
     }
 
     // ------------------------------------------------------------ 导入：应用（单个事务，可一步撤销）
-    public static ApplyResult Apply(Document doc, ImportPlan plan)
+    public static ApplyResult Apply(Document doc, ImportPlan plan) => Apply(doc, plan.Changes);
+    public static ApplyResult Apply(Document doc, IEnumerable<Change> changes)
     {
         var res = new ApplyResult();
+        void Fail(Change ch, string why) { res.Bad.Add((ch, why)); res.Failed.Add($"{ch.ScheduleName} · {ch.Element.Id.V()} · {ch.Field}：{why}"); }
         using var tx = new Transaction(doc, "天河落 明细表导入");
         tx.Start();
-        foreach (var ch in plan.Changes)
+        foreach (var ch in changes)
         {
             try
             {
@@ -224,18 +235,18 @@ public static class ScheduleService
                     ? ch.Param.Set(ch.New)
                     : ch.Param.SetValueString(ch.New);
                 if (ok) res.Ok++;
-                else res.Failed.Add($"{ch.ScheduleName} · {ch.Element.Id.V()} · {ch.Field}：值「{ch.New}」无法写入（格式不对或参数受限）");
+                else Fail(ch, $"值「{ch.New}」写不进去（格式不对或参数受限）");
             }
             catch (Exception ex)
             {
-                res.Failed.Add($"{ch.ScheduleName} · {ch.Element.Id.V()} · {ch.Field}：{ex.Message}");
+                Fail(ch, ex.Message);
             }
         }
         if (tx.Commit() != TransactionStatus.Committed)
         {
             // 例如有构件被别人占用（协同）：Revit 整个回滚了，一项都没写进去
             res.Failed.Insert(0, $"Revit 没能提交这次修改（常见原因：有构件被别人占用或模型不是最新），{res.Ok} 项都已撤销，模型未改动。");
-            res.Ok = 0;
+            res.Ok = 0; res.Rolled = true;
         }
         return res;
     }

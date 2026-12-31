@@ -2,10 +2,14 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
+using KaifaTools.CircuitKit;
+using KaifaTools.ClashAny;
 using KaifaTools.ConcFace;
 using KaifaTools.ElecCalc;
+using KaifaTools.FamilyRename;
 using KaifaTools.Kit;
 using KaifaTools.PitEarth;
+using THL.Plugins.ScheduleExcel;
 
 namespace KaifaTools { internal static class DpiFit { public static void Apply(Form f) { } public static float Scale(Control c) => 1f; } }
 namespace KaifaTools.Kit
@@ -26,7 +30,7 @@ internal static class Program
         _out = a.Length > 0 ? a[0] : "."; _only = a.Length > 1 ? a[1] : ""; Directory.CreateDirectory(_out); Application.EnableVisualStyles();
         // 从默认参数测起。会删掉存着的参数，所以只在 CI 或 Linux 上跑，别在自己电脑上跑
         if (Environment.OSVersion.Platform != PlatformID.Unix && Environment.GetEnvironmentVariable("CI") == null) { Console.WriteLine("只在 CI 或 Linux 上跑。"); return 2; }
-        string docs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "KaifaTools"); foreach (var id in new[] { "elec-calc", "conc-face", "pit-earth" }) { string p = Path.Combine(docs, id + ".txt"); if (File.Exists(p)) File.Delete(p); }
+        string docs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "KaifaTools"); foreach (var id in new[] { "elec-calc", "conc-face", "pit-earth", "clash-any", "circuit-kit", "schedule-excel", "schedule-excel-in", "family-rename", "clash-test" }) { string p = Path.Combine(docs, id + ".txt"); if (File.Exists(p)) File.Delete(p); }
 
         if (Do("elec"))
         {
@@ -50,7 +54,43 @@ internal static class Program
             using var f = Open(b, "pit"); double h = 8 + 100 / 304.8, w = 10 + 2 * 300 / 304.8, want = PitMath.Frustum(w, w, h, 0.33) * 0.0283168; Check("基坑：和棱台公式差 2% 以内", Math.Abs((double)b.Rows[0].V[6]! - want) < want * 0.02, (b.Rows[0].V[6], want)); Set(f, "0.33", "0"); Check("基坑：直壁", Math.Abs((double)b.Rows[0].V[6]! - w * w * h * 0.0283168) < 0.6, b.Rows[0].V[6]);
             using var e = PitBoard.Make("基坑土方量", new List<Dug>(), new List<string>(), null, 0, pits); e.Pick("选坑底轮廓线", () => { }); e.Pick("选基础、集水井", () => { }); e.Main("生成坑面", _ => ""); using var g = Open(e, "pit-empty");
         }
-        foreach (var (id, clips) in new[] { ("elec", ElecBoard.Clips), ("conc", ConcBoard.Clips), ("pit", PitBoard.Clips) }) if (Do(id)) for (int i = 0; i < clips.Length; i++) { using var h = HowTo.Make("怎么用", clips); h.Show(); var d = All(h).OfType<DemoBox>().First(); d.Index = i; foreach (float t in new[] { .45f, .8f }) { d.Still = t; d.Refresh(); Shot(h, $"{id}-help-{i}-{(int)(t * 100)}"); } }
+        if (Do("clash"))
+        {
+            double[] X(params double[] v) => v; var ga = new List<double[]> { X(0, 0, 0, 10, 1, 1), X(100, 0, 0, 101, 1, 1) }; var gb = new List<double[]> { X(5, 0.5, 0.5, 6, 5, 5), X(5, 1.5, 0, 6, 2, 1), X(-40, -40, 0, -39, -39, 1) };
+            Check("碰撞：粗筛", ClashMath.Pairs(ga, gb, 0, 15).OrderBy(p => p).SequenceEqual(new[] { (0, 0) }) && ClashMath.Pairs(ga, gb, 0.6, 15).OrderBy(p => p).SequenceEqual(new[] { (0, 0), (0, 1) })); Check("碰撞：相交盒", ClashMath.Overlap(ga[0], gb[0]).SequenceEqual(X(5, 0.5, 0.5, 6, 1, 1)) && ClashMath.Key("b", "a") == ClashMath.Key("a", "b"));
+            string skipFile = Path.Combine(docs, "clash-test.txt"), old = Path.Combine(docs, "clash-old.json"); Directory.CreateDirectory(docs); File.WriteAllText(old, "{\"skip\": {\"甲\": {\"7|1007\": 1}}, \"rel\": true}"); var skips = new Skips(skipFile, old); Check("碰撞：旧标记带过来", skips.Keys.SetEquals(new[] { "7|1007" }), string.Join(",", skips.Keys));
+            var cats = new[] { "风管", "管道", "电缆桥架", "线管", "结构框架", "结构柱", "墙", "楼板", "门", "窗", "机械设备" }; int runs = 0;
+            IEnumerable<string> Find(KitBoard x, List<Hit> hits) { runs++; for (int i = 0; i < 2000; i++) { hits.Add(new Hit { Key = i + "|" + (1000 + i), Level = "F" + (i % 4 + 1), LevelNo = i % 4, A = "矩形风管 800×320 [" + i + "]", B = "混凝土梁 300×600 [" + (1000 + i) + "]", What = "相交 " + (i % 9 + 0.5) + " 升", SrcA = "本模型", SrcB = i % 3 == 0 ? "结构.rvt" : "本模型", Gap = x.N("gap") > 0 && i % 5 == 0 }); if (i % 200 == 0) yield return $"已比对 {i / 20}%"; } }
+            var b = ClashBoard.Make("任意类别碰撞检查", new[] { "本模型", "结构.rvt" }, cats, skips, Find); b.Button("重新检查", _ => ""); b.Button("导出 BCF…", _ => "", true); b.Main("标成没问题", r => ClashBoard.Mark(skips, r), r => $"{r.Count} 处标成没问题");
+            using var f = Open(b, "clash"); Check("碰撞：标过的不列", b.Rows.Count == 1999, b.Rows.Count); foreach (var r in b.Rows.Take(3)) r.On = true; var b2 = b.Rows.Take(3).ToList(); ClashBoard.Mark(skips, b2); Set(f, "0", "50"); Check("碰撞：新标的也不列、净距进合计", b.Rows.Count == 1996 && b.Head.Contains("净距不够"), b.Head);
+            Check("碰撞：标记存盘能读回", new Skips(skipFile).Keys.Count == 4); File.Delete(skipFile); File.Delete(old);
+        }
+        if (Do("circuit"))
+        {
+            var ps = new[] { "AL1", "AL2", "ALE1" }; var last = Job.New;
+            void Load(KitBoard x, Job j) { last = j; if (j == Job.New) return; for (int i = 0; i < 300; i++) x.Rows.Add(new BoardRow((long)i, "AL" + (i % 2 + 1), (i / 2 + 1).ToString(), "照明", 8, "双管灯×8、开关×2", j == Job.Move ? x.S2("to") + "，回路号由 Revit 排" : j == Job.Count ? "双管灯×8、开关×2" : "") { Group = "AL" + (i % 2 + 1), On = j != Job.Move }); x.Head = $"全部 {x.Rows.Count} 条回路"; }
+            KitBoard M(int first) { var x = CircuitBoard.Make("电气回路批量工具", first, ps, new[] { "注释", "备注" }, new[] { "THWN" }, "画导线要先打开平面图或天花板平面图。", Load); x.Pick("去图上选设备", () => { }); x.Main("先勾选", r => $"换了 {r.Count} 条，可以 Ctrl+Z 撤销。", r => CircuitBoard.Button((Job)x.I("job"), r.Count)); return x; }
+            using (var b = M(0)) { using var f = Open(b, "circuit-new"); Check("回路工具：没选设备有提示", b.Rows.Count == 0 && last == Job.New); Pick(f, 1); Check("回路工具：换箱列出全部、默认不勾", b.Rows.Count == 300 && b.Rows.All(r => !r.On)); foreach (var r in b.Rows.Take(4)) r.On = true; Shot(f, "circuit-move"); Pick(f, 2); Check("回路工具：统计默认全勾", Btn(f, "写进 300").Enabled); Shot(f, "circuit-count"); Pick(f, 3); Check("回路工具：不在平面图不能画导线", b.Rows.Count == 0 && Text(f).Contains("平面图")); Shot(f, "circuit-wire"); }
+        }
+        if (Do("sched"))
+        {
+            var b = ScheduleBoard.Out(x => { for (int i = 0; i < 80; i++) x.Rows.Add(new BoardRow((long)i, "明细表 " + (i + 1), new[] { "门", "窗", "房间" }[i % 3], 8, i % 4) { On = i == 1, Group = new[] { "门", "窗", "房间" }[i % 3] }); }); int kept = 0;
+            b.Pick("导入改好的 Excel…", () => { }); b.Main("先勾选明细表", r => { b.Keep = true; kept = r.Count; return "导出了 1 张明细表、20 行。"; }, r => $"导出 {r.Count} 张明细表"); using (var f = Open(b, "sched")) { Btn(f, "导出 1 张").PerformClick(); Wait(b, f); Check("明细表：导出后勾选还在、说明还在", kept == 1 && b.Rows.Count(r => r.On) == 1 && Text(f).Contains("导出了"), Text(f)); }
+            using var n = ScheduleBoard.In("门窗.xlsx", x => { for (int i = 0; i < 500; i++) x.Rows.Add(new BoardRow(i, "门明细表", "单扇 - 平开", 5000 + i, "备注", i % 2 == 0 ? "" : "旧", "甲级防火", i == 0 ? "参数是只读的" : "") { Warn = i == 0, On = i > 0 }); x.Head = "门窗.xlsx　　有 500 处改动"; }); n.Pick("返回导出", () => { }); n.Pick("换一个文件…", () => { }); n.Main("没有要写回的", r => "", r => $"写回 {r.Count} 处改动"); using var g = Open(n, "sched-in"); Check("明细表：改动逐格列出", Btn(g, "写回 499").Enabled);
+        }
+        if (Do("rename"))
+        {
+            Check("改名：规则", RenameMath.Apply("THL_门", 0, "THL_", "") == "THL_门" && RenameMath.Apply("THL_门", 6, "4", "") == "门" && RenameMath.Apply("门_旧", 7, "2", "") == "门" && RenameMath.Apply("门", 6, "3", "") == "门" && RenameMath.Problem("A:B").Length > 0 && RenameMath.Problem("门-M1021") == "");
+            Item I(long id, string s, string o, string n) => new Item { Id = id, Scope = s, Old = o, New = n }; var sw = new List<Item> { I(1, "F", "A", "B"), I(2, "F", "B", "A"), I(3, "F", "C", "C") }; RenameMath.Check(sw); var st = RenameMath.Steps(sw); var cur = sw.ToDictionary(i => i, i => i.Old); bool clash = false; foreach (var (i, s) in st) { clash |= cur.Any(c => c.Key != i && string.Equals(c.Value, s, StringComparison.OrdinalIgnoreCase)); cur[i] = s; }
+            Check("改名：互换能完成、中途不撞名", !clash && st.Count == 3 && cur[sw[0]] == "B" && cur[sw[1]] == "A"); var ch = new List<Item> { I(1, "F", "A", "B"), I(2, "F", "B", "C") }; RenameMath.Check(ch); Check("改名：链式先让开", RenameMath.Steps(ch).Select(x => x.Name).SequenceEqual(new[] { "C", "B" }));
+            var dup = new List<Item> { I(1, "F", "A", "X"), I(2, "F", "B", "a"), I(3, "F", "X", "X"), I(4, "G", "A", "X") }; RenameMath.Check(dup); Check("改名：重名标出来，牵连的也标", dup[0].Bad != "" && dup[1].Bad != "" && dup[2].Bad == "" && dup[3].Bad == "", string.Join(",", dup.Select(d => d.Bad)));
+            string xf = Path.Combine(_out, "rename.xlsx"); KaifaTools.Kit.Xlsx.Write(xf, ("结果", new[] { "现在的名字", "改成", "编号" }, new[] { new object[] { "M1", "门1", 11L }, new object[] { "M2", "", 12L } })); var map = RenameMath.FromSheets(THL.Plugins.ScheduleExcel.Xlsx.Read(xf).Select(s => s.Rows)); Check("改名：读回自己导出的 Excel", map is { Count: 1 } && map[11] == "门1");
+            var names = Enumerable.Range(0, 5000).Select(i => new Item { Id = i, Fam = i % 5 == 0, Cat = i < 2500 ? "门" : "窗", Family = "平开门" + i / 5, Old = i % 5 == 0 ? "平开门" + i / 5 : "M" + i, Scope = i % 5 == 0 ? "族" : "类型" + i / 5 }).ToList(); var book = new RenameBoard.Book();
+            var b = RenameBoard.Make("族与类型批量改名", new[] { "门", "窗" }, book, x => names); b.Button("选 Excel…", _ => { book.Map = map; book.Name = "名字.xlsx"; b.Set("way", "按 Excel 里填的"); return "读到 1 个新名字。"; }); b.Main("没有要改的", r => "", r => { int n = r.Count(x => ((Item)x.Tag!).Diff); return n > 0 ? $"改 {n} 个名字" : "没有要改的"; });
+            using var f = Open(b, "rename-start"); Check("改名：没填文字先提示", b.Rows.Count == 5000 && b.Rows.All(r => !r.On) && Text(f).Contains("还没填文字")); var box = All(f).OfType<TextBox>().Where(t => t.Parent is Panel { AutoScroll: true } && t.Visible).ElementAt(1); box.Text = "THL_"; Wait(b, f); Check("改名：填了就全部预览", b.Rows.Count(r => r.On) == 5000 && Btn(f, "改 5000").Enabled, b.Head); Shot(f, "rename"); box.Text = "A:"; Wait(b, f); Check("改名：非法字符标橙不勾", b.Rows.All(r => r.Warn && !r.On)); Shot(f, "rename-bad");
+            Btn(f, "选 Excel").PerformClick(); Wait(b, f); Check("改名：按 Excel", b.Rows.Count(r => r.On) == 1 && b.Head.Contains("名字.xlsx"), b.Head); Shot(f, "rename-excel");
+        }
+        foreach (var (id, clips) in new[] { ("elec", ElecBoard.Clips), ("conc", ConcBoard.Clips), ("pit", PitBoard.Clips), ("clash", ClashBoard.Clips), ("circuit", CircuitBoard.Clips), ("sched", ScheduleBoard.Clips), ("rename", RenameBoard.Clips) }) if (Do(id)) for (int i = 0; i < clips.Length; i++) { using var h = HowTo.Make("怎么用", clips); h.Show(); var d = All(h).OfType<DemoBox>().First(); d.Index = i; foreach (float t in new[] { .45f, .8f }) { d.Still = t; d.Refresh(); Shot(h, $"{id}-help-{i}-{(int)(t * 100)}"); } }
         Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
     }
 

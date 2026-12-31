@@ -49,7 +49,7 @@ internal static class ElecBoard
         }),
         new Clip("橙色的要处理", "橙色行是最大截面也不够，双击去模型里选中它。", (s, t) =>
         {
-            s.Row(0, "照明回路 1", true, false); s.Row(1, "水泵回路 5", false, t > 0.4f); s.Row(2, "插座回路 2", true, false); s.Text("不够", 226, 48, Stage.Orange, 10); s.Click(t, 0.42f, 120, 48); s.Click(t, 0.48f, 120, 48); s.Mouse(t, 0.1f, 200, 110, 0.38f, 120, 48);
+            s.Row(0, "照明回路 1", true, false); s.Row(1, "水泵回路 5", false, t > 0.4f); s.Row(2, "插座回路 2", true, false); s.Text("不够", 226, 48, Stage.Orange, 10); s.Click(t, 0.42f, 120, 40); s.Click(t, 0.48f, 120, 40); s.Mouse(t, 0.1f, 200, 110, 0.38f, 120, 40);
         }),
         new Clip("勾好写回模型", "选写进哪个参数，点右下角按钮，回路就带上断路器和电缆。", (s, t) =>
         {

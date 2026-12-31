@@ -4,7 +4,7 @@ name: ui-shots
 # 改了 python-src/_shared 或 tests/AdvUiShots 时跑；截图在 artifact 里。
 on:
   pull_request:
-    paths: ["python-src/_shared/**", "python-src/hanger-auto/**", "tests/AdvUiShots/**", "plugins/_shared/Kit/**", "plugins/*/*Preview.cs", "tests/KitPreviewShots/**", "tests/CleanupTest/**", "plugins/model-cleanup/**", ".github/workflows/ui-shots.yml"]
+    paths: ["python-src/_shared/**", "python-src/hanger-auto/**", "python-src/quantity-export/**", "tests/AdvUiShots/**", "plugins/_shared/Kit/**", "plugins/*/*Preview.cs", "tests/KitPreviewShots/**", "tests/CleanupTest/**", "plugins/model-cleanup/**", "tests/KitBoardTest/**", "plugins/*/*Board.cs", ".github/workflows/ui-shots.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
           mkdir shots8 shots48
       - name: Windows on .NET Framework (Revit 2018-2024)
         shell: cmd
-        run: ipy\net462\ipy.exe -X:FullFrames tests\AdvUiShots\shots.py "%CD%" "%CD%\shots48"
+        run: ipy\net462\ipy.exe -X:FullFrames tests\AdvUiShots\shots.py "%CD%" "%CD%\shots48" && ipy\net462\ipy.exe -X:FullFrames tests\AdvUiShots\qty.py "%CD%" "%CD%\shots48"
       - name: Windows on .NET 8 (Revit 2025+)
         if: success() || failure()
         shell: cmd
@@ -39,7 +39,9 @@ jobs:
           dotnet build tests\KitPreviewShots -c Release -v:q -nologo || exit /b 1
           tests\KitPreviewShots\bin\Release\net48\KitPreviewShots.exe "%CD%\shotsKit" || exit /b 1
           dotnet build tests\CleanupTest -c Release -v:q -nologo || exit /b 1
-          tests\CleanupTest\bin\Release\net48\CleanupTest.exe "%CD%\shotsKit"
+          tests\CleanupTest\bin\Release\net48\CleanupTest.exe "%CD%\shotsKit" || exit /b 1
+          dotnet build tests\KitBoardTest -c Release -v:q -nologo || exit /b 1
+          tests\KitBoardTest\bin\Release\net48\KitBoardTest.exe "%CD%\shotsKit"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:

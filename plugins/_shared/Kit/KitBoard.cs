@@ -37,6 +37,10 @@ internal sealed class KitBoard : IDisposable
     /// <summary>不影响结果、但要提醒的话，显示在底部（橙色）。</summary>
     public string Note = "";
     public string Empty = "没有结果";
+    /// <summary>按钮里设成 true：这次只显示返回的话，不重新算（勾选保持原样）。</summary>
+    public bool Keep;
+    /// <summary>要不要「导出 Excel…」按钮。</summary>
+    public bool Xls = true;
     /// <summary>要不要勾选列。</summary>
     public bool Checks = true;
     /// <summary>双击一行：去模型里选中。</summary>
@@ -54,6 +58,8 @@ internal sealed class KitBoard : IDisposable
     private KitBoard Add(Field f) { _fs.Add(f); return this; }
     /// <summary>小标题，把参数分段。</summary>
     public KitBoard Part(string text) => Add(new Field { Label = text, Kind = "part" });
+    /// <summary>一段说明文字。</summary>
+    public KitBoard Tip(string text) => Add(new Field { Label = text, Kind = "tip" });
     public KitBoard Num(string k, string label, double def, double min = double.MinValue, double max = double.MaxValue, string hint = "") => Add(new Field { Key = k, Label = label, Kind = "num", Def = def.ToString("0.####"), Min = min, Max = max, Hint = hint });
     public KitBoard Text(string k, string label, string def = "", string hint = "") => Add(new Field { Key = k, Label = label, Kind = "text", Def = def, Hint = hint });
     public KitBoard Memo(string k, string label, string def, int lines = 4, string hint = "") => Add(new Field { Key = k, Label = label, Kind = "memo", Def = def, Lines = lines, Hint = hint });
@@ -62,6 +68,8 @@ internal sealed class KitBoard : IDisposable
     public KitBoard Combo(string k, string label, IList<string> items, string def = "", string hint = "") => Add(new Field { Key = k, Label = label, Kind = "combo", Items = items, Def = def, Hint = hint });
     /// <summary>多选，默认全勾；可以一个都不勾。</summary>
     public KitBoard Many(string k, string label, IList<string> items, bool on = true, int lines = 5, string hint = "") => Add(new Field { Key = k, Label = label, Kind = "many", Items = items, Def = on ? "*" : "", Lines = Math.Max(2, Math.Min(lines, items.Count)), Hint = hint });
+    /// <summary>多选，默认只勾 def 里的（用在选项很多的地方）。</summary>
+    public KitBoard Many(string k, string label, IList<string> items, IEnumerable<string> def, int lines = 6, string hint = "") { Many(k, label, items, false, lines, hint); _fs[_fs.Count - 1].Def = string.Join("|", def); return this; }
     /// <summary>刚加的那个参数只在满足条件时显示。</summary>
     public KitBoard When(Func<KitBoard, bool> ok) { _fs[_fs.Count - 1].When = ok; return this; }
 
@@ -69,6 +77,8 @@ internal sealed class KitBoard : IDisposable
     public string S(string k) => (string)_v[k];
     public bool B(string k) => (bool)_v[k];
     public int I(string k) => (int)_v[k];
+    /// <summary>单选项现在选的那一项的文字。</summary>
+    public string S2(string k) { var f = _fs.First(x => x.Key == k); return f.Items[I(k)]; }
     public List<int> L(string k) => (List<int>)_v[k];
     public string[] Lines(string k) => S(k).Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
 
@@ -85,6 +95,12 @@ internal sealed class KitBoard : IDisposable
     {
         do { _leave = null; using (Make()) _f!.ShowDialog(owner); Stop(); if (_leave != null) Try(_leave); } while (_leave != null);
     }
+
+    /// <summary>在按钮里改一个参数（值按存盘的写法：选项填文字，勾选填 1 或 0）。</summary>
+    public void Set(string k, string v) => Fill(f => f.Key == k ? v : null);
+
+    /// <summary>在按钮或双击里调用：关掉窗口。</summary>
+    public void Close() { _busy = false; _f?.Close(); }
 
     /// <summary>只搭窗口不显示，给截图和测试用。</summary>
     public Form Make()
@@ -108,8 +124,8 @@ internal sealed class KitBoard : IDisposable
             if (a.Danger) Look.Danger(b); else if (a.Main) Look.Main(b);
             b.Click += (_, _) => Do(a);
         }
-        var xls = new Button { Text = "导出 Excel…", Width = 100, Height = 32, Left = x - 100, Top = 12, Anchor = tr }; xls.Click += (_, _) => Export(); foot.Controls.Add(xls);
-        _say.SetBounds(14, 8, xls.Left - 26, 40); _say.AutoEllipsis = true; _say.TextAlign = ContentAlignment.MiddleLeft; _say.Anchor = wide; foot.Controls.Add(_say);
+        var xls = new Button { Text = "导出 Excel…", Width = 100, Height = 32, Left = x - 100, Top = 12, Anchor = tr }; xls.Click += (_, _) => Export(); if (Xls) foot.Controls.Add(xls);
+        _say.SetBounds(14, 8, (Xls ? xls.Left : x) - 26, 40); _say.AutoEllipsis = true; _say.TextAlign = ContentAlignment.MiddleLeft; _say.Anchor = wide; foot.Controls.Add(_say);
         f.Controls.Add(t);
         if (View != null)
         {
@@ -135,6 +151,7 @@ internal sealed class KitBoard : IDisposable
             f.All.Clear(); string val = _memo[f.Key] ?? f.Def; void Put(Control c, int left, int top, int width, int height) { c.SetBounds(left, top, width, height); p.Controls.Add(c); f.All.Add(c); }
             Label Lab(string s, Color c) => new Label { Text = s, ForeColor = c, BackColor = Look.Soft };
             if (f.Kind == "part") { Put(Lab(f.Label, Look.Blue), X, y + 4, cw, 20); y += 28; continue; }
+            if (f.Kind == "tip") { int th = Ui.TextHeight(f.Label, cw); Put(Lab(f.Label, Look.Mute), X, y, cw, th); y += th + 6; continue; }
             if (f.Kind == "bool") { int bh = Math.Max(22, Ui.TextHeight(f.Label, cw - 22)); f.C = new CheckBox { Text = f.Label, Checked = val == "1", BackColor = Look.Soft, CheckAlign = ContentAlignment.TopLeft, TextAlign = ContentAlignment.TopLeft }; Put(f.C, X, y, cw, bh); y += bh + 2; }
             else if (f.Kind == "num") { int lh = Math.Max(24, Ui.TextHeight(f.Label, cw - 84)); Put(Lab(f.Label, Look.Ink), X, y + 3, cw - 84, lh); f.C = new TextBox { Text = val, TextAlign = HorizontalAlignment.Right }; Put(f.C, X + cw - 76, y, 76, 24); y += lh + 4; }
             else
@@ -288,7 +305,9 @@ internal sealed class KitBoard : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex) { bad = true; if (ex is not KitException) KitLog.Write(_title, ex); Say(ex is KitException ? ex.Message : "没做成，改动已撤回：" + ex.Message, true); }
         finally { _busy = false; _f.Cursor = Cursors.Default; }
-        if (r != null) { _after = r; Say(r); Start(); } else { if (!bad) Say(""); Names(); }
+        if (_f.IsDisposed || !_f.Visible) return;
+        if (r != null && Keep) { Keep = false; Say(r); Names(); }
+        else if (r != null) { _after = r.Length > 0 ? r : null; Say(r); Start(); } else { if (!bad) Say(""); Names(); }
     }
 
     private void Export()
