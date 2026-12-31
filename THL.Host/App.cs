@@ -109,12 +109,13 @@ public class App : IExternalApplication
         return Result.Succeeded;
     }
 
-    /// <summary>第一个面板：插件中心、AI 端口、新装（有新装插件时才出现），一列小按钮。</summary>
+    /// <summary>第一个面板：插件中心（一个不带字的大图标）、旁边一列 AI 端口和新装（有新装插件时才出现）。</summary>
     void BuildHub(UIControlledApplication app, RibbonPanel hub)
     {
-        var open = new PushButtonData("THL_Open", "插件中心", _asmPath, typeof(OpenLauncher).FullName)
+        // 按钮上不写字，只放大图标；名字放在悬停提示里。Revit 不收空字符串，用一个空格。
+        var open = new PushButtonData("THL_Open", " ", _asmPath, typeof(OpenLauncher).FullName)
         {
-            ToolTip = "搜索、运行、安装、更新、停用和卸载天河落插件",
+            ToolTip = "插件中心：搜索、运行、安装、更新、停用和卸载天河落插件",
             LongDescription = "天河落 THL：Revit 插件宿主。",
         };
         try { open.LargeImage = Icons.Logo(32); open.Image = Icons.Logo(16); } catch { }
@@ -134,8 +135,12 @@ public class App : IExternalApplication
 
         var fresh = new PulldownButtonData("THL_Fresh", "新装 ▾") { ToolTip = "这次打开 Revit 后新装的插件；重启 Revit 后归到各自的面板" };
         try { fresh.LargeImage = Icons.Logo(32); fresh.Image = Icons.Logo(16); } catch { }
-        var items = ai == null ? hub.AddStackedItems(open, fresh) : hub.AddStackedItems(open, ai, fresh);
-        _fresh = (PulldownButton)items[items.Count - 1];
+        hub.AddItem(open);
+        // 堆叠至少要两个：AI 端口起不来时垫一个看不见的格子，免得「新装」变成大图标
+        RibbonItemData first = ai != null ? ai : new PulldownButtonData("THL_Pad_Hub", "更多 ▾");
+        var items = hub.AddStackedItems(first, fresh);
+        if (ai == null) items[0].Visible = false;
+        _fresh = (PulldownButton)items[1];
         _fresh.Visible = false;
     }
 
