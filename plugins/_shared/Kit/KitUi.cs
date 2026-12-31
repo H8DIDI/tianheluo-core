@@ -110,6 +110,40 @@ internal sealed class Ask
     public Ask Combo(string k, string label, IList<string> items, string def = "", bool required = true, string hint = "") { _rows.Add(new Row { Key = k, Label = label, Kind = "combo", Items = items, Def = def, Required = required, Hint = hint }); return this; }
     public Ask Checks(string k, string label, IList<string> items, bool on = false, int lines = 8) { _rows.Add(new Row { Key = k, Label = label, Kind = "checks", Items = items, Def = on ? "*" : "", Lines = lines }); return this; }
 
+    /// <summary>表格填写：cols 是表头，值按行存成「a, b, c」的文字，用 Lines(k) 取。可以直接从 Excel 复制几行贴进来。</summary>
+    public Ask Table(string k, string label, string[] cols, string def, int lines = 8, string hint = "") { _rows.Add(new Row { Key = k, Label = label, Kind = "table", Items = cols, Def = def, Lines = lines, Hint = hint }); return this; }
+
+    private static DataGridView Grid(IList<string> cols, string val)
+    {
+        var g = new DataGridView { RowHeadersVisible = false, AllowUserToResizeRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Color.White, EditMode = DataGridViewEditMode.EditOnEnter };
+        for (int i = 0; i < cols.Count; i++) g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = cols[i], FillWeight = i == 0 ? 50 : 20, SortMode = DataGridViewColumnSortMode.NotSortable });
+        g.Columns.Add(new DataGridViewButtonColumn { Text = "✕", UseColumnTextForButtonValue = true, FillWeight = 9 });
+        g.CellClick += (_, e) => { if (e.ColumnIndex == cols.Count && e.RowIndex >= 0 && !g.Rows[e.RowIndex].IsNewRow) { g.EndEdit(); g.Rows.RemoveAt(e.RowIndex); } };
+        g.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.V && Clipboard.ContainsText()) { Fill(g, (TableText(g) + "\n" + Clipboard.GetText().Replace('\t', ',')).Trim()); e.Handled = true; } };
+        Fill(g, val); return g;
+    }
+    private static void Fill(DataGridView g, string val)
+    {
+        g.Rows.Clear(); int n = g.Columns.Count - 1;
+        foreach (var line in val.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0))
+        {
+            var p = line.Split(new[] { ',', '，', '\t' }).Select(x => x.Trim()).ToArray();
+            g.Rows.Add(Enumerable.Range(0, n).Select(i => (object)(i < p.Length ? p[i] : "")).ToArray());
+        }
+    }
+    private static string TableText(DataGridView g)
+    {
+        g.EndEdit(); int n = g.Columns.Count - 1; var r = new List<string>();
+        foreach (DataGridViewRow row in g.Rows)
+        {
+            var cells = Enumerable.Range(0, n).Select(i => (row.Cells[i].Value?.ToString() ?? "").Replace(',', ' ').Replace('，', ' ').Trim()).ToList();
+            if (cells.All(c => c.Length == 0)) continue;
+            while (cells.Count > 0 && cells[cells.Count - 1].Length == 0) cells.RemoveAt(cells.Count - 1);
+            r.Add(string.Join(", ", cells));
+        }
+        return string.Join("\n", r);
+    }
+
     public double N(string k) => (double)_v[k];
     public string S(string k) => (string)_v[k];
     public bool B(string k) => (bool)_v[k];
@@ -146,6 +180,7 @@ internal sealed class Ask
                         foreach (var i in r.Items) c.Items.Add(i, val == "*" || on.Contains(i));
                         r.C = c; break;
                     }
+                case "table": h = r.Lines * 24 + 26; r.C = Grid(r.Items, val); break;
                 default: r.C = new TextBox { Text = val }; break;
             }
             r.C.Left = r.Kind == "bool" ? 12 : X; r.C.Top = y; r.C.Width = r.Kind == "bool" ? L - 40 : CW; r.C.Height = h;
@@ -163,7 +198,7 @@ internal sealed class Ask
         var ca = new Button { Text = "取消", Left = W - 112, Top = top + ph + 10, Width = 100, Height = 30, Anchor = AnchorStyles.Bottom | AnchorStyles.Right, DialogResult = DialogResult.Cancel };
         ok.Click += (_, _) => { var err = Read(); if (err != null) MessageBox.Show(f, err, _title); else { _memo.Save(); f.DialogResult = DialogResult.OK; } };
         f.Controls.Add(ok); f.Controls.Add(ca); f.CancelButton = ca;
-        if (!_rows.Any(r => r.Kind == "memo")) f.AcceptButton = ok;
+        if (!_rows.Any(r => r.Kind is "memo" or "table")) f.AcceptButton = ok;
         if (_rows.Count >= 3) Plans(f, top + ph + 10);
         Look.Main(ok); if (_help != null) { var how = HowTo.Button(_title, _help); how.Left = _rows.Count >= 3 ? 218 : 12; how.Top = top + ph + 10; how.Anchor = AnchorStyles.Bottom | AnchorStyles.Left; f.Controls.Add(how); }
         System.Windows.Forms.Timer? tm = _scene == null ? null : AddView(f, L, top, PV, ph);
@@ -180,17 +215,18 @@ internal sealed class Ask
         var tm = new System.Windows.Forms.Timer { Interval = 250 };
         void Draw() { try { var e = Read(); if (e != null) { v.Fail(e); return; } var s = _scene!(this); v.Show(s); note.Text = s.Note; } catch (Exception ex) { v.Fail(ex is KitException ? ex.Message : "这组参数预览不了：" + ex.Message); } }
         tm.Tick += (_, _) => { tm.Stop(); Draw(); }; void Go(object? s, EventArgs e) { tm.Stop(); tm.Start(); }
-        foreach (var r in _rows) switch (r.C) { case CheckBox c: c.CheckedChanged += Go; break; case ComboBox c: c.TextChanged += Go; c.SelectedIndexChanged += Go; break; case CheckedListBox c: c.SelectedIndexChanged += Go; break; default: r.C!.TextChanged += Go; break; }
+        foreach (var r in _rows) switch (r.C) { case CheckBox c: c.CheckedChanged += Go; break; case ComboBox c: c.TextChanged += Go; c.SelectedIndexChanged += Go; break; case CheckedListBox c: c.SelectedIndexChanged += Go; break; case DataGridView g: g.CellEndEdit += (s, e) => Go(s, e); g.RowsRemoved += (s, e) => Go(s, e); break; default: r.C!.TextChanged += Go; break; }
         f.Shown += (_, _) => Draw(); return tm;
     }
 
     // ---- 参数方案 ----
     private string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "KaifaTools", "参数方案", _id);
-    private static string Now(Row r) => r.C switch { CheckBox c => c.Checked ? "1" : "0", CheckedListBox c => string.Join("|", c.CheckedIndices.Cast<int>().Select(i => r.Items[i])), _ => r.C!.Text.Trim() };
+    private static string Now(Row r) => r.C switch { DataGridView g => TableText(g), CheckBox c => c.Checked ? "1" : "0", CheckedListBox c => string.Join("|", c.CheckedIndices.Cast<int>().Select(i => r.Items[i])), _ => r.C!.Text.Trim() };
     private static void Put(Row r, string v)
     {
         switch (r.C)
         {
+            case DataGridView g: Fill(g, v); break;
             case CheckBox c: c.Checked = v == "1"; break;
             case CheckedListBox c: { var on = new HashSet<string>(v.Split('|')); for (int i = 0; i < r.Items.Count; i++) c.SetItemChecked(i, v == "*" || on.Contains(r.Items[i])); break; }
             case ComboBox c when r.Kind == "choice": { int i = r.Items.IndexOf(v); if (i >= 0) c.SelectedIndex = i; break; }      // 这个项目里没有的族、标高保持现状
@@ -238,6 +274,7 @@ internal sealed class Ask
                     if (d < r.Min) return $"「{r.Label}」不能小于 {r.Min:0.####}。";
                     if (d > r.Max) return $"「{r.Label}」不能大于 {r.Max:0.####}。";
                     _v[r.Key] = d; _memo[r.Key] = t; break;
+                case "table": var tx = TableText((DataGridView)r.C); _v[r.Key] = tx; _memo[r.Key] = tx; break;
                 case "bool": _v[r.Key] = ((CheckBox)r.C).Checked; _memo[r.Key] = ((CheckBox)r.C).Checked ? "1" : "0"; break;
                 case "choice": if (((ComboBox)r.C).SelectedIndex < 0) return $"「{r.Label}」还没有可选的" + (r.Load != null ? $"，请点旁边的「{r.More}」。" : "。"); _v[r.Key] = ((ComboBox)r.C).SelectedIndex; _memo[r.Key] = r.Items[((ComboBox)r.C).SelectedIndex]; break;
                 case "checks":
