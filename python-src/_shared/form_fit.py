@@ -233,9 +233,10 @@ def _ff_anchor(parent, k, vertical=True):
 
 def ff_fit(f):
     """在 ShowDialog() 前调用。出错时什么都不改，窗口照常弹出。引入了 look.py 的插件顺带统一样式。"""
-    if 'lk_apply' in globals():
+    style = globals().get('lk_apply')
+    if style:
         try:
-            lk_apply(f)
+            style(f)
         except Exception:
             pass
     try:
