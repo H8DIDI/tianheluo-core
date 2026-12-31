@@ -152,6 +152,8 @@ public static class Store
         [JsonPropertyName("disabled")] public List<string> Disabled { get; set; } = new();
         /// <summary>已经自动装过一次的常用插件（见 Preset）；卸载后不会再装回来。</summary>
         [JsonPropertyName("presetDone")] public List<string> PresetDone { get; set; } = new();
+        /// <summary>平时处理的构件（见 Obj）；null 表示还没问过。决定默认装哪些插件。</summary>
+        [JsonPropertyName("objects")] public List<string>? Objects { get; set; }
         /// <summary>插件 id → 功能区按钮编号。固定不变，快捷键才不会串到别的插件上。</summary>
         [JsonPropertyName("buttons")] public Dictionary<string, int> Buttons { get; set; } = new();
         /// <summary>插件 id → 上次启动时按钮的控件路径；默认快捷键已经设过的插件（见 Shortcuts）。</summary>

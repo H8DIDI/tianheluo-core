@@ -34,6 +34,7 @@ public sealed class LauncherWindow : Window
     readonly TextBlock _bannerText = new();
     readonly Button _bannerBtn = MakeButton("下载更新", true);
     readonly Button _checkBtn = MakeButton("检查更新", false), _updateAll = MakeButton("全部更新", true);
+    readonly Button _objectsBtn = MakeButton("常做的构件…", false);
     bool _busy;
     /// <summary>这次打开窗口后是否已联网读过商店清单（读过就不再重复下载）。</summary>
     // 商店清单和下载数整个 Revit 进程共用：10 分钟内再打开插件中心不重复下载（手动「检查更新」除外）
@@ -133,10 +134,12 @@ public sealed class LauncherWindow : Window
         DockPanel.SetDock(feedback, Dock.Right);
         _checkBtn.Click += async (_, _) => await CheckAllAsync(false);
         _updateAll.Visibility = Visibility.Collapsed;
+        _objectsBtn.ToolTip = "勾平时处理哪些构件，装上对应的默认插件";
+        _objectsBtn.Click += async (_, _) => await ChooseObjectsAsync();
         _updateAll.Click += async (_, _) => await UpdateAllAsync();
         DockPanel.SetDock(_updateAll, Dock.Right); DockPanel.SetDock(_checkBtn, Dock.Right);
         _status.Foreground = Mute; _status.VerticalAlignment = VerticalAlignment.Center; _status.TextTrimming = TextTrimming.CharacterEllipsis;
-        bar.Children.Add(install); bar.Children.Add(feedback); bar.Children.Add(_updateAll); bar.Children.Add(_checkBtn); bar.Children.Add(_status);
+        bar.Children.Add(install); bar.Children.Add(feedback); bar.Children.Add(_objectsBtn); bar.Children.Add(_updateAll); bar.Children.Add(_checkBtn); bar.Children.Add(_status);
         bottom.Child = bar;
         DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
 
@@ -686,6 +689,25 @@ public sealed class LauncherWindow : Window
         try { var m = await InstallFreshAsync(c); Flash($"已更新「{m.Name}」到 v{m.Version}，现在就能用，无需重启。"); }
         catch (Exception ex) { Flash("更新失败：" + Store.Describe(ex)); }
         Render();
+    }
+
+    async Task ChooseObjectsAsync()
+    {
+        if (_busy) return;
+        _busy = true; _objectsBtn.IsEnabled = false;
+        try
+        {
+            if (!ObjectsWindow.Ask(this)) return;
+            int todo = Preset.Pending().Count;
+            if (todo == 0) { Flash("已保存，没有要新装的插件。取消勾选的不会卸载。"); return; }
+            Flash($"正在装 {todo} 个插件…");
+            string? error = null;
+            int failed = await Preset.InstallMissingAsync(m => error = m);
+            Render();
+            Flash(failed == 0 ? $"装好了 {todo} 个，重启 Revit 后排进各自的面板。" : $"有 {failed} 个没装成，下次启动会再试。{error}");
+        }
+        catch (Exception ex) { Flash("没装成：" + Store.Describe(ex)); }
+        finally { _busy = false; _objectsBtn.IsEnabled = true; }
     }
 
     async Task UpdateAllAsync()

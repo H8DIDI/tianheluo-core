@@ -95,6 +95,9 @@ public class App : IExternalApplication
         }
         var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
         BuildHub(app, hub);
+        // 第一次启动先问平时处理哪些构件，问完再建面板，这次打开就是排好的
+        try { if (Store.LoadConfig().Objects == null) ObjectsWindow.Ask(); }
+        catch (Exception ex) { Log("构件勾选窗口出错（按只装通用处理）：" + ex); }
         try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex); }
         SyncRibbon();
         if (tab != null)   // 退到「附加模块」时控件路径不一样，不设默认快捷键

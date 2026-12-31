@@ -149,8 +149,13 @@ Store.SetSlotOrder(new[] { "a", "c", "d" });
 
 // 默认常用插件与功能区布局
 Check("常用插件编号不重复", Preset.Items.Select(i => i.Id).Distinct().Count() == Preset.Items.Length);
-Check("常用插件每个面板不超过 6 个", Preset.Items.GroupBy(i => i.Panel).All(g => g.Count() <= Layout.Cells));
-Check("常用插件装好前都算待装", Preset.Pending().Count == Preset.Items.Count(i => Store.List().All(p => p.Manifest.Id != i.Id)));
+Check("归类表里的面板都有效", Preset.Items.All(i => Layout.Panels.Contains(i.Panel) && Taxonomy.PanelOf(i.Id) == i.Panel));
+Check("默认名单用的构件类别都有效", Preset.Items.SelectMany(i => i.Objects).All(o => Obj.All.Any(x => x.Name == o)));
+Check("没勾构件时只装通用的", Preset.Pending().Count > 0 && Preset.Pending().All(i => i.Objects.Length == 0));
+Preset.Choose(new[] { Obj.Well });
+Check("勾了井与排管就带上井类插件", Preset.Pending().Any(i => i.Id == "well-depth") && Preset.Pending().All(i => i.Id != "room-finish"));
+Preset.Choose(Obj.All.Select(x => x.Name));
+Check("全勾就装全部默认插件", Preset.Pending().Count == Preset.Items.Count(i => Store.List().All(p => p.Manifest.Id != i.Id)));
 var plans = Layout.Plan(Preset.Items.Select(i => (i.Id, "")));
 Check("面板顺序固定", plans.Select(p => p.Title).SequenceEqual(Layout.Panels.Where(t => Preset.Items.Any(i => i.Panel == t))));
 Check("每列 1～3 个、每面板最多两列", plans.All(p => p.Columns.Count <= 2 && p.Columns.All(c => c.Count is >= 1 and <= 3)));
@@ -176,7 +181,7 @@ Check("按钮换位置，快捷键跟着走", Shortcuts.Apply(table, new[] { B("
 var native = "32 3F 3O 3W AA AC AD AF AL AP AR AT AW BM BR BS BT BX CA CC CD CE CF CFG CFS CG CL CM CN CO CP CS CT CU CV CX DA DC DE DF DI DL DM DR DT EC EE EG EH EL EOD EOG EOH EOT EP ER ES EU EW EX FD FF FG FL FN11 FN9 FP FR FS FT GD GL GP GR HC HH HI HL HR HT IC JP JY JZ KS LC LD LF LG LH LI LL LM LO LW MA MD ME MM MN MP MR MS MV NF OF PA PB PC PD PE PF PI PK PL PM PN PP PS PT PV PX R3 RA RB RC RD RE RF RG RH RI RL RM RN RO RP RR RT RW RY S2 SA SB SC SD SE SF SH SI SK SL SM SN SO SP SQ SR SS ST SU SW SX SZ TF TG TL TR TV TW TX UG UN UP VG VH VOG VOH VOT VP VR VU VV WA WF WN WT ZA ZC ZE ZF ZO ZP ZR ZS ZV ZX ZZ".Split(' ');   // Revit 2021/2024/2025 自带快捷键
 Check("默认键和 Revit 自带的、彼此之间都不重合也不为前缀", Shortcuts.Defaults.All(a => !native.Any(n => n.StartsWith(a.Key) || a.Key.StartsWith(n)) && Shortcuts.Defaults.All(c => a.Id == c.Id || !a.Key.StartsWith(c.Key))));
 Check("每个常用插件都有默认键", Preset.Items.All(i => Shortcuts.Defaults.Any(d => d.Id == i.Id)) && Shortcuts.Defaults.All(d => d.Key.Length is >= 2 and <= 5));
-Check("按钮编号固定", Store.ButtonNumber("mep-bridge", new[] { "mep-bridge" }) == 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1);
+Check("按钮编号固定", Store.ButtonNumber(Preset.Items[0].Id, new[] { Preset.Items[0].Id }) == 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1);
 
 Check("版本比较 0.2.0 > 0.1.0", Store.IsNewer("0.2.0", "0.1.0"));
 Check("版本比较 0.1.0 不大于 0.1.0", !Store.IsNewer("0.1.0", "0.1.0"));
