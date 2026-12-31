@@ -125,7 +125,7 @@ PANEL_XAML = """
         Title="工位操 · 久坐提醒" Width="330" SizeToContent="Height" ResizeMode="CanMinimize"
         Background="#FFFFFF" Foreground="#1D232B" FontSize="13" ShowInTaskbar="False">
   <StackPanel Margin="14">
-    <TextBlock Text="到点在右下角弹卡片，跟着做完点「完成」。" Foreground="#5F6B7A" Margin="0,0,0,8" TextWrapping="Wrap"/>
+    <TextBlock Text="到点在右下角弹卡片，跟着做完点「完成」。点 × 只是收起来，照样计时提醒；再点一次插件就打开。" Foreground="#5F6B7A" Margin="0,0,0,8" TextWrapping="Wrap"/>
     <Grid x:Name="rows"/>
     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
       <TextBlock Text="不打扰时段" VerticalAlignment="Center" Width="80"/>
@@ -133,6 +133,7 @@ PANEL_XAML = """
     </StackPanel>
     <TextBlock x:Name="today" Margin="0,10,0,0" Foreground="#006EDC" TextWrapping="Wrap"/>
     <StackPanel Orientation="Horizontal" Margin="0,10,0,0" HorizontalAlignment="Right">
+      <Button x:Name="btn_quit" Content="退出提醒" Padding="10,4" Margin="0,0,8,0" Foreground="#D9650A"/>
       <Button x:Name="btn_now" Content="现在来一组肩颈" Padding="10,4" Margin="0,0,8,0"/>
       <Button x:Name="btn_pause" Content="暂停全部" Padding="10,4"/>
     </StackPanel>
@@ -239,6 +240,9 @@ class Panel(forms.WPFWindow):
         self.timer = DispatcherTimer()
         self.timer.Interval = System.TimeSpan.FromSeconds(1)
         self.timer.Tick += panel_safe(self.tick, self.err)
+        self.quitting = False
+        self.btn_quit.Click += panel_safe(self.quit, self.err)
+        self.Closing += panel_safe(self.on_closing, None)      # 点 × 只收起，计时不停
         self.Closed += panel_safe(lambda s, e: self.timer.Stop(), None)
         self.refresh_pause()
         self.refresh_today()
@@ -246,6 +250,15 @@ class Panel(forms.WPFWindow):
 
     def err(self, ex):
         self.status.Text = "出错了：%s" % ex
+
+    def on_closing(self, s, e):
+        if not self.quitting:
+            e.Cancel = True
+            self.Hide()
+
+    def quit(self, s, e):
+        self.quitting = True
+        self.Close()
 
     def build_rows(self):
         g = self.rows

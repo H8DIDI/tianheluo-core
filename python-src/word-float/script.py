@@ -91,7 +91,7 @@ def review(card, known, today):
     box = int(card.get("box", 0))
     box = min(box + 1, len(INTERVALS) - 1) if known else 0
     due = today + datetime.timedelta(days=INTERVALS[box])
-    return {"box": box, "due": due.isoformat(), "seen": int(card.get("seen", 0)) + 1}
+    return {"box": box, "due": due.isoformat(), "seen": int(card.get("seen", 0)) + 1, "last": today.isoformat()}
 
 
 def pick_next(words, cards, today, book, avoid=None, new_per_day=20, new_today=0):
@@ -118,19 +118,46 @@ def pick_next(words, cards, today, book, avoid=None, new_per_day=20, new_today=0
 
 
 def parse_wordlist(text):
-    """自定义词表：每行「单词,释义」或「单词<Tab>释义」；# 开头是注释。"""
+    """自定义词表：每行「单词,释义」或「单词<Tab>释义」；# 开头是注释。Excel 另存的引号、多余逗号、表头行都认。"""
     out = []
     for line in (text or "").splitlines():
         line = line.strip().lstrip("\ufeff")
-        if not line or line.startswith("#"):
+        if not line or line.lstrip('"').startswith("#"):
             continue
         for sep in ("\t", ",", "，"):
             if sep in line:
                 w, m = line.split(sep, 1)
-                if w.strip() and m.strip():
-                    out.append((w.strip(), m.strip().strip('"')))
+                w, m = w.strip().strip('"'), m.strip().rstrip(",\t ").strip('"').strip()
+                if w and m and not (w in ("单词", "word") and m in ("释义", "meaning")):
+                    out.append((w, m))
                 break
     return out
+
+
+TEMPLATE = ("# 单词导入模板：在下面接着加，一行一个单词，左边单词、右边释义，改完直接保存（Excel 打开就是两列）。\r\n"
+            "# 以 # 开头的行不会导入。下面三个是示例，不要可以删掉。\r\n"
+            "单词,释义\r\n"
+            "clearance,净高\r\n"
+            "cable tray,电缆桥架\r\n"
+            "as-built,竣工的\r\n")
+
+
+def _csv_cell(v):
+    v = "%s" % v
+    return '"%s"' % v.replace('"', '""') if any(c in v for c in ',"\n') else v
+
+
+def export_rows(cards, books):
+    """学过的单词 → CSV 文本：单词, 释义, 词书, 掌握程度, 认过几次, 上次学习, 下次复习。"""
+    rows = [("单词", "释义", "词书", "掌握程度", "认过几次", "上次学习", "下次复习")]
+    means = dict((card_key(b, w), m) for b, ws in books.items() for w, m in ws)
+    for k in sorted(cards):
+        book, _, word = k.partition("|")
+        c = cards[k]
+        box = int(c.get("box", 0))
+        rows.append((word, means.get(k, ""), book, "已掌握" if box >= 4 else ("学习中" if box else "还不熟"),
+                     c.get("seen", 1), c.get("last", ""), c.get("due", "")))
+    return "".join(",".join(_csv_cell(v) for v in r) + "\r\n" for r in rows)
 
 
 def progress(words, cards, book):
@@ -321,7 +348,7 @@ class WordWin(forms.WPFWindow):
 
     def menu(self, s, e):
         opts = ["换词书", "导入自己的词表（CSV）", "自动轮播：%s" % ("开" if self.data.get("auto") else "关"),
-                "清空当前词书进度"]
+                "清空当前词书进度", "导出学过的单词（CSV）", "拿一份导入模板（往里加词就行）"]
         ch = forms.CommandSwitchWindow.show(opts, message="摸鱼背单词")
         if not ch:
             return
@@ -334,10 +361,15 @@ class WordWin(forms.WPFWindow):
             p = forms.pick_file(file_ext="csv", title="选择词表：每行 单词,释义（UTF-8）")
             if not p:
                 return
-            with io.open(p, "r", encoding="utf-8-sig") as f:
-                ws = parse_wordlist(f.read())
+            try:
+                with io.open(p, "r", encoding="utf-8-sig") as f:
+                    text = f.read()
+            except UnicodeError:            # 中文版 Excel 另存的 CSV 是 GBK
+                with io.open(p, "r", encoding="gbk", errors="replace") as f:
+                    text = f.read()
+            ws = parse_wordlist(text)
             if not ws:
-                forms.alert("没读到单词。格式：每行「单词,释义」，UTF-8 编码。", title="摸鱼背单词")
+                forms.alert("没读到单词。点 ⋯ 里的「拿一份导入模板」，照着里面的格式加词。", title="摸鱼背单词")
                 return
             import os
             name = "我的 · " + os.path.splitext(os.path.basename(p))[0]
@@ -358,8 +390,28 @@ class WordWin(forms.WPFWindow):
             if forms.alert("清空「%s」的学习进度？" % self.data["book"], yes=True, no=True):
                 pre = self.data["book"] + "|"
                 self.data["cards"] = dict((k, v) for k, v in self.data["cards"].items() if not k.startswith(pre))
+        elif ch == opts[4]:
+            if not self.data["cards"]:
+                self.stat.Text = "还没有学过的单词，先点几个「认识 / 不认识」"
+                return
+            if self.save_text("我学过的单词.csv", export_rows(self.data["cards"], self.books())):
+                self.stat.Text = "已导出 %d 个学过的单词" % len(self.data["cards"])
+            return
+        elif ch == opts[5]:
+            p = self.save_text("单词导入模板.csv", TEMPLATE)
+            if p:
+                System.Diagnostics.Process.Start(p)
+                self.stat.Text = "模板打开了：加词、保存，再点「导入自己的词表」"
+            return
         panel_save(KEY, self.data)
         self.next_word()
+
+    def save_text(self, name, text):
+        p = forms.save_file(file_ext="csv", default_name=name)
+        if p:
+            with io.open(p, "w", encoding="utf-8-sig", newline="") as f:
+                f.write(text)
+        return p
 
     def on_closed(self, s, e):
         self.timer.Stop()

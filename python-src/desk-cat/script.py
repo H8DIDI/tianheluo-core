@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 from __future__ import unicode_literals
-__title__ = "工位猫"
+__title__ = "工位小羊"
 __author__ = "tianheluo"
-__doc__ = ("在 Revit 窗口上养一只小猫：你敲键盘它拍左爪，点鼠标它拍右爪，眼睛跟着鼠标转。\n"
+__doc__ = ("在 Revit 窗口上养一只圆滚滚的小羊：你敲键盘它拍左爪，点鼠标它拍右爪，眼睛跟着鼠标转。\n"
            "统计今天在 Revit 里敲了多少键、点了多少下；半小时没动静它会睡着，按住可拖到任意位置，右键菜单可关闭。\n"
            "只读：不碰模型，不联网；只在 Revit 里有效，不监听别的软件。")
 
@@ -51,7 +51,7 @@ def combo_line(before, after):
     return ""
 
 
-PET_LINES = ["喵～", "再摸一下嘛", "呼噜呼噜", "别摸了，快画图", "喵？收工了吗"]
+PET_LINES = ["咩～", "再摸一下嘛", "毛很软吧", "别摸了，快画图", "咩？收工了吗"]
 SIZES = (("小", 0.75), ("中", 1.0), ("大", 1.35))
 
 
@@ -107,52 +107,82 @@ CAT_XAML = """
         Width="190" Height="190" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False">
   <Canvas x:Name="root" Width="190" Height="190">
-    <Border x:Name="bubble" Canvas.Left="6" Canvas.Top="0" Background="#FFFFFF" CornerRadius="8" Padding="8,3"
-            Visibility="Collapsed" BorderBrush="#555" BorderThickness="1">
-      <TextBlock x:Name="bubble_text" FontSize="12" Foreground="#333"/>
-    </Border>
-    <!-- 尾巴 -->
-    <Path x:Name="tail" Data="M150,140 C185,130 180,95 165,92" Stroke="#3B3B3B" StrokeThickness="9"
-          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-    <!-- 身子 -->
-    <Ellipse Canvas.Left="40" Canvas.Top="78" Width="118" Height="86" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3"/>
+    <!-- 尾巴：一小团毛 -->
+    <Path x:Name="tail" Data="M154,134 C160,120 180,124 174,136 C188,140 178,158 166,150 C160,158 150,150 154,134 Z" Fill="#FFFDF6" Stroke="#4A3F35" StrokeThickness="3" StrokeLineJoin="Round"/>
+    <!-- 身子：云朵一样的羊毛 -->
+    <Ellipse Canvas.Left="40" Canvas.Top="96" Width="40" Height="40" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="33" Canvas.Top="117" Width="38" Height="38" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="53" Canvas.Top="129" Width="38" Height="38" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="78" Canvas.Top="129" Width="42" Height="42" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="107" Canvas.Top="129" Width="38" Height="38" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="127" Canvas.Top="117" Width="38" Height="38" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="118" Canvas.Top="96" Width="40" Height="40" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="60" Canvas.Top="85" Width="78" Height="78" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="43" Canvas.Top="99" Width="34" Height="34" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="36" Canvas.Top="120" Width="32" Height="32" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="56" Canvas.Top="132" Width="32" Height="32" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="81" Canvas.Top="132" Width="36" Height="36" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="110" Canvas.Top="132" Width="32" Height="32" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="130" Canvas.Top="120" Width="32" Height="32" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="121" Canvas.Top="99" Width="34" Height="34" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="63" Canvas.Top="88" Width="72" Height="72" Fill="#FFFDF6"/>
     <!-- 耳朵 -->
-    <Polygon Points="52,62 60,28 82,52" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3" StrokeLineJoin="Round"/>
-    <Polygon Points="146,62 138,28 116,52" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3" StrokeLineJoin="Round"/>
-    <Polygon Points="60,52 63,38 72,50" Fill="#F6C9A4"/>
-    <Polygon Points="138,52 135,38 126,50" Fill="#F6C9A4"/>
-    <!-- 头 -->
-    <Ellipse Canvas.Left="44" Canvas.Top="40" Width="110" Height="80" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3"/>
+    <Path Data="M56,70 C36,64 24,80 30,90 C40,94 54,86 60,80 Z" Fill="#FFDFC4" Stroke="#4A3F35" StrokeThickness="3" StrokeLineJoin="Round"/>
+    <Path Data="M142,70 C162,64 174,80 168,90 C158,94 144,86 138,80 Z" Fill="#FFDFC4" Stroke="#4A3F35" StrokeThickness="3" StrokeLineJoin="Round"/>
+    <!-- 脸 -->
+    <Ellipse Canvas.Left="53" Canvas.Top="45" Width="92" Height="72" Fill="#FFE9D6" Stroke="#4A3F35" StrokeThickness="3"/>
+    <!-- 小卷角 -->
+    <Path Data="M62,46 C44,32 34,50 45,57 C53,61 57,52 50,49" Stroke="#4A3F35" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+    <Path Data="M62,46 C44,32 34,50 45,57 C53,61 57,52 50,49" Stroke="#E8B46A" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+    <Path Data="M136,46 C154,32 164,50 153,57 C145,61 141,52 148,49" Stroke="#4A3F35" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+    <Path Data="M136,46 C154,32 164,50 153,57 C145,61 141,52 148,49" Stroke="#E8B46A" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+    <!-- 头顶卷毛 -->
+    <Ellipse Canvas.Left="57" Canvas.Top="33" Width="30" Height="30" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="69" Canvas.Top="22" Width="34" Height="34" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="85" Canvas.Top="18" Width="36" Height="36" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="103" Canvas.Top="25" Width="32" Height="32" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="117" Canvas.Top="38" Width="26" Height="26" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="49" Canvas.Top="45" Width="24" Height="24" Fill="#4A3F35"/>
+    <Ellipse Canvas.Left="60" Canvas.Top="36" Width="24" Height="24" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="72" Canvas.Top="25" Width="28" Height="28" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="88" Canvas.Top="21" Width="30" Height="30" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="106" Canvas.Top="28" Width="26" Height="26" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="120" Canvas.Top="41" Width="20" Height="20" Fill="#FFFDF6"/>
+    <Ellipse Canvas.Left="52" Canvas.Top="48" Width="18" Height="18" Fill="#FFFDF6"/>
     <!-- 眼睛 -->
-    <Ellipse x:Name="eye_l" Canvas.Left="70" Canvas.Top="68" Width="14" Height="14" Fill="White" Stroke="#3B3B3B" StrokeThickness="2"/>
-    <Ellipse x:Name="eye_r" Canvas.Left="114" Canvas.Top="68" Width="14" Height="14" Fill="White" Stroke="#3B3B3B" StrokeThickness="2"/>
-    <Ellipse x:Name="pupil_l" Canvas.Left="74" Canvas.Top="72" Width="6" Height="6" Fill="#222"/>
-    <Ellipse x:Name="pupil_r" Canvas.Left="118" Canvas.Top="72" Width="6" Height="6" Fill="#222"/>
-    <Path x:Name="sleep_l" Data="M70,76 Q77,82 84,76" Stroke="#3B3B3B" StrokeThickness="2.5" Visibility="Collapsed"/>
-    <Path x:Name="sleep_r" Data="M114,76 Q121,82 128,76" Stroke="#3B3B3B" StrokeThickness="2.5" Visibility="Collapsed"/>
+    <Ellipse x:Name="eye_l" Canvas.Left="68" Canvas.Top="66" Width="18" Height="19" Fill="White" Stroke="#4A3F35" StrokeThickness="2"/>
+    <Ellipse x:Name="eye_r" Canvas.Left="112" Canvas.Top="66" Width="18" Height="19" Fill="White" Stroke="#4A3F35" StrokeThickness="2"/>
+    <Ellipse x:Name="pupil_l" Canvas.Left="72" Canvas.Top="70.5" Width="10" Height="10" Fill="#2B211A"/>
+    <Ellipse x:Name="pupil_r" Canvas.Left="116" Canvas.Top="70.5" Width="10" Height="10" Fill="#2B211A"/>
+    <Path x:Name="sleep_l" Data="M69,76 Q77,83 85,76" Stroke="#4A3F35" StrokeThickness="2.5" Visibility="Collapsed"/>
+    <Path x:Name="sleep_r" Data="M113,76 Q121,83 129,76" Stroke="#4A3F35" StrokeThickness="2.5" Visibility="Collapsed"/>
     <!-- 鼻子嘴巴腮红 -->
-    <Polygon Points="96,86 102,86 99,90" Fill="#D9650A"/>
-    <Path Data="M92,93 Q96,98 99,92 Q102,98 106,93" Stroke="#3B3B3B" StrokeThickness="2" Fill="Transparent"/>
-    <Ellipse Canvas.Left="60" Canvas.Top="86" Width="12" Height="7" Fill="#FBE0CB"/>
-    <Ellipse Canvas.Left="126" Canvas.Top="86" Width="12" Height="7" Fill="#FBE0CB"/>
-    <TextBlock x:Name="zzz" Canvas.Left="140" Canvas.Top="30" Text="z Z" FontSize="16" FontWeight="Bold" Foreground="#006EDC" Visibility="Collapsed"/>
+    <Ellipse Canvas.Left="95" Canvas.Top="86" Width="8" Height="5" Fill="#C9805C"/>
+    <Path Data="M90,95 Q94.5,100 99,94 Q103.5,100 108,95" Stroke="#4A3F35" StrokeThickness="2" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    <Ellipse Canvas.Left="59" Canvas.Top="88" Width="17" Height="10" Fill="#FFC1B0"/>
+    <Ellipse Canvas.Left="122" Canvas.Top="88" Width="17" Height="10" Fill="#FFC1B0"/>
+    <TextBlock x:Name="zzz" Canvas.Left="150" Canvas.Top="22" Text="z Z" FontSize="16" FontWeight="Bold" Foreground="#006EDC" Visibility="Collapsed"/>
     <!-- 桌子：左边键盘，右边鼠标 -->
     <Rectangle Canvas.Left="4" Canvas.Top="150" Width="182" Height="36" RadiusX="6" RadiusY="6" Fill="#D8DDE5"/>
     <Rectangle Canvas.Left="18" Canvas.Top="156" Width="78" Height="18" RadiusX="3" RadiusY="3" Fill="#5F6B7A"/>
     <Path Data="M24,161 H90 M24,166 H90" Stroke="#D8DDE5" StrokeThickness="2" StrokeDashArray="1.5 1.5"/>
     <Ellipse Canvas.Left="128" Canvas.Top="154" Width="20" Height="26" Fill="#5F6B7A"/>
     <!-- 爪子：抬起/拍下两种位置，靠 Canvas.Top 切换 -->
-    <Ellipse x:Name="paw_l" Canvas.Left="50" Canvas.Top="134" Width="28" Height="20" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3"/>
-    <Ellipse x:Name="paw_r" Canvas.Left="124" Canvas.Top="134" Width="28" Height="20" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3"/>
+    <Rectangle x:Name="paw_l" Canvas.Left="51" Canvas.Top="134" Width="26" Height="21" RadiusX="11" RadiusY="10" Fill="#8A6A55" Stroke="#4A3F35" StrokeThickness="3"/>
+    <Rectangle x:Name="paw_r" Canvas.Left="125" Canvas.Top="134" Width="26" Height="21" RadiusX="11" RadiusY="10" Fill="#8A6A55" Stroke="#4A3F35" StrokeThickness="3"/>
     <TextBlock x:Name="counter" Canvas.Left="10" Canvas.Top="170" Width="170" TextAlignment="Center"
                FontSize="11" Foreground="#1D232B"/>
+    <Border x:Name="bubble" Canvas.Left="6" Canvas.Top="0" Background="#FFFFFF" CornerRadius="8" Padding="8,3"
+            Visibility="Collapsed" BorderBrush="#555" BorderThickness="1">
+      <TextBlock x:Name="bubble_text" FontSize="12" Foreground="#333"/>
+    </Border>
   </Canvas>
 </Window>"""
 
 PAW_UP, PAW_DOWN = 128.0, 146.0
 
 
-class Cat(forms.WPFWindow):
+class Cat(forms.WPFWindow):   # 插件编号沿用 desk-cat，画面是小羊
     def __init__(self):
         forms.WPFWindow.__init__(self, CAT_XAML, literal_string=True, handle_esc=False)
         self.data = panel_load(KEY, {})
@@ -176,7 +206,7 @@ class Cat(forms.WPFWindow):
         self.MouseLeftButtonDown += panel_safe(self.on_press, None)
         self.LocationChanged += panel_safe(self.remember_pos, None)
         menu = ContextMenu()
-        for text, fn in (("今天的统计", self.show_stats), ("让它睡觉 / 叫醒", self.toggle_sleep), ("关闭工位猫", self.quit)):
+        for text, fn in (("今天的统计", self.show_stats), ("让它睡觉 / 叫醒", self.toggle_sleep), ("关闭工位小羊", self.quit)):
             mi = MenuItem()
             mi.Header = text
             mi.Click += panel_safe(fn, None)
@@ -265,8 +295,8 @@ class Cat(forms.WPFWindow):
                 mx, my = 99.0, 300.0
             for pupil, cx in ((self.pupil_l, 77.0), (self.pupil_r, 121.0)):
                 dx, dy = pupil_offset(cx, 75.0, mx, my)
-                System.Windows.Controls.Canvas.SetLeft(pupil, cx - 3 + dx)
-                System.Windows.Controls.Canvas.SetTop(pupil, 72 + dy)
+                System.Windows.Controls.Canvas.SetLeft(pupil, cx - 5 + dx)
+                System.Windows.Controls.Canvas.SetTop(pupil, 70.5 + dy)
         self.tail.RenderTransform = System.Windows.Media.RotateTransform(
             (6 if st == "fire" else 3) * math.sin(now * (6 if st == "fire" else 2)) if not asleep else 0, 160, 140)
         if self.bubble_t and now - self.bubble_t > 4:
