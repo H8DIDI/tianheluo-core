@@ -67,7 +67,7 @@ There are also tools for underground utilities, site and roads, masonry and fini
 The host includes an [MCP](https://modelcontextprotocol.io) server with 51 tools. An AI can query elements, edit parameters, create walls, floors and pipes, make views and sheets, export drawings, read DXF plans, and run your installed plugins.
 
 1. Install Python 3.10 or later.
-2. In Revit, open **天河落 → AI 端口** (AI Port) and start it.
+2. In Revit, open the 天河落 plugin center (the logo button) and switch on **AI 端口** (AI Port) in its top right corner.
 3. Install the Python requirements with the `pip` command that the window gives you.
 4. Copy the JSON from the window into Claude Desktop, Cursor, or any other MCP client.
 
