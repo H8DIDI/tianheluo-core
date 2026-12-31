@@ -102,7 +102,18 @@ public class App : IExternalApplication
             try
             {
                 _shortcutButtons.Add(new Shortcuts.Button(Shortcuts.Center, $"CustomCtrl_%CustomCtrl_%{TabName}%天河落%THL_Open", "插件中心", TabName + ">天河落"));
-                Shortcuts.ApplyToRevit(Store.HostRevitYear, _shortcutButtons, Log);
+                // 等界面起好（第一次空闲）再设：那时 Revit 的命令表里才有我们的按钮
+                void Once(object? sender, Autodesk.Revit.UI.Events.IdlingEventArgs args)
+                {
+                    app.Idling -= Once;
+                    try
+                    {
+                        if (!Shortcuts.ApplyLive(Store.HostRevitYear, _shortcutButtons, Log))
+                            Shortcuts.ApplyToRevit(Store.HostRevitYear, _shortcutButtons, Log);
+                    }
+                    catch (Exception ex) { Log("默认快捷键设置失败（不影响宿主）：" + (ex.InnerException ?? ex).Message); }
+                }
+                app.Idling += Once;
             }
             catch (Exception ex) { Log("默认快捷键设置失败（不影响宿主）：" + ex.Message); }
         // 常用插件在后台下载，不拖慢 Revit 启动；这里不碰功能区（只能在 Revit 主线程改）

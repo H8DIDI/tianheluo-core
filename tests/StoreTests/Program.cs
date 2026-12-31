@@ -166,6 +166,14 @@ Check("4 个排成 2+2", Layout.Plan(Enumerable.Range(1, 4).Select(i => ("y" + i
 Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools && Preset.Items.All(i => !Store.DisplayName(i.AsManifest()).Contains("摸鱼")));
 
 // 快捷键
+// Revit 自己的命令表（含默认键）：按按钮名认命令、不动别人的键、换面板带走用户的键
+var live = new Dictionary<string, List<string>> { ["ID_ALIGN"] = new() { "AL" }, ["mine"] = new() { "DD" }, ["X_%天河落%编辑修改%THL_Slot1001"] = new(), ["X_%天河落%编辑修改%THL_Slot1002"] = new(), ["X_%天河落%新面板%THL_Slot1003"] = new() };
+var liveIds = new Dictionary<string, string> { ["mep-tidy"] = "old-tidy" }; var liveDone = new List<string> { "mep-tidy" };
+var liveSaved = System.Xml.Linq.XElement.Parse("<Shortcuts><ShortcutItem CommandId=\"old-tidy\" Shortcuts=\"QQ\"/></Shortcuts>");
+var liveChanged = Shortcuts.Merge(live, new[] { B("mep-bridge", "a%THL_Slot1001"), B("break-tool", "a%THL_Slot1002"), B("mep-tidy", "a%THL_Slot1003"), B("mep-focus", "a%THL_Slot1999") }, liveSaved, liveIds, liveDone);
+Check("命令表上写默认键、冲突的不写", live["X_%天河落%编辑修改%THL_Slot1001"].SequenceEqual(new[] { "LJ" }) && live["X_%天河落%编辑修改%THL_Slot1002"].Count == 0 && live["ID_ALIGN"].SequenceEqual(new[] { "AL" }));
+Check("换面板的按钮带走原来的键", live["X_%天河落%新面板%THL_Slot1003"].SequenceEqual(new[] { "QQ" }) && liveChanged.Count == 2);
+
 // 合并掉的旧插件：新工具装着且版本够才停用，停用过的不再动
 var have = new List<(string, string)> { ("break-tool", "0.3.1"), ("mep-break", "0.1.4"), ("bank-break", "0.1.0"), ("mep-hop", "0.1.0") };
 Check("旧打断插件自动停用", Preset.ToRetire(have, new List<string>()).SequenceEqual(new[] { "mep-break", "bank-break" }));

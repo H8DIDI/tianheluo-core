@@ -124,12 +124,88 @@ public static class Shortcuts
         return changed;
     }
 
+    /// <summary>在「命令 id → 快捷键」整张表上做同样的事（表来自 Revit 自己，含默认键）。
+    /// 按钮按控件路径最后一段认（Revit 实际的 id 和我们拼的可能差几个前缀）；saved 是用户原有的快捷键文件，
+    /// 用来把换了面板的按钮上的键带过来。返回改了哪些命令。</summary>
+    public static List<string> Merge(IDictionary<string, List<string>> table, IEnumerable<Button> buttons, XElement? saved,
+        Dictionary<string, string> commandIds, List<string> done, Action<string>? log = null, bool add = true)
+    {
+        var real = new List<Button>();
+        foreach (var b in buttons)
+        {
+            var tail = "%" + b.CommandId.Split('%').Last();
+            var key = table.Keys.FirstOrDefault(k => k.EndsWith(tail, StringComparison.Ordinal));
+            if (key != null) real.Add(b with { CommandId = key });
+            else log?.Invoke($"Revit 的命令表里没有「{b.Name}」，快捷键没有设置。");
+        }
+        var root = new XElement("Shortcuts", table.Select(p =>
+            new XElement("ShortcutItem", new XAttribute("CommandId", p.Key), new XAttribute("Shortcuts", string.Join("#", p.Value)))));
+        foreach (var b in real)
+            if (commandIds.TryGetValue(b.Id, out var old) && !table.ContainsKey(old) && saved != null && Entry(saved, old) is { } prev)
+                root.Add(new XElement(prev));
+        Apply(root, real, commandIds, done, log, add);
+        var changed = new List<string>();
+        foreach (var b in real)
+        {
+            var now = Keys(Entry(root, b.CommandId)).Split(new[] { '#' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (now.SequenceEqual(table[b.CommandId])) continue;
+            table[b.CommandId] = now;
+            changed.Add(b.CommandId);
+        }
+        return changed;
+    }
+
+    static string UserFile(int year) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Autodesk", "Revit", "Autodesk Revit " + year, "KeyboardShortcuts.xml");
+
+    /// <summary>用 Revit 界面库里的快捷键服务（和它自带的「快捷键」对话框同一套）：从没改过快捷键的电脑上
+    /// 也能拿到含默认键的完整表，保存后马上生效，不用重启。要在功能区建好以后调用。
+    /// 返回 false 表示这个版本的 Revit 用不了这条路（改走写文件）。</summary>
+    public static bool ApplyLive(int year, IReadOnlyList<Button> buttons, Action<string>? log = null)
+    {
+        static Type? Find(string assembly, string type) => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == assembly)?.GetType(type);
+        var helper = Find("UIFramework", "UIFramework.ShortcutsHelper");
+        var service = Find("UIFrameworkServices", "UIFrameworkServices.KeyboardShortcutService");
+        var load = helper?.GetMethod("LoadShortcuts", Type.EmptyTypes);
+        var save = helper?.GetMethods().FirstOrDefault(m => m.Name == "SaveShortcuts" && m.GetParameters().Length == 1);
+        var live = service?.GetMethod("applyShortcutChanges");
+        if (load == null || save == null || live == null) return false;
+
+        helper!.GetMethod("LoadCommands", Type.EmptyTypes)?.Invoke(null, null);
+        if (load.Invoke(null, null) is not System.Collections.IDictionary items) return false;
+        var table = new Dictionary<string, List<string>>();
+        System.Collections.IList? KeysOf(object? item) => item?.GetType().GetProperty("Shortcuts")?.GetValue(item) as System.Collections.IList;
+        foreach (System.Collections.DictionaryEntry e in items)
+            if (e.Key is string id && KeysOf(e.Value) is { } keys) table[id] = keys.Cast<string>().ToList();
+        // Revit 自带几十条默认键；表里看不到它们说明没读全，宁可不写，免得把默认键冲掉
+        if (table.Count(p => p.Key.StartsWith("ID_", StringComparison.Ordinal) && p.Value.Count > 0) < 20) return false;
+
+        var user = UserFile(year);
+        var saved = File.Exists(user) ? XDocument.Load(user).Root : null;
+        var cfg = Store.LoadConfig();
+        var changed = Merge(table, buttons, saved, cfg.CommandIds, cfg.ShortcutDone, log, add: !cfg.NoShortcuts);
+        if (changed.Count > 0)
+        {
+            if (saved != null && !File.Exists(user + ".thl-bak")) File.Copy(user, user + ".thl-bak");
+            foreach (var id in changed)
+            {
+                var keys = KeysOf(items[id])!;
+                keys.Clear();
+                foreach (var k in table[id]) keys.Add(k);
+            }
+            save.Invoke(null, new object?[] { items.Values });
+            live.Invoke(null, new object[] { items });
+        }
+        Store.SaveConfig(cfg);
+        log?.Invoke($"快捷键：Revit 命令表 {table.Count} 条，新设 {changed.Count} 个。");
+        return true;
+    }
+
     /// <summary>读写 Revit 的快捷键文件。用户从没改过快捷键时没有这个文件，从 Revit 自带的完整默认表复制一份再加；
     /// 两个都找不到就什么也不做（不能写出一份只有我们几条的表）。</summary>
     public static void ApplyToRevit(int year, IReadOnlyList<Button> buttons, Action<string>? log = null)
     {
-        var userDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Autodesk", "Revit", "Autodesk Revit " + year);
-        var user = Path.Combine(userDir, "KeyboardShortcuts.xml");
+        var user = UserFile(year);
+        var userDir = Path.GetDirectoryName(user)!;
         var factory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Autodesk", "RVT " + year, "UserDataCache", "KeyboardShortcuts.xml");
         var source = File.Exists(user) ? user : File.Exists(factory) ? factory : null;
         if (source == null) { log?.Invoke($"找不到 Revit {year} 的快捷键文件，默认快捷键没有设置（可在「视图 → 用户界面 → 快捷键」里自己设）。"); return; }

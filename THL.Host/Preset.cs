@@ -52,14 +52,15 @@ public static class Preset
         ["sheet-organize"] = "图纸编号", ["opening-detail"] = "门窗大样", ["room-unfold"] = "墙面展开", ["int-elevs"] = "房间立面",
         ["export-dwg"] = "图纸导出", ["plan-batch"] = "批量平面", ["mep-clash"] = "管线碰撞", ["clash-any"] = "通用碰撞",
         ["model-cleanup"] = "模型清理", ["elec-calc"] = "负荷计算", ["conc-face"] = "模板抹灰", ["pit-earth"] = "基坑土方",
-        ["circuit-kit"] = "电气回路", ["schedule-excel"] = "表格互导", ["family-rename"] = "改名工具", ["export-nwc"] = "NWC导出",
+        ["circuit-kit"] = "电气回路", ["schedule-excel"] = "表格互导", ["family-rename"] = "改名工具", ["project-element-count"] = "构件统计", ["view-type-count"] = "视图统计", ["wall-type-length"] = "墙长统计",
+        ["export-nwc"] = "NWC导出",
     };
 
     /// <summary>已经并进别处的旧插件：新工具装着（且版本够新）时，旧的自动停用一次，功能区只留新工具。
     /// 只是停用，插件中心里随时能再打开。</summary>
     public static readonly (string Into, string MinVersion, string[] Old)[] Merged =
     {
-        ("break-tool", "0.3.1", new[] { "mep-break", "bank-break" }),      // 只做两点打断（用户定的），旧的单点断开不带过来
+        ("break-tool", "0.3.1", new[] { "mep-break", "bank-break", "curtain-split" }),      // 只做两点打断（用户定的），旧的单点断开不带过来
         ("mep-bridge", "0.7.0", new[] { "mep-detour", "mep-hop", "mep-outline", "mep-corridor", "bank-detour", "bank-hop" }),
         ("mep-tidy", "0.4.0", new[] { "match-elevation", "mep-align", "diffuser-ceiling", "elev-align", "mep-spread", "mep-layer" }),
     };
