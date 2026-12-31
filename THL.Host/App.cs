@@ -277,16 +277,33 @@ public class App : IExternalApplication
             catch { return null; }
         }
         // 谁先登记谁先答：Revit 自带或别家附加模块的处理器排在前面时，会把旧版 DLL 塞给我们
-        // （12-31 实机：Revit 2019 里拿到 Unsafe 4.0.2.0，存设置就报错）。我们自己的 DLL 要依赖时插到最前面答，别家的请求不碰。
+        // （12-31 实机：Revit 2019 里拿到 Unsafe 4.0.2.0，存设置就报错）。所以插到最前面答。
+        // 用 LoadFrom 载入的 DLL（我们在 Revit 里就是）要依赖时 RequestingAssembly 是 null，分不清是谁要的：
+        // 只答下面这几个基础库、且我们这份不低于所要的版本；明确是别家要的不碰。
         bool Ours(Assembly? a)
         {
             try { return a is { IsDynamic: false } && (a == typeof(App).Assembly || string.Equals(Path.GetDirectoryName(a.Location), dir, StringComparison.OrdinalIgnoreCase)); }
             catch { return false; }
         }
+        var basics = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "System.Runtime.CompilerServices.Unsafe", "System.Memory", "System.Buffers", "System.Numerics.Vectors", "System.Text.Json",
+            "System.Text.Encodings.Web", "System.Threading.Tasks.Extensions", "Microsoft.Bcl.AsyncInterfaces",
+        };
+        bool Basic(string fullName)
+        {
+            try
+            {
+                var want = new AssemblyName(fullName);
+                var f = Path.Combine(dir, want.Name + ".dll");
+                return basics.Contains(want.Name) && File.Exists(f) && (want.Version == null || AssemblyName.GetAssemblyName(f).Version >= want.Version);
+            }
+            catch { return false; }
+        }
         try
         {
             var field = typeof(AppDomain).GetField("_AssemblyResolve", BindingFlags.Instance | BindingFlags.NonPublic);
-            ResolveEventHandler first = (_, args) => Ours(args.RequestingAssembly) ? Resolve(args.Name) : null;
+            ResolveEventHandler first = (_, args) => (args.RequestingAssembly == null ? Basic(args.Name) : Ours(args.RequestingAssembly)) ? Resolve(args.Name) : null;
             field?.SetValue(AppDomain.CurrentDomain, Delegate.Combine(first, field.GetValue(AppDomain.CurrentDomain) as ResolveEventHandler));
         }
         catch (Exception ex) { Log("依赖加载顺序没调成（一般不影响）：" + ex.Message); }
