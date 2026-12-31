@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Drawing;
 using System.Globalization;
 using System.Text;
 using System.Windows.Forms;
@@ -99,6 +100,7 @@ public sealed class ReviewForm : Form
     private readonly DataGridView _grid = new();
     private readonly Label _summary = new();
     private readonly Label _notes = new();
+    private Button? _go; private string _say = "";
     private readonly ComboBox _filter = new();
     private readonly CheckBox _pin = new();
     private readonly Dictionary<string, NumericUpDown> _numbers = new();
@@ -159,6 +161,7 @@ public sealed class ReviewForm : Form
         _pin.Margin = new Padding(24, 4, 0, 0);
         _pin.CheckedChanged += (_, _) => TopMost = _pin.Checked;
         top.Controls.Add(_pin);
+        var help = Kit.Look.Link(Kit.HowTo.Button("井深校正", WellClips.All)); help.Margin = new Padding(16, 0, 0, 0); top.Controls.Add(help);
         root.Controls.Add(top, 0, 0);
 
         // ---- row 2: summary ----
@@ -175,16 +178,19 @@ public sealed class ReviewForm : Form
 
         // ---- row 5: buttons ----
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 8) };
-        buttons.Controls.Add(Btn("写入勾选的井", true, Write));
-        buttons.Controls.Add(Btn("定位到选中的井（保持窗口）", false, Jump));
-        buttons.Controls.Add(Btn("保存规则并重新分析", false, SaveAndReanalyse));
-        buttons.Controls.Add(Btn("导出清单 CSV", false, Export));
+        buttons.Controls.Add(_go = Btn("写入勾选的井", true, Write));
+        buttons.Controls.Add(Btn("去图上看", false, Jump));
+        buttons.Controls.Add(Btn("保存规则并重新检查", false, SaveAndReanalyse));
+        buttons.Controls.Add(Btn("导出表格", false, Export));
         buttons.Controls.Add(Btn("关闭", false, Close));
         root.Controls.Add(buttons, 0, 4);
 
-        DpiFit.Apply(this);
+        Kit.Look.Apply(this); DpiFit.Apply(this);
         RefreshShown();
     }
+
+    /// <summary>一句话写在表格上面，不弹窗。</summary>
+    public void ShowMessage(string s) { _say = s; UpdateSummary(); }
 
     /// <summary>After Revit re-analysed (or wrote) the model: show the new rows, keep the user's ticks and manual values.</summary>
     public void UpdateData(List<WellRow> fresh, string scope, IReadOnlyList<string> unmatched, int ignoredAbove)
@@ -247,9 +253,9 @@ public sealed class ReviewForm : Form
         _grid.Columns[_grid.Columns.Count - 1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
     }
 
-    private static readonly Color ChangeBack = Color.FromArgb(255, 183, 77);   // orange: a value that will be written
-    private static readonly Color ManualBack = Color.FromArgb(255, 241, 118);   // yellow: typed by hand
-    private static readonly Color ChangeText = Color.FromArgb(120, 53, 0);
+    private static readonly Color ChangeBack = Kit.Look.BlueTint;   // a value that will be written
+    private static readonly Color ManualBack = Kit.Look.Soft;   // typed by hand
+    private static readonly Color ChangeText = Kit.Look.Blue;
 
     /// <summary>Row tint by status, then highlight every value that will change (and every hand-typed value).</summary>
     private void ColourRows()
@@ -257,14 +263,8 @@ public sealed class ReviewForm : Form
         foreach (DataGridViewRow r in _grid.Rows)
         {
             if (r.DataBoundItem is not WellRow row) continue;
-            r.DefaultCellStyle.BackColor = row.W.Status switch
-            {
-                WellStatus.Review => Color.FromArgb(255, 243, 205),
-                WellStatus.NoPipe => Color.FromArgb(235, 235, 235),
-                WellStatus.Temporary or WellStatus.NoParameter => Color.FromArgb(235, 235, 235),
-                WellStatus.Adjust or WellStatus.SyncOnly => Color.FromArgb(232, 245, 255),
-                _ => Color.White,
-            };
+            var st = r.Cells[nameof(WellRow.StatusText)].Style;
+            st.ForeColor = st.SelectionForeColor = row.W.Status switch { WellStatus.Review or WellStatus.NoPipe => Kit.Look.Orange, WellStatus.Adjust or WellStatus.SyncOnly => Kit.Look.Blue, _ => Kit.Look.Mute };
 
             bool willWrite = row.Write && row.CanWrite;
             var newB = row.NewBottom;
@@ -329,25 +329,25 @@ public sealed class ReviewForm : Form
     {
         int Count(WellStatus s) => _all.Count(r => r.W.Status == s);
         int picked = _all.Count(r => r.Write && r.CanWrite);
-        int uncertain = _all.Count(r => r.Uncertain.Length > 0);
+        int uncertain = _all.Count(r => r.Uncertain.Length > 0); if (_go != null) { _go.Text = picked > 0 ? $"写入 {picked} 口井" : "写入勾选的井"; _go.Enabled = picked > 0; }
         _summary.Text =
-            $"{_scope}\n" +
+            (_say.Length > 0 ? _say : _scope) + "\n" +
             $"共 {_all.Count} 口井：需改井深 {Count(WellStatus.Adjust)}　仅同步井底 {Count(WellStatus.SyncOnly)}　" +
             $"已合规 {Count(WellStatus.Ok)}　需复核 {Count(WellStatus.Review)}　无排管 {Count(WellStatus.NoPipe)}　" +
             $"有不确定原因 {uncertain} 口　｜　当前勾选写入 {picked} 口\n" +
-            "双击行或点“定位”会在 Revit 里选中并显示该井，窗口保持打开，你可以直接去手动改；改完点“写入”或再次分析即可刷新。";
+            "双击一行去图上看这口井，窗口不关。在图上手动改过的，点「保存规则并重新检查」刷新。";
     }
 
     // ---------------- rules ----------------
 
     private Control BuildRules(string? rulesError, IReadOnlyList<string> unmatched, int ignoredAbove)
     {
-        var box = new GroupBox { Text = "规则（改完点“保存规则并重新分析”，立刻生效）", Dock = DockStyle.Fill, Padding = new Padding(8) };
+        var box = new GroupBox { Text = "规则（改完点「保存规则并重新检查」生效）", Dock = DockStyle.Fill, Padding = new Padding(8) };
         var panel = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, AutoScroll = true };
         box.Controls.Add(panel);
 
         if (rulesError != null)
-            panel.Controls.Add(new Label { AutoSize = true, ForeColor = Color.Firebrick, Text = "⚠ " + rulesError });
+            panel.Controls.Add(new Label { AutoSize = true, ForeColor = Kit.Look.Orange, Text = "⚠ " + rulesError });
 
         var numbers = new TableLayoutPanel { AutoSize = true, ColumnCount = 4 };
         void Num(string key, string label, double value, double max)
@@ -396,7 +396,7 @@ public sealed class ReviewForm : Form
         sb.AppendLine($"位于井顶以上、未接入的排管：{ignoredAbove} 根");
         sb.AppendLine(unmatched.Count == 0
             ? "未识别的排管：无（所有排管都归入了专业）"
-            : "未识别的排管（请把族名里的关键字加进上面的排管关键字，再保存重新分析）：\n  " + string.Join("\n  ", unmatched.Take(15)));
+            : "未识别的排管（请把族名里的关键字加进上面的排管关键字，再保存重新检查）：\n  " + string.Join("\n  ", unmatched.Take(15)));
         return sb.ToString();
     }
 
@@ -426,7 +426,7 @@ public sealed class ReviewForm : Form
     private Button Btn(string text, bool primary, Action onClick)
     {
         var b = new Button { Text = text, AutoSize = true, Padding = new Padding(10, 4, 10, 4), Margin = new Padding(0, 0, 10, 0) };
-        if (primary) { b.BackColor = Color.FromArgb(47, 140, 255); b.ForeColor = Color.White; b.FlatStyle = FlatStyle.Flat; }
+        if (primary) Kit.Look.Main(b);
         b.Click += (_, _) => onClick();
         return b;
     }
@@ -434,15 +434,13 @@ public sealed class ReviewForm : Form
     private void Write()
     {
         int n = _all.Count(r => r.Write && r.CanWrite);
-        if (n == 0) { MessageBox.Show(this, "没有勾选可写入的井。", "调整井深"); return; }
-        if (MessageBox.Show(this, $"确定写入勾选的 {n} 口井吗？\n写入后可用 Ctrl+Z 一次撤销。", "确认写入",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (n == 0) { ShowMessage("没有勾选能写入的井。"); return; }
         Requested?.Invoke(new ReviewRequest(ReviewRequestKind.Write));
     }
 
     private void Jump()
     {
-        if (_grid.CurrentRow?.DataBoundItem is not WellRow row) { MessageBox.Show(this, "先在表格里点一口井。", "调整井深"); return; }
+        if (_grid.CurrentRow?.DataBoundItem is not WellRow row) { ShowMessage("先在表格里点一口井。"); return; }
         Requested?.Invoke(new ReviewRequest(ReviewRequestKind.Jump, row.W.Id));
     }
 
@@ -455,7 +453,7 @@ public sealed class ReviewForm : Form
     private void Export()
     {
         string path = ReviewCsv.Write(_all);
-        MessageBox.Show(this, "清单已导出（含旧值、新值、手动修改、不确定原因）：\n" + path, "调整井深");
+        ShowMessage("清单已导出（含旧值、新值、手动修改、不确定原因）：" + path);
     }
 }
 

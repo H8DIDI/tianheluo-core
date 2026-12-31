@@ -70,6 +70,31 @@ if want('hanger'):
     sc.bar((0, 0, -540), (7500, 13000, -540), 500, 120, S3_TRAY)
     snap('confirm', lambda: v3_confirm('预览（还没改模型）', ['可布置的管线 12 根，分成 2 组。', '将布置支吊架 6 个：', '  · U 型吊架 2 层：6 个'], sc))
 
+# ---- 批量连接、排管标高 ----
+if want('edit'):
+    WF, SD = W, D
+    _f = io.open(os.path.join(SRC, 'join-batch', 'script.py'), encoding='utf-8').read()
+    exec(compile('from __future__ import unicode_literals\n' + _f[_f.index('RULES = ['):_f.index('def should_cut')], 'jb', 'exec'), globals())
+    TITLE = '批量连接 / 取消连接'
+    UNJOIN, JOIN = '取消连接', '批量连接相交的构件'
+    ORDER, END_ON, END_OFF = '调整谁剪谁（连接次序）', '墙端、梁端：允许连接', '墙端、梁端：禁止连接'
+    CATS = [(x, 0) for x in ('结构框架（梁）', '结构柱', '建筑柱', '楼板', '墙', '结构基础', '屋顶')]
+    LAST_PATH = os.path.join(OUT, 'join-last.json')
+    plugin_part('join-batch', '# ---- 操作演示 ----', '# ---- 改模型 ----')
+
+    def _press(f):
+        [c for c in f.Controls if c.Text == '开始'][0].PerformClick()
+    snap('join-main', lambda: main_dialog(46, {}, '', lambda m, c, r: ('完成 31 对。没做成 2 对，点右边看原因。不满意就关掉窗口按 Ctrl+Z。', ['a', 'b'])), _press)
+    WIN_POS.clear()
+    snap('join-order', lambda: main_dialog(46, {'mode': 2}, '点「开始」就做，做完窗口还在，可以接着换动作。', None))
+    WIN_POS.clear()
+    lk_sheet('join-clips', CLIPS)
+    TITLE = '排管标高批量调整'
+    plugin_part('duct-elev', 'def _rg(vals)', 'class _Fails')
+    _g = {'TELCO': [{'bot': (2500.0, 2500.0), 'top': (3100.0, 3100.0)}] * 6, 'LV · 线路B': [{'bot': (2100.0, 1950.0), 'top': (2600.0, 2450.0)}] * 3}
+    snap('elev-main', lambda: main_dialog({'bs': '2.5'}, _g))
+    lk_sheet('elev-clips', CLIPS)
+
 # ---- 简单设置窗（rk_form）的参数方案 ----
 if want('rkform'):
     WF, SD = W, D

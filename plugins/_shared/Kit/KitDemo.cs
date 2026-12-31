@@ -98,6 +98,8 @@ internal sealed class DemoBox : Control
     {
         int k = title == null ? -1 : _clips.FindIndex(c => c.Title == title); _held = k >= 0; Wake(); if (k >= 0 && k != _i) Index = k;
     }
+    /// <summary>从现在这段接着轮播。</summary>
+    public void Free() => _held = false;
     /// <summary>鼠标停在 c 上时放 title 这一段。</summary>
     public void Follow(Control c, string title) { c.MouseEnter += (_, _) => Play(title); c.MouseLeave += (_, _) => _held = false; }
     private void Wake() { _seen = Environment.TickCount; if (Visible && !IsDisposed) _timer.Start(); }

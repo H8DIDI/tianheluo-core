@@ -5,6 +5,9 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Compile Include="..\_shared\Kit\*.cs" LinkBase="Kit" />
     <Compile Include="..\_shared\DpiFit.cs" Link="DpiFit.cs" />
   </ItemGroup>
 </Project>

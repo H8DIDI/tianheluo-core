@@ -10,7 +10,7 @@ namespace KaifaTools.MepOpening;
 /// <summary>上半部设置，下半部清单。对话框是模态的，按钮事件里可以直接用 Revit API。</summary>
 internal sealed class OpeningForm : Form
 {
-    private readonly UIDocument _uidoc;
+    private readonly UIDocument? _ui; private UIDocument _uidoc => _ui!;
     private List<HoleRow> _rows = new List<HoleRow>();
     private Options _found = new Options();
     public bool Changed { get; private set; }
@@ -22,18 +22,20 @@ internal sealed class OpeningForm : Form
     private readonly NumericUpDown _clearRound = Num(10, 0, 200), _clearRect = Num(50, 0, 500), _step = Num(10, 1, 100), _merge = Num(0, 0, 2000), _slab = Num(50, 0, 500);
     private readonly DataGridView _grid = new DataGridView();
     private readonly Label _status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly Kit.DemoBox _demo = new Kit.DemoBox(OpenClips.All); private readonly Button _find = Btn("查找");
     private readonly Button _go = Btn("生成"), _csv = Btn("导出清单");
 
     private static string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo", "data", "mep-opening.json");
 
     private static CheckBox Chk(string t, bool on = true) => new CheckBox { Text = t, Checked = on, AutoSize = true, Margin = new Padding(3, 5, 10, 3) };
     private static NumericUpDown Num(int v, int min, int max) => new NumericUpDown { Minimum = min, Maximum = max, Value = v, Width = 62 };
-    private static Button Btn(string t) => new Button { Text = t, AutoSize = true, Height = 30, Padding = new Padding(8, 0, 8, 0), FlatStyle = FlatStyle.System };
+    private static Button Btn(string t) => new Button { Text = t, AutoSize = true, Height = 30, Padding = new Padding(8, 0, 8, 0) };
     private static Label Lab(string t) => new Label { Text = t, AutoSize = true, Margin = new Padding(3, 7, 3, 3) };
 
-    public OpeningForm(UIDocument uidoc)
+    /// <param name="uidoc">出样图时是 null。</param>
+    public OpeningForm(UIDocument? uidoc)
     {
-        _uidoc = uidoc;
+        _ui = uidoc;
         Text = "管线开洞与套管";
         Font = new Font("Microsoft YaHei UI", 9F);
         StartPosition = FormStartPosition.CenterScreen;
@@ -41,17 +43,23 @@ internal sealed class OpeningForm : Form
         ClientSize = new Size(1080, 680); MinimumSize = new Size(860, 480);
 
         _scope.Items.AddRange(new object[] { "选中的管线", "当前视图的管线", "整个模型的管线" });
-        _scope.SelectedIndex = uidoc.Selection.GetElementIds().Count > 0 ? 0 : 1;
+        _scope.SelectedIndex = uidoc?.Selection.GetElementIds().Count > 0 ? 0 : 1;
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(10) };
-        for (int i = 0; i < 4; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(10) };
+        for (int i = 0; i < 1; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        root.Controls.Add(Row(Lab("管线"), _scope, _pipe, _duct, _tray, _conduit, _linkMep));
-        root.Controls.Add(Row(Lab("穿过"), _wall, _floor, _beam, _linkHost));
-        root.Controls.Add(Row(Lab("圆管与套管间隙"), _clearRound, Lab("风管桥架四周间隙"), _clearRect, Lab("洞口取整到"), _step, Lab("净距小于此值合并（0 不合并）"), _merge, Lab("楼板套管高出板面"), _slab, Lab("（毫米）")));
-        var find = Btn("查找");
-        root.Controls.Add(Row(_cut, _sleeve, find));
+        var set = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 1, Margin = Padding.Empty };
+        set.Controls.Add(Row(Lab("管线"), _scope, _pipe, _duct, _tray, _conduit, _linkMep));
+        set.Controls.Add(Row(Lab("穿过"), _wall, _floor, _beam, _linkHost));
+        set.Controls.Add(Row(Lab("圆管与套管间隙"), _clearRound, Lab("风管桥架四周间隙"), _clearRect, Lab("洞口取整到"), _step));
+        set.Controls.Add(Row(Lab("净距小于此值合并（0 不合并）"), _merge, Lab("楼板套管高出板面"), _slab, Lab("（都是毫米）")));
+        var find = _find; find.Margin = new Padding(3, 6, 3, 3);
+        set.Controls.Add(Row(_cut, _sleeve, find, Kit.Look.Link(Kit.HowTo.Button("管线开洞与套管", OpenClips.All))));
+        _demo.Size = new Size(300, 210); _demo.Follow(find, OpenClips.All[0].Title); _demo.Follow(_go, OpenClips.All[1].Title); _demo.Follow(_merge, OpenClips.All[2].Title); _demo.Follow(_sleeve, OpenClips.All[3].Title);
+        var head = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 0, 0, 6) };
+        head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); head.Controls.Add(set, 0, 0); head.Controls.Add(_demo, 1, 0);
+        root.Controls.Add(head);
         find.Click += (_, _) => Find();
 
         _grid.Dock = DockStyle.Fill;
@@ -83,7 +91,16 @@ internal sealed class OpeningForm : Form
         _go.Enabled = _csv.Enabled = false;
         _status.Text = "先点「查找」。查找不改模型，双击清单里的行可以定位。";
         LoadSettings();
-        DpiFit.Apply(this);
+        _grid.CurrentCellDirtyStateChanged += (_, _) => { if (_grid.IsCurrentCellDirty) _grid.CommitEdit(DataGridViewDataErrorContexts.Commit); };
+        _grid.CellValueChanged += (_, _) => Count();
+        Kit.Look.Main(_find); Kit.Look.Apply(this); DpiFit.Apply(this);
+    }
+
+    /// <summary>「生成」按钮上写着勾了几个；有清单时它是主按钮。</summary>
+    private void Count()
+    {
+        int n = _grid.Rows.Cast<DataGridViewRow>().Count(r => r.Cells[0].Value is true); _go.Text = n > 0 ? $"生成 {n} 个" : "生成"; if (_rows.Count == 0) return;
+        Kit.Look.Main(_go); Kit.Look.Plain(_find);
     }
 
     private static FlowLayoutPanel Row(params Control[] c)
@@ -111,7 +128,7 @@ internal sealed class OpeningForm : Form
             Fill();
             _status.Text = s;
         }
-        catch (Exception ex) { MessageBox.Show(this, "查找出错：" + ex.Message, Text); }
+        catch (Exception ex) { _status.Text = "查找出错：" + ex.Message; }
         finally { Cursor = Cursors.Default; }
     }
 
@@ -123,23 +140,21 @@ internal sealed class OpeningForm : Form
             string sleeve = _found.Sleeve ? r.Sleeve : "";
             _grid.Rows.Add(r.Checked, r.Mep, r.Host.Label, r.Host.Level, r.Size, sleeve, (r.CenterZ / 1000).ToString("0.000"), r.Result.Length > 0 ? r.Result : r.Note);
         }
-        _go.Enabled = _csv.Enabled = _rows.Count > 0;
+        _go.Enabled = _csv.Enabled = _rows.Count > 0; Count();
     }
 
     private void Go()
     {
         _grid.EndEdit();
         var now = Read();
-        if (!now.Cut && !now.Sleeve) { MessageBox.Show(this, "「开洞」和「放套管」至少勾一个。", Text); return; }
+        if (!now.Cut && !now.Sleeve) { _status.Text = "「开洞」和「放套管」至少勾一个。"; return; }
         if (JsonSerializer.Serialize(ToDict(now)) != JsonSerializer.Serialize(ToDict(_found)))
         {
-            MessageBox.Show(this, "设置改过了，清单还是旧的。请先重新点「查找」。", Text);
+            Find(); _status.Text = "设置改过了，已经按新设置重新查找，核对后再点「生成」。" + _status.Text;
             return;
         }
         var pick = _rows.Where((_, i) => _grid.Rows[i].Cells[0].Value is true).ToList();
-        if (pick.Count == 0) { MessageBox.Show(this, "清单里没有勾选。", Text); return; }
-        int cut = now.Cut ? pick.Count(r => r.Host.Link is null && !r.Host.Grouped) : 0;
-        if (MessageBox.Show(this, $"将开洞 {cut} 个" + (now.Sleeve ? $"、放套管 {pick.Count} 个" : "") + "。继续吗？", Text, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+        if (pick.Count == 0) { _status.Text = "清单里没有勾选。"; return; }
         Cursor = Cursors.WaitCursor;
         try
         {
@@ -148,9 +163,9 @@ internal sealed class OpeningForm : Form
             foreach (var r in pick) r.Checked = false;
             Fill();
             _go.Enabled = false;            // 模型已经变了，要再做先重新查找
-            _status.Text = msg;
+            _status.Text = msg + "　不满意就关掉窗口按 Ctrl+Z。";
         }
-        catch (Exception ex) { MessageBox.Show(this, "写入出错，模型没有改动：" + ex.Message, Text); }
+        catch (Exception ex) { _status.Text = "写入出错，模型没有改动：" + ex.Message; }
         finally { Cursor = Cursors.Default; }
     }
 
@@ -177,7 +192,7 @@ internal sealed class OpeningForm : Form
                 x.ToString("0.000", CultureInfo.InvariantCulture), y.ToString("0.000", CultureInfo.InvariantCulture), (r.CenterZ / 1000).ToString("0.000", CultureInfo.InvariantCulture), Q(r.Note), Q(r.Result))).Append("\r\n");
         }
         try { File.WriteAllText(d.FileName, sb.ToString(), new UTF8Encoding(true)); _status.Text = "已导出：" + d.FileName; }
-        catch (Exception ex) { MessageBox.Show(this, "写不了文件：" + ex.Message, Text); }
+        catch (Exception ex) { _status.Text = "写不了文件：" + ex.Message; }
     }
 
     // ───────────── 记住设置 ─────────────

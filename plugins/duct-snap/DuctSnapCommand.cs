@@ -72,7 +72,7 @@ internal sealed class DuctSnapHandler : IExternalEventHandler
                     var eid = EidCompat.MakeEid(req.Id);
                     if (doc.GetElement(eid) is null)
                     {
-                        Form.ShowMessage("这根排管已经不在模型里了，请点“重新检查”。");
+                        Form.ShowMessage("这根排管已经不在模型里了，请点「重新检查」。");
                         return;
                     }
                     uidoc.Selection.SetElementIds(new List<ElementId> { eid });
