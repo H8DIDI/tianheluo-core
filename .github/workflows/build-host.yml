@@ -43,6 +43,7 @@ jobs:
           pip install pyflakes
           python -W ignore tests/test_python_plugins.py
           python -W ignore tests/test_ref_ports.py
+          python -W ignore tests/test_model_cleanup.py
 
       # 顺序有要求：彩蛋程序先编，宿主编译时会把它拷进输出目录
       - name: Build Egg

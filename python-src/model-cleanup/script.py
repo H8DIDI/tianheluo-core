@@ -5,6 +5,7 @@ __author__ = "yz"
 __doc__ = ("清理模型里的「垃圾」和常见警告：删除「同一位置有相同实例」的重复图元、按 Revit「清除未使用项」的清单清理未使用的族和类型，"
            "并可批量处理其它警告：已连接但不相交（取消连接）、线稍微偏离轴（摆正）、标记值重复（自动加后缀）、线重叠（删被盖住的短线）、"
            "多个房间/空间在同一区域（删多余的）、房间标记在房间外（移回房间）、房间未闭合（删除），其余警告可选「删除较新的构件」或导出清单。\n"
+           "删不掉的项会跳过并说明原因，其余照常完成。\n"
            "会修改模型：先预览确认，一次 Ctrl+Z 全部撤销。")
 
 # ============================================================
@@ -86,6 +87,49 @@ def newest_to_delete(ids):
     """「删除较新的构件」：一条警告里 id 最大的那个（Revit 里 id 越大越晚建）；少于 2 个不删。"""
     ids = sorted(set(ids))
     return ids[-1] if len(ids) >= 2 else None
+
+
+def bisect_run(items, attempt):
+    """整批提交；Revit 不接受就对半拆开再试，直到找出出问题的那几项。
+    attempt(一批) 成功返回 None，失败（且这一批已完全回滚）返回原因文字。返回 [(项, 原因)]。"""
+    if not items:
+        return []
+    reason = attempt(items)
+    if reason is None:
+        return []
+    if len(items) == 1:
+        return [(items[0], reason)]
+    mid = len(items) // 2
+    return bisect_run(items[:mid], attempt) + bisect_run(items[mid:], attempt)
+
+
+def short_reason(err):
+    """异常文字只留第一行，太长截断（Revit 的异常常带几十行堆栈）。"""
+    lines = [x.strip() for x in ("%s" % (err,)).splitlines() if x.strip()]
+    text = lines[0] if lines else "Revit 没有给出原因"
+    return text if len(text) <= 80 else text[:78] + "…"
+
+
+def failure_lines(failed, limit=8):
+    """[(名称, 原因)] → 结果弹窗里的几行：按原因归组，名称太多只列前几个。"""
+    groups, order = {}, []
+    for name, reason in failed:
+        if reason not in groups:
+            groups[reason] = []
+            order.append(reason)
+        groups[reason].append(name)
+    out, shown = [], 0
+    for reason in order:
+        names = groups[reason]
+        take = names[:max(0, limit - shown)]
+        shown += len(take)
+        if take:
+            more = " 等 %d 项" % len(names) if len(names) > len(take) else ""
+            out.append("· %s%s：%s" % ("、".join(take), more, reason))
+    rest = len(failed) - sum(len(groups[r]) for r in order[:len(out)])
+    if rest > 0:
+        out.append("· 另有 %d 项" % rest)
+    return out
 
 
 def csv_cell(s):
@@ -234,24 +278,136 @@ def find_duplicates(doc, protected):
 
 
 # ---- 写模型 ----
-def delete_elements(doc, elements):
-    """删除一组图元（必须在事务里调用）。整批失败时改为逐个删，删不掉的跳过。"""
-    ids = List[DB.ElementId]()
-    for e in elements:
-        ids.Add(e.Id if hasattr(e, "Id") else e)
-    if ids.Count == 0:
-        return
-    try:
-        doc.Delete(ids)
-        return
-    except Exception:
-        pass
-    for eid in ids:
+# 铁律：删过东西之后，之前拿到的 Element 对象可能已经失效（连 .Id 都不能读，一读就报
+# "The referenced object is not valid"）。所以跨事务只保存 ElementId 和名称，用的时候重新 GetElement。
+def label_of(doc, eid):
+    """给人看的名称：类别 名称 [ID]。必须在删除之前取。"""
+    parts = []
+    e = doc.GetElement(eid)
+    if e is not None:
         try:
-            if doc.GetElement(eid) is not None:
-                doc.Delete(eid)
+            if e.Category is not None:
+                parts.append(e.Category.Name)
         except Exception:
             pass
+        try:
+            parts.append(DB.Element.Name.GetValue(e))
+        except Exception:
+            pass
+    parts.append("[%d]" % eid_int(eid))
+    return " ".join(p for p in parts if p)
+
+
+class _RollBackOnError(DB.IFailuresPreprocessor):
+    """提交时 Revit 报「错误」就回滚这一批（不弹窗、不让 Revit 自动删东西解决）；警告照常保留。"""
+
+    def __init__(self):
+        self.reason = None
+
+    def PreprocessFailures(self, fa):
+        for f in fa.GetFailureMessages():
+            if f.GetSeverity() != DB.FailureSeverity.Warning:
+                self.reason = short_reason(f.GetDescriptionText())
+                return DB.FailureProcessingResult.ProceedWithRollBack
+        return DB.FailureProcessingResult.Continue
+
+
+class Op(object):
+    """一项改动。run(doc) 返回 True=改了、False=不用改；抛异常=这一项跳过。"""
+
+    def __init__(self, name, run):
+        self.name, self.run = name, run
+
+
+def run_ops(doc, title, ops):
+    """执行一批改动（外面要有 TransactionGroup）。返回 (成功数, 不用改的数, [(名称, 原因)])。
+    每一项包在子事务里，单项出错只撤这一项；提交时 Revit 拒绝的，对半拆开找出是哪一项。"""
+    stat = {"ok": 0, "skip": 0}
+    failed = []
+
+    def attempt(batch):
+        ok, skip, bad = 0, 0, []
+        t = DB.Transaction(doc, title)
+        pre = _RollBackOnError()
+        opts = t.GetFailureHandlingOptions()
+        opts.SetFailuresPreprocessor(pre)
+        opts.SetClearAfterRollback(True)
+        opts.SetForcedModalHandling(False)
+        t.SetFailureHandlingOptions(opts)
+        t.Start()
+        try:
+            for op in batch:
+                sub = DB.SubTransaction(doc)
+                sub.Start()
+                try:
+                    changed = op.run(doc)
+                    sub.Commit()
+                    if changed:
+                        ok += 1
+                    else:
+                        skip += 1
+                except Exception as err:
+                    sub.RollBack()
+                    bad.append((op.name, short_reason(err)))
+            status = t.Commit()
+        except Exception as err:
+            if t.HasStarted() and not t.HasEnded():
+                t.RollBack()
+            return pre.reason or short_reason(err)
+        if status != DB.TransactionStatus.Committed:
+            return pre.reason or "Revit 拒绝了这项改动"
+        stat["ok"] += ok
+        stat["skip"] += skip
+        failed.extend(bad)
+        return None
+
+    failed_batches = bisect_run(list(ops), attempt)
+    failed.extend((op.name, reason) for op, reason in failed_batches)
+    return stat["ok"], stat["skip"], failed
+
+
+def run_group(doc, title, work):
+    """把 work() 里的所有事务合并成一步撤销；work 返回 False 表示什么都没改。"""
+    group = DB.TransactionGroup(doc, title)
+    group.Start()
+    try:
+        changed = work()
+    except Exception:
+        group.RollBack()
+        raise
+    if changed:
+        group.Assimilate()
+    else:
+        group.RollBack()
+
+
+def delete_op(doc, eid):
+    def run(d):
+        if d.GetElement(eid) is None:
+            return True        # 已经随别的对象一起删掉了
+        if not DB.DocumentValidation.CanDeleteElement(d, eid):
+            raise Exception("Revit 不允许删除（系统自带或必须保留一个）")
+        d.Delete(eid)
+        return True
+    return Op(label_of(doc, eid), run)
+
+
+def purge_unused(doc, rule_id, skip_cats, first_ids):
+    """清除未使用项：删一批会释放出新的未使用项，最多清 MAX_PURGE_ROUNDS 轮。"""
+    done, failed, bad_ids = 0, [], set()
+    ids = [i for i in first_ids if doc.GetElement(i) is not None]
+    for _round in range(MAX_PURGE_ROUNDS):
+        if not ids:
+            break
+        ops = [delete_op(doc, i) for i in ids]
+        ok, _skip, bad = run_ops(doc, TITLE, ops)
+        done += ok
+        failed.extend(bad)
+        bad_ids.update(eid_int(i) for i in ids if doc.GetElement(i) is not None)
+        if not ok or _round == MAX_PURGE_ROUNDS - 1:
+            break
+        ids = [e.Id for e in find_purgeable(doc, rule_id, skip_cats) if eid_int(e.Id) not in bad_ids]
+    return done, failed
 
 
 def category_summary(elems, limit=6):
@@ -335,51 +491,64 @@ def _line_of(e):
     return None
 
 
+def _live(doc, eid):
+    e = doc.GetElement(eid)
+    if e is None:
+        raise Exception("构件已经不存在")
+    return e
+
+
 def fix_unjoin(doc, warns, stat):
-    done = set()
+    done, ops = set(), []
+
+    def make(ia, ib):
+        def run(d):
+            a, b = _live(d, ia), _live(d, ib)
+            if not DB.JoinGeometryUtils.AreElementsJoined(d, a, b):
+                return False
+            DB.JoinGeometryUtils.UnjoinGeometry(d, a, b)
+            return True
+        return Op(label_of(doc, ia) + " / " + label_of(doc, ib), run)
+
     for w in warns:
         es = [e for e in _elems(doc, w) if _editable(e)]
         for i in range(len(es)):
             for j in range(i + 1, len(es)):
                 a, b = es[i], es[j]
                 k = tuple(sorted((eid_int(a.Id), eid_int(b.Id))))
-                if k in done:
-                    continue
-                done.add(k)
-                try:
-                    if DB.JoinGeometryUtils.AreElementsJoined(doc, a, b):
-                        DB.JoinGeometryUtils.UnjoinGeometry(doc, a, b)
-                        stat["ok"] += 1
-                except Exception:
-                    stat["fail"] += 1
+                if k not in done:
+                    done.add(k)
+                    ops.append(make(a.Id, b.Id))
+    return ops
 
 
 def fix_offaxis(doc, warns, stat):
-    seen = set()
+    seen, ops = set(), []
+
+    def make(eid):
+        def run(d):
+            ln = _line_of(_live(d, eid))
+            if ln is None:
+                return False
+            p0, p1 = ln.GetEndPoint(0), ln.GetEndPoint(1)
+            if abs(p1.Z - p0.Z) > 1e-6 * max(1.0, ln.Length):
+                return False      # 斜线（有高差）不动
+            ang = snap_angle(p1.X - p0.X, p1.Y - p0.Y)
+            if ang == 0.0:
+                return False
+            axis = DB.Line.CreateBound(p0, DB.XYZ(p0.X, p0.Y, p0.Z + 1.0))
+            DB.ElementTransformUtils.RotateElement(d, eid, axis, -ang)
+            return True
+        return Op(label_of(doc, eid), run)
+
     for w in warns:
         for e in _elems(doc, w):
             k = eid_int(e.Id)
             if k in seen or not _editable(e):
                 continue
             seen.add(k)
-            ln = _line_of(e)
-            if ln is None:
-                stat["skip"] += 1
-                continue
-            p0, p1 = ln.GetEndPoint(0), ln.GetEndPoint(1)
-            if abs(p1.Z - p0.Z) > 1e-6 * max(1.0, ln.Length):
-                stat["skip"] += 1     # 斜线（有高差）不动
-                continue
-            d = snap_angle(p1.X - p0.X, p1.Y - p0.Y)
-            if d == 0.0:
-                stat["skip"] += 1
-                continue
-            try:
-                axis = DB.Line.CreateBound(p0, DB.XYZ(p0.X, p0.Y, p0.Z + 1.0))
-                DB.ElementTransformUtils.RotateElement(doc, e.Id, axis, -d)
-                stat["ok"] += 1
-            except Exception:
-                stat["fail"] += 1
+            ops.append(make(e.Id))
+    return ops
 
 
 def _mark_param(e):
@@ -406,7 +575,16 @@ def fix_marks(doc, warns, stat):
             v = p.AsString()
             if v:
                 used.add(v)
-    seen = set()
+    seen, ops = set(), []
+
+    def make(eid, value):
+        def run(d):
+            p = _mark_param(_live(d, eid))
+            if p is None or not p.Set(value):
+                raise Exception("标记改不了")
+            return True
+        return Op(label_of(doc, eid), run)
+
     for w in warns:
         es = sorted(_elems(doc, w), key=lambda e: eid_int(e.Id))
         for e in es[1:]:                 # 最早建的保留原值
@@ -418,15 +596,12 @@ def fix_marks(doc, warns, stat):
             if p is None or not p.AsString():
                 stat["skip"] += 1
                 continue
-            try:
-                p.Set(next_mark(p.AsString(), used))
-                stat["ok"] += 1
-            except Exception:
-                stat["fail"] += 1
+            ops.append(make(e.Id, next_mark(p.AsString(), used)))
+    return ops
 
 
 def fix_lines(doc, warns, stat):
-    gone = set()
+    gone, ops = set(), []
     for w in warns:
         es = [e for e in _elems(doc, w) if _editable(e) and eid_int(e.Id) not in gone]
         pairs = []
@@ -453,52 +628,46 @@ def fix_lines(doc, warns, stat):
         if victim is None:
             stat["skip"] += 1
             continue
-        try:
-            doc.Delete(victim.Id)
-            gone.add(eid_int(victim.Id))
-            stat["ok"] += 1
-        except Exception:
-            stat["fail"] += 1
+        gone.add(eid_int(victim.Id))
+        ops.append(delete_op(doc, victim.Id))
+    return ops
 
 
 def _is_spatial(e):
     return isinstance(e, DB.SpatialElement)
 
 
+def _delete_ops(doc, ids):
+    seen, ops = set(), []
+    for i in ids:
+        k = eid_int(i)
+        if k not in seen:
+            seen.add(k)
+            ops.append(delete_op(doc, i))
+    return ops
+
+
 def fix_room_multi(doc, warns, stat):
-    gone = set()
+    ids = []
     for w in warns:
         rooms = sorted([e for e in _elems(doc, w, True) if _is_spatial(e) and not e.Pinned], key=lambda e: eid_int(e.Id))
-        for r in rooms[1:]:
-            k = eid_int(r.Id)
-            if k in gone:
-                continue
-            try:
-                doc.Delete(r.Id)
-                gone.add(k)
-                stat["ok"] += 1
-            except Exception:
-                stat["fail"] += 1
+        ids.extend(r.Id for r in rooms[1:])
+    return _delete_ops(doc, ids)
 
 
 def fix_room_open(doc, warns, stat):
-    gone = set()
+    ids = []
     for w in warns:
-        for r in _elems(doc, w):
-            k = eid_int(r.Id)
-            if k in gone or not _is_spatial(r) or r.Pinned:
-                continue
-            try:
-                doc.Delete(r.Id)
-                gone.add(k)
-                stat["ok"] += 1
-            except Exception:
-                stat["fail"] += 1
+        ids.extend(r.Id for r in _elems(doc, w) if _is_spatial(r) and not r.Pinned)
+    return _delete_ops(doc, ids)
 
 
 def fix_tags(doc, warns, stat):
-    for w in warns:
-        for t in _elems(doc, w):
+    ops = []
+
+    def make(eid):
+        def run(d):
+            t = _live(d, eid)
             room = None
             for attr in ("Room", "Space", "Area"):
                 try:
@@ -507,32 +676,35 @@ def fix_tags(doc, warns, stat):
                         break
                 except Exception:
                     room = None
-            if room is None or not _editable(t):
+            if room is None:
+                return False
+            rp = room.Location.Point
+            tp = t.Location.Point
+            DB.ElementTransformUtils.MoveElement(d, eid, DB.XYZ(rp.X - tp.X, rp.Y - tp.Y, 0))
+            return True
+        return Op(label_of(doc, eid), run)
+
+    for w in warns:
+        for t in _elems(doc, w):
+            if _editable(t):
+                ops.append(make(t.Id))
+            else:
                 stat["skip"] += 1
-                continue
-            try:
-                rp = room.Location.Point
-                tp = t.Location.Point
-                DB.ElementTransformUtils.MoveElement(doc, t.Id, DB.XYZ(rp.X - tp.X, rp.Y - tp.Y, 0))
-                stat["ok"] += 1
-            except Exception:
-                stat["fail"] += 1
+    return ops
 
 
 def fix_other(doc, warns, stat, protected):
-    gone = set()
+    gone, ids = set(), []
+    hosts = hosted_counts(doc)      # 删墙会连带删掉墙上的门窗：带依附的一律不自动删
     for w in warns:
         es = [e for e in _elems(doc, w) if _editable(e, protected) and not isinstance(e, DB.View)]
         k = newest_to_delete([eid_int(e.Id) for e in es])
-        if k is None or k in gone:
+        if k is None or k in gone or hosts.get(k, 0) > 0:
             stat["skip"] += 1
             continue
-        try:
-            doc.Delete(thl_make_eid(k))
-            gone.add(k)
-            stat["ok"] += 1
-        except Exception:
-            stat["fail"] += 1
+        gone.add(k)
+        ids.append(thl_make_eid(k))
+    return _delete_ops(doc, ids)
 
 
 FIXERS = {"unjoin": fix_unjoin, "offaxis": fix_offaxis, "mark": fix_marks, "lines": fix_lines,
@@ -605,28 +777,48 @@ def handle_warnings(doc):
     protected = category_ids(PROTECTED_CATEGORIES)
     before = len(list(doc.GetWarnings()))
     stats = {}
+
+    def work():
+        changed = 0
+        for k in chosen:
+            st = {"ok": 0, "skip": 0, "failed": []}
+            if k in FIXERS:
+                ops = FIXERS[k](doc, groups[k], st)
+            else:
+                ops = fix_other(doc, groups[k], st, protected)
+            ok, skip, bad = run_ops(doc, TITLE + "：处理警告", ops)
+            st["ok"], st["skip"], st["failed"] = ok, st["skip"] + skip, bad
+            stats[k] = st
+            changed += ok
+        return changed > 0
+
     try:
-        with revit.Transaction(TITLE + "：处理警告"):
-            for k in chosen:
-                st = {"ok": 0, "skip": 0, "fail": 0}
-                if k in FIXERS:
-                    FIXERS[k](doc, groups[k], st)
-                else:
-                    fix_other(doc, groups[k], st, protected)
-                stats[k] = st
+        run_group(doc, TITLE + "：处理警告", work)
     except Exception as err:
         forms.alert("处理没有完成，本次改动已全部撤销：\n{}".format(err), title=TITLE)
         return
     after = len(list(doc.GetWarnings()))
     out = ["处理完成：", ""]
+    failed = []
     for k in chosen:
-        st = stats.get(k, {})
+        st = stats[k]
         name = KIND_NAME.get(k, k[1][:40] if isinstance(k, tuple) else k)
-        out.append("· {}：处理 {} 处{}{}".format(name, st.get("ok", 0),
-                                              "，跳过 {}".format(st["skip"]) if st.get("skip") else "",
-                                              "，失败 {}".format(st["fail"]) if st.get("fail") else ""))
-    out += ["", "警告数量：{} → {}".format(before, after), "如需恢复，按 Ctrl+Z 即可撤销本次全部操作。"]
+        failed.extend(st["failed"])
+        out.append("· {}：处理 {} 处{}{}".format(name, st["ok"],
+                                              "，跳过 {}".format(st["skip"]) if st["skip"] else "",
+                                              "，失败 {}".format(len(st["failed"])) if st["failed"] else ""))
+    out += ["", "警告数量：{} → {}".format(before, after)]
+    out += report_failed(failed)
+    out.append("如需恢复，按 Ctrl+Z 即可撤销本次全部操作。")
     forms.alert("\n".join(out), title=TITLE)
+
+
+def report_failed(failed):
+    if not failed:
+        return []
+    for name, reason in failed:           # 完整清单进插件日志
+        print("没处理成：%s：%s" % (name, reason))
+    return ["", "以下 {} 项没处理成，已原样保留：".format(len(failed))] + failure_lines(failed) + [""]
 
 
 # ============================================================ 主流程
@@ -671,43 +863,37 @@ def cleanup(doc, mode):
     if not forms.alert("\n".join(lines), title="确认清理", yes=True, no=True):
         return
 
+    # 删任何东西之前先把 ID 取出来，之后不再碰上面的 Element 对象
     dup_ids = [e.Id for e in dup_elems]
-    purge_ids = []
+    purge_ids = [e.Id for e in purgeable]
+    counts = {"dup": 0, "purge": 0}
+    failed = []
+
+    def work():
+        if dup_ids:
+            ok, _skip, bad = run_ops(doc, TITLE, [delete_op(doc, i) for i in dup_ids])
+            counts["dup"] = ok
+            failed.extend(bad)
+        if do_purge:
+            ok, bad = purge_unused(doc, rule_id, skip_cats, purge_ids)
+            counts["purge"] = ok
+            failed.extend(bad)
+        return counts["dup"] + counts["purge"] > 0
+
     try:
-        with revit.Transaction(TITLE):
-            if do_dups:
-                delete_elements(doc, dup_elems)
-            if do_purge:
-                targets = purgeable if purgeable else find_purgeable(doc, rule_id, skip_cats)
-                rounds = 0
-                while targets and rounds < MAX_PURGE_ROUNDS:
-                    rounds += 1
-                    purge_ids.extend(t.Id for t in targets)
-                    delete_elements(doc, targets)
-                    if not any(doc.GetElement(t.Id) is None for t in targets):
-                        break
-                    targets = find_purgeable(doc, rule_id, skip_cats)
+        run_group(doc, TITLE, work)
     except Exception as err:
         forms.alert("清理没有完成，本次改动已全部撤销：\n{}".format(err), title=TITLE)
         return
 
-    seen, purge_unique = set(), []
-    for i in purge_ids:
-        if eid_int(i) not in seen:
-            seen.add(eid_int(i))
-            purge_unique.append(i)
-    dup_gone = sum(1 for i in dup_ids if doc.GetElement(i) is None)
-    purge_gone = sum(1 for i in purge_unique if doc.GetElement(i) is None)
     warn_after = len(list(doc.GetWarnings()))
     result = ["清理完成："]
     if do_dups:
-        result.append("· 已删除重复图元 {} 个".format(dup_gone))
+        result.append("· 已删除重复图元 {} 个".format(counts["dup"]))
     if do_purge:
-        result.append("· 已清除未使用的族和类型 {} 个".format(purge_gone))
+        result.append("· 已清除未使用的族和类型 {} 个".format(counts["purge"]))
     result.append("· 警告数量：{} → {}".format(warn_before, warn_after))
-    kept = (len(dup_ids) - dup_gone) + (len(purge_unique) - purge_gone)
-    if kept:
-        result.append("\n有 {} 个对象删不掉（可能被别人占用或被引用），已保留在模型里。".format(kept))
+    result += report_failed(failed)
     result.append("\n如需恢复，按 Ctrl+Z 即可撤销本次全部操作。")
     forms.alert("\n".join(result), title=TITLE)
 

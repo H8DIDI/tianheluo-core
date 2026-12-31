@@ -762,6 +762,16 @@ check("cleanup 偏离轴", abs(sa(1, math.tan(math.radians(0.5))) - math.radians
 ct = ns["contained"]
 check("cleanup 线包含", ct((0, 0), (10, 0), (2, 0), (5, 0)) and not ct((0, 0), (10, 0), (2, 0.1), (5, 0)) and not ct((0, 0), (10, 0), (8, 0), (12, 0)))
 check("cleanup 删较新", ns["newest_to_delete"]([5, 3, 9]) == 9 and ns["newest_to_delete"]([5]) is None)
+tries = []
+def _attempt(batch):
+    tries.append(list(batch))
+    return "删不掉" if 6 in batch else None
+bad = ns["bisect_run"](list(range(10)), _attempt)
+ok = sorted(x for b in tries if 6 not in b for x in b)
+check("cleanup 对半定位", bad == [(6, "删不掉")] and ok == [0, 1, 2, 3, 4, 5, 7, 8, 9] and ns["bisect_run"]([], _attempt) == [], (bad, ok))
+check("cleanup 原因首行", ns["short_reason"]("甲\n  at X") == "甲" and len(ns["short_reason"]("x" * 200)) == 79)
+fl = ns["failure_lines"]([("a%d" % i, "原因1") for i in range(10)] + [("b", "原因2")], 8)
+check("cleanup 失败清单", len(fl) == 2 and "等 10 项" in fl[0] and fl[1] == "· 另有 1 项", fl)
 
 # 打印：纸张识别与匹配（_shared/print_core.py 的纯函数部分）
 _pc = (SRC / "_shared" / "print_core.py").read_text(encoding="utf-8").split("# ------------------------------------------------------------------ Revit 部分")[0]
