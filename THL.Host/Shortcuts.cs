@@ -179,45 +179,63 @@ public static class Shortcuts
         var live = service?.GetMethod("applyShortcutChanges");
         if (load == null || save == null || live == null) return No($"类 {helper != null}/{service != null}，方法 {load != null}/{save != null}/{live != null}");
 
-        helper!.GetMethod("LoadCommands", Type.EmptyTypes)?.Invoke(null, null);
-        if (load.Invoke(null, null) is not System.Collections.IDictionary items) return No("读不到命令表");
-        // LoadShortcuts 只给「已经有键」的命令（实测 2025：202 条，没有我们的按钮）；
-        // 全部命令在 Commands 里，把我们的按钮从那里补进表。不能整张换成 Commands。
-        if (helper.GetProperty("Commands")?.GetValue(null) is System.Collections.IDictionary all)
-            foreach (var b in buttons)
-            {
-                var tail = "%" + b.CommandId.Split('%').Last();
-                bool Ours(object k) => k is string id && id.EndsWith(tail, StringComparison.Ordinal);
-                if (items.Keys.Cast<object>().Any(Ours)) continue;
-                if (all.Keys.Cast<object>().FirstOrDefault(Ours) is { } key) items[key] = all[key];
-            }
-        var table = new Dictionary<string, List<string>>();
-        System.Collections.IList? KeysOf(object? item) => item?.GetType().GetProperty("Shortcuts")?.GetValue(item) as System.Collections.IList;
-        foreach (System.Collections.DictionaryEntry e in items)
-            if (e.Key is string id && KeysOf(e.Value) is { } keys) table[id] = keys.Cast<string>().ToList();
-        // Revit 自带几十条默认键；表里看不到它们说明没读全，宁可不写，免得把默认键冲掉
-        int native = table.Count(p => p.Key.StartsWith("ID_", StringComparison.Ordinal) && p.Value.Count > 0);
-        if (native < 20) return No($"命令表 {table.Count} 条，自带键只有 {native} 条");
-
-        var user = UserFile(year);
-        var saved = File.Exists(user) ? XDocument.Load(user).Root : null;
-        var cfg = Store.LoadConfig();
-        var changed = Merge(table, buttons, saved, cfg.CommandIds, cfg.ShortcutDone, log, add: !cfg.NoShortcuts);
-        if (changed.Count > 0)
+        // 2018~2023 把内置默认键表缓存在这个字段里，而 applyShortcutChanges 会把传进去的条目里已经绑定的键删掉：
+        // 缓存用一次就空了，再读就缺默认键。所以每次用之前、用完之后都清掉，让 Revit 重新读一份（2024 起没有这个缓存）。
+        var cache = helper!.GetField("mPredefinedShortcuts", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        void Fresh() => cache?.SetValue(null, null);
+        try
         {
-            if (saved != null && !File.Exists(user + ".thl-bak")) File.Copy(user, user + ".thl-bak");
-            foreach (var id in changed)
+            Fresh();
+            helper.GetMethod("LoadCommands", Type.EmptyTypes)?.Invoke(null, null);
+            Fresh();
+            if (load.Invoke(null, null) is not System.Collections.IDictionary items) return No("读不到命令表");
+            // LoadShortcuts 只给「已经有键」的命令（实测 2025：202 条，没有我们的按钮）；
+            // 全部命令在 Commands 里，把我们的按钮从那里补进表。不能整张换成 Commands。
+            if (helper.GetProperty("Commands")?.GetValue(null) is System.Collections.IDictionary all)
+                foreach (var b in buttons)
+                {
+                    var tail = "%" + b.CommandId.Split('%').Last();
+                    bool Ours(object k) => k is string id && id.EndsWith(tail, StringComparison.Ordinal);
+                    if (items.Keys.Cast<object>().Any(Ours)) continue;
+                    if (all.Keys.Cast<object>().FirstOrDefault(Ours) is { } key) items[key] = all[key];
+                }
+            // 从内置表新读的条目没有名字和位置，存进文件前从命令表补上（和 Revit 自己的做法一样）
+            if (cache != null && helper.GetProperty("Commands")?.GetValue(null) is System.Collections.IDictionary named)
+                foreach (System.Collections.DictionaryEntry e in items)
+                    if (e.Value != null && named[e.Key] is { } from)
+                        foreach (var name in new[] { "CommandName", "CommandPaths" })
+                            if (e.Value.GetType().GetProperty(name) is { } prop && string.IsNullOrEmpty(prop.GetValue(e.Value) as string))
+                                prop.SetValue(e.Value, prop.GetValue(from));
+            var table = new Dictionary<string, List<string>>();
+            System.Collections.IList? KeysOf(object? item) => item?.GetType().GetProperty("Shortcuts")?.GetValue(item) as System.Collections.IList;
+            foreach (System.Collections.DictionaryEntry e in items)
+                if (e.Key is string id && KeysOf(e.Value) is { } keys) table[id] = keys.Cast<string>().ToList();
+            // Revit 自带几十条默认键；表里看不到它们说明没读全，宁可不写，免得把默认键冲掉
+            int native = table.Count(p => p.Key.StartsWith("ID_", StringComparison.Ordinal) && p.Value.Count > 0);
+            if (native < 20) return No($"命令表 {table.Count} 条，自带键只有 {native} 条");
+
+            var user = UserFile(year);
+            var saved = File.Exists(user) ? XDocument.Load(user).Root : null;
+            var cfg = Store.LoadConfig();
+            var changed = Merge(table, buttons, saved, cfg.CommandIds, cfg.ShortcutDone, log, add: !cfg.NoShortcuts);
+            if (changed.Count > 0)
             {
-                var keys = KeysOf(items[id])!;
-                keys.Clear();
-                foreach (var k in table[id]) keys.Add(k);
+                if (saved != null && !File.Exists(user + ".thl-bak")) File.Copy(user, user + ".thl-bak");
+                foreach (var id in changed)
+                {
+                    var keys = KeysOf(items[id])!;
+                    keys.Clear();
+                    foreach (var k in table[id]) keys.Add(k);
+                }
+                save.Invoke(null, new object?[] { items.Values });      // 先存再生效：生效那一步会改动这张表
+                live.Invoke(null, new object[] { items });
+                if (cache != null) service!.GetMethod("addHardCodedShortcuts", Type.EmptyTypes)?.Invoke(null, null);
             }
-            save.Invoke(null, new object?[] { items.Values });
-            live.Invoke(null, new object[] { items });
+            Store.SaveConfig(cfg);
+            log?.Invoke($"快捷键：Revit 命令表 {table.Count} 条，自带键 {native} 条，新设 {changed.Count} 个。");
+            return true;
         }
-        Store.SaveConfig(cfg);
-        log?.Invoke($"快捷键：Revit 命令表 {table.Count} 条，新设 {changed.Count} 个。");
-        return true;
+        finally { Fresh(); }
     }
 
     /// <summary>读写 Revit 的快捷键文件。用户从没改过快捷键时没有这个文件，从 Revit 自带的完整默认表复制一份再加；
