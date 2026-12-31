@@ -71,6 +71,17 @@ BOOKS = {
 INTERVALS = [0, 1, 2, 4, 7, 15, 30]
 
 
+def combo_line(n):
+    """连着认识 n 个时给一句鼓励。"""
+    if n >= 20:
+        return "连对 %d 个，今天状态爆棚" % n
+    if n >= 10:
+        return "连对 %d 个，停不下来了" % n
+    if n >= 3:
+        return "连对 %d 个" % n
+    return ""
+
+
 def card_key(book, word):
     return book + "|" + word
 
@@ -157,21 +168,21 @@ XAML = """
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="280" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" FontSize="13">
-  <Border x:Name="card" Background="#E61E2026" CornerRadius="10" Padding="12,8" BorderBrush="#3A3D46" BorderThickness="1">
+  <Border x:Name="card" Background="#F7FFFFFF" CornerRadius="10" Padding="12,8" BorderBrush="#D8DDE5" BorderThickness="1">
     <StackPanel>
       <DockPanel x:Name="header" Background="Transparent">
-        <Button x:Name="btn_close" DockPanel.Dock="Right" Content="✕" Width="22" Background="Transparent" Foreground="#9AA0A6" BorderThickness="0"/>
-        <Button x:Name="btn_menu" DockPanel.Dock="Right" Content="⋯" Width="22" Background="Transparent" Foreground="#9AA0A6" BorderThickness="0"/>
-        <TextBlock x:Name="book_name" Foreground="#9AA0A6" FontSize="11" VerticalAlignment="Center"/>
+        <Button x:Name="btn_close" DockPanel.Dock="Right" Content="✕" Width="22" Background="Transparent" Foreground="#5F6B7A" BorderThickness="0"/>
+        <Button x:Name="btn_menu" DockPanel.Dock="Right" Content="⋯" Width="22" Background="Transparent" Foreground="#5F6B7A" BorderThickness="0"/>
+        <TextBlock x:Name="book_name" Foreground="#5F6B7A" FontSize="11" VerticalAlignment="Center"/>
       </DockPanel>
-      <TextBlock x:Name="word" FontSize="22" FontWeight="Bold" Foreground="#F0F0F0" TextWrapping="Wrap" Margin="0,6,0,2" Cursor="Hand"/>
-      <TextBlock x:Name="meaning" FontSize="15" Foreground="#7FD1AE" TextWrapping="Wrap" Text="点单词看释义"/>
+      <TextBlock x:Name="word" FontSize="22" FontWeight="Bold" Foreground="#1D232B" TextWrapping="Wrap" Margin="0,6,0,2" Cursor="Hand"/>
+      <TextBlock x:Name="meaning" FontSize="15" Foreground="#006EDC" TextWrapping="Wrap" Text="点单词看释义"/>
       <StackPanel x:Name="actions" Orientation="Horizontal" Margin="0,8,0,0">
         <Button x:Name="btn_yes" Content="认识" Padding="10,2" Margin="0,0,6,0"/>
         <Button x:Name="btn_no" Content="不认识" Padding="10,2" Margin="0,0,6,0"/>
         <Button x:Name="btn_say" Content="🔊" Padding="6,2"/>
       </StackPanel>
-      <TextBlock x:Name="stat" Foreground="#6B7078" FontSize="11" Margin="0,6,0,0"/>
+      <TextBlock x:Name="stat" Foreground="#5F6B7A" FontSize="11" Margin="0,6,0,0"/>
     </StackPanel>
   </Border>
 </Window>"""
@@ -186,6 +197,7 @@ class WordWin(forms.WPFWindow):
         self.data.setdefault("book", "BIM 与 Revit")
         self.data.setdefault("auto", 0)
         self.cur, self.revealed, self.after_fail = None, False, False
+        self.run = 0
         self.voice = None
         wa = SystemParameters.WorkArea
         pos = self.data.get("pos")
@@ -249,7 +261,7 @@ class WordWin(forms.WPFWindow):
         self.revealed = True
         self.meaning.Text = self.cur[1]
         self.meaning.Foreground = System.Windows.Media.SolidColorBrush(
-            System.Windows.Media.ColorConverter.ConvertFromString("#7FD1AE"))
+            System.Windows.Media.ColorConverter.ConvertFromString("#006EDC"))
 
     def answer(self, known):
         if self.cur is None:
@@ -265,12 +277,16 @@ class WordWin(forms.WPFWindow):
             self.data["new_day"] = {today: n + 1}
         self.data["cards"][k] = review(self.data["cards"].get(k, {}), known, datetime.date.today())
         panel_save(KEY, self.data)
+        self.run = self.run + 1 if known else 0
         if not known:
             self.reveal()
             self.after_fail = True
             self.stat.Text = "记住它，点任意按钮继续"
             return
         self.next_word()
+        cheer = combo_line(self.run)
+        if cheer:
+            self.stat.Text = cheer + " · " + self.stat.Text
 
     def say(self):
         if self.cur is None:

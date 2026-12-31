@@ -84,6 +84,16 @@ def due_ids(last, settings, now):
     return out
 
 
+def streak_days(stats, today):
+    """到今天为止连续几天完成过提醒；今天还没做就从昨天算起。"""
+    import datetime
+    day = today if stats.get(today.isoformat()) else today - datetime.timedelta(days=1)
+    n = 0
+    while stats.get(day.isoformat()):
+        n, day = n + 1, day - datetime.timedelta(days=1)
+    return n
+
+
 def mmss(sec):
     sec = max(0, int(sec))
     return "%d:%02d" % (sec // 60, sec % 60)
@@ -113,20 +123,20 @@ PANEL_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="工位操 · 久坐提醒" Width="330" SizeToContent="Height" ResizeMode="CanMinimize"
-        Background="#1E1F24" Foreground="#E6E6E6" FontSize="13" ShowInTaskbar="False">
+        Background="#FFFFFF" Foreground="#1D232B" FontSize="13" ShowInTaskbar="False">
   <StackPanel Margin="14">
-    <TextBlock Text="到点在右下角弹卡片，跟着做完点「完成」。" Foreground="#9AA0A6" Margin="0,0,0,8" TextWrapping="Wrap"/>
+    <TextBlock Text="到点在右下角弹卡片，跟着做完点「完成」。" Foreground="#5F6B7A" Margin="0,0,0,8" TextWrapping="Wrap"/>
     <Grid x:Name="rows"/>
     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
       <TextBlock Text="不打扰时段" VerticalAlignment="Center" Width="80"/>
-      <TextBox x:Name="quiet" Width="200" Background="#2A2C33" Foreground="#E6E6E6" BorderBrush="#3A3D46"/>
+      <TextBox x:Name="quiet" Width="200" Background="#F5F7FA" Foreground="#1D232B" BorderBrush="#D8DDE5"/>
     </StackPanel>
-    <TextBlock x:Name="today" Margin="0,10,0,0" Foreground="#7FD1AE" TextWrapping="Wrap"/>
+    <TextBlock x:Name="today" Margin="0,10,0,0" Foreground="#006EDC" TextWrapping="Wrap"/>
     <StackPanel Orientation="Horizontal" Margin="0,10,0,0" HorizontalAlignment="Right">
       <Button x:Name="btn_now" Content="现在来一组肩颈" Padding="10,4" Margin="0,0,8,0"/>
       <Button x:Name="btn_pause" Content="暂停全部" Padding="10,4"/>
     </StackPanel>
-    <TextBlock x:Name="status" Margin="0,8,0,0" Foreground="#E8A13A" TextWrapping="Wrap"/>
+    <TextBlock x:Name="status" Margin="0,8,0,0" Foreground="#D9650A" TextWrapping="Wrap"/>
   </StackPanel>
 </Window>"""
 
@@ -134,13 +144,13 @@ TOAST_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="320" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
-        Topmost="True" ShowActivated="False" Background="#24262D" Foreground="#F0F0F0" FontSize="13"
-        BorderBrush="#4C8DF6" BorderThickness="0,3,0,0">
+        Topmost="True" ShowActivated="False" Background="#F5F7FA" Foreground="#1D232B" FontSize="13"
+        BorderBrush="#006EDC" BorderThickness="0,3,0,0">
   <StackPanel Margin="16,12">
     <TextBlock x:Name="title" FontSize="16" FontWeight="Bold"/>
     <TextBlock x:Name="step" Margin="0,10,0,4" TextWrapping="Wrap" FontSize="14"/>
-    <TextBlock x:Name="count" FontSize="28" Foreground="#4C8DF6" HorizontalAlignment="Center"/>
-    <ProgressBar x:Name="bar" Height="4" Margin="0,6,0,10" Foreground="#4C8DF6" Background="#33363F" BorderThickness="0"/>
+    <TextBlock x:Name="count" FontSize="28" Foreground="#006EDC" HorizontalAlignment="Center"/>
+    <ProgressBar x:Name="bar" Height="4" Margin="0,6,0,10" Foreground="#006EDC" Background="#D8DDE5" BorderThickness="0"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
       <Button x:Name="btn_done" Content="完成" Padding="12,3" Margin="0,0,6,0"/>
       <Button x:Name="btn_snooze" Content="5 分钟后" Padding="12,3" Margin="0,0,6,0"/>
@@ -316,7 +326,8 @@ class Panel(forms.WPFWindow):
     def refresh_today(self):
         d = self.stats.get(self.today_key(), {})
         parts = ["%s %d" % (NAMES[k], d[k]) for k in NAMES if d.get(k)]
-        self.today.Text = "今天完成：" + ("、".join(parts) if parts else "还没有，加油")
+        n = streak_days(self.stats, datetime.date.today())
+        self.today.Text = "今天完成：" + ("、".join(parts) if parts else "还没有，加油") + (("\n已经连续打卡 %d 天" % n) if n >= 2 else "")
 
     def tick(self, s, e):
         now = time.time()

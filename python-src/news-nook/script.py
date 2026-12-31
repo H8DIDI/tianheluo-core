@@ -206,7 +206,7 @@ XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="摸鱼资讯（Esc 一键藏起）" Width="860" Height="540" MinWidth="560" MinHeight="320"
-        Background="#1E1F24" Foreground="#E6E6E6" FontSize="13" ShowInTaskbar="False">
+        Background="#FFFFFF" Foreground="#1D232B" FontSize="13" ShowInTaskbar="False">
   <Grid Margin="8">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="170"/>
@@ -217,8 +217,8 @@ XAML = """
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <ListBox x:Name="feeds" Grid.Column="0" Background="#24262D" Foreground="#E6E6E6" BorderThickness="0"/>
-    <ListBox x:Name="items" Grid.Column="1" Margin="6,0" Background="#24262D" Foreground="#E6E6E6" BorderThickness="0"
+    <ListBox x:Name="feeds" Grid.Column="0" Background="#F5F7FA" Foreground="#1D232B" BorderThickness="0"/>
+    <ListBox x:Name="items" Grid.Column="1" Margin="6,0" Background="#F5F7FA" Foreground="#1D232B" BorderThickness="0"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
     <DockPanel Grid.Column="2">
       <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
@@ -229,10 +229,10 @@ XAML = """
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="10,0,4,0">
           <TextBlock x:Name="title" FontSize="17" FontWeight="Bold" TextWrapping="Wrap"/>
-          <TextBlock x:Name="meta" Foreground="#9AA0A6" Margin="0,4,0,8"/>
-          <TextBlock x:Name="summary" Foreground="#7FD1AE" TextWrapping="Wrap" Margin="0,0,0,10"/>
+          <TextBlock x:Name="meta" Foreground="#5F6B7A" Margin="0,4,0,8"/>
+          <TextBlock x:Name="summary" Foreground="#006EDC" TextWrapping="Wrap" Margin="0,0,0,10"/>
           <TextBox x:Name="content" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0"
-                   Background="Transparent" Foreground="#D0D0D0"/>
+                   Background="Transparent" Foreground="#1D232B"/>
         </StackPanel>
       </ScrollViewer>
     </DockPanel>
@@ -241,7 +241,7 @@ XAML = """
       <Button x:Name="btn_unread" DockPanel.Dock="Right" Content="只看未读" Padding="10,3" Margin="6,0,0,0"/>
       <Button x:Name="btn_del" DockPanel.Dock="Right" Content="删除订阅" Padding="10,3" Margin="6,0,0,0"/>
       <Button x:Name="btn_add" DockPanel.Dock="Right" Content="添加订阅" Padding="10,3" Margin="6,0,0,0"/>
-      <TextBlock x:Name="status" Foreground="#9AA0A6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="status" Foreground="#5F6B7A" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
   </Grid>
 </Window>"""

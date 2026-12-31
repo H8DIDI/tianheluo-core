@@ -39,6 +39,22 @@ def mood(keys, clicks, idle_sec):
     return "awake"
 
 
+def combo(count, last_at, now, n, gap=1.5):
+    """连续敲击数：两次敲击间隔超过 gap 秒就从头数。"""
+    return (count if now - last_at <= gap else 0) + n
+
+
+def combo_line(before, after):
+    for m, text in ((200, "连击 200！键盘冒烟了"), (100, "连击 100！手速惊人"), (50, "连击 50！")):
+        if before < m <= after:
+            return text
+    return ""
+
+
+PET_LINES = ["喵～", "再摸一下嘛", "呼噜呼噜", "别摸了，快画图", "喵？收工了吗"]
+SIZES = (("小", 0.75), ("中", 1.0), ("大", 1.35))
+
+
 def milestone_hit(before, after):
     """计数从 before 涨到 after，跨过了哪个里程碑（没有返回 None）。"""
     for m in MILESTONES:
@@ -91,7 +107,7 @@ CAT_XAML = """
         Width="190" Height="190" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False">
   <Canvas x:Name="root" Width="190" Height="190">
-    <Border x:Name="bubble" Canvas.Left="6" Canvas.Top="0" Background="#F7F7F2" CornerRadius="8" Padding="8,3"
+    <Border x:Name="bubble" Canvas.Left="6" Canvas.Top="0" Background="#FFFFFF" CornerRadius="8" Padding="8,3"
             Visibility="Collapsed" BorderBrush="#555" BorderThickness="1">
       <TextBlock x:Name="bubble_text" FontSize="12" Foreground="#333"/>
     </Border>
@@ -103,8 +119,8 @@ CAT_XAML = """
     <!-- 耳朵 -->
     <Polygon Points="52,62 60,28 82,52" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3" StrokeLineJoin="Round"/>
     <Polygon Points="146,62 138,28 116,52" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3" StrokeLineJoin="Round"/>
-    <Polygon Points="60,52 63,38 72,50" Fill="#F4B8C4"/>
-    <Polygon Points="138,52 135,38 126,50" Fill="#F4B8C4"/>
+    <Polygon Points="60,52 63,38 72,50" Fill="#F6C9A4"/>
+    <Polygon Points="138,52 135,38 126,50" Fill="#F6C9A4"/>
     <!-- 头 -->
     <Ellipse Canvas.Left="44" Canvas.Top="40" Width="110" Height="80" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3"/>
     <!-- 眼睛 -->
@@ -115,21 +131,21 @@ CAT_XAML = """
     <Path x:Name="sleep_l" Data="M70,76 Q77,82 84,76" Stroke="#3B3B3B" StrokeThickness="2.5" Visibility="Collapsed"/>
     <Path x:Name="sleep_r" Data="M114,76 Q121,82 128,76" Stroke="#3B3B3B" StrokeThickness="2.5" Visibility="Collapsed"/>
     <!-- 鼻子嘴巴腮红 -->
-    <Polygon Points="96,86 102,86 99,90" Fill="#E98AA0"/>
+    <Polygon Points="96,86 102,86 99,90" Fill="#D9650A"/>
     <Path Data="M92,93 Q96,98 99,92 Q102,98 106,93" Stroke="#3B3B3B" StrokeThickness="2" Fill="Transparent"/>
-    <Ellipse Canvas.Left="60" Canvas.Top="86" Width="12" Height="7" Fill="#F7C9D2"/>
-    <Ellipse Canvas.Left="126" Canvas.Top="86" Width="12" Height="7" Fill="#F7C9D2"/>
-    <TextBlock x:Name="zzz" Canvas.Left="140" Canvas.Top="30" Text="z Z" FontSize="16" FontWeight="Bold" Foreground="#6B7BD6" Visibility="Collapsed"/>
+    <Ellipse Canvas.Left="60" Canvas.Top="86" Width="12" Height="7" Fill="#FBE0CB"/>
+    <Ellipse Canvas.Left="126" Canvas.Top="86" Width="12" Height="7" Fill="#FBE0CB"/>
+    <TextBlock x:Name="zzz" Canvas.Left="140" Canvas.Top="30" Text="z Z" FontSize="16" FontWeight="Bold" Foreground="#006EDC" Visibility="Collapsed"/>
     <!-- 桌子：左边键盘，右边鼠标 -->
-    <Rectangle Canvas.Left="4" Canvas.Top="150" Width="182" Height="36" RadiusX="6" RadiusY="6" Fill="#8A6A4F"/>
-    <Rectangle Canvas.Left="18" Canvas.Top="156" Width="78" Height="18" RadiusX="3" RadiusY="3" Fill="#2F3440"/>
-    <Path Data="M24,161 H90 M24,166 H90" Stroke="#5A6272" StrokeThickness="2" StrokeDashArray="1.5 1.5"/>
-    <Ellipse Canvas.Left="128" Canvas.Top="154" Width="20" Height="26" Fill="#2F3440"/>
+    <Rectangle Canvas.Left="4" Canvas.Top="150" Width="182" Height="36" RadiusX="6" RadiusY="6" Fill="#D8DDE5"/>
+    <Rectangle Canvas.Left="18" Canvas.Top="156" Width="78" Height="18" RadiusX="3" RadiusY="3" Fill="#5F6B7A"/>
+    <Path Data="M24,161 H90 M24,166 H90" Stroke="#D8DDE5" StrokeThickness="2" StrokeDashArray="1.5 1.5"/>
+    <Ellipse Canvas.Left="128" Canvas.Top="154" Width="20" Height="26" Fill="#5F6B7A"/>
     <!-- 爪子：抬起/拍下两种位置，靠 Canvas.Top 切换 -->
     <Ellipse x:Name="paw_l" Canvas.Left="50" Canvas.Top="134" Width="28" Height="20" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3"/>
     <Ellipse x:Name="paw_r" Canvas.Left="124" Canvas.Top="134" Width="28" Height="20" Fill="#FAFAFA" Stroke="#3B3B3B" StrokeThickness="3"/>
     <TextBlock x:Name="counter" Canvas.Left="10" Canvas.Top="170" Width="170" TextAlignment="Center"
-               FontSize="11" Foreground="#F3E6D6"/>
+               FontSize="11" Foreground="#1D232B"/>
   </Canvas>
 </Window>"""
 
@@ -154,7 +170,10 @@ class Cat(forms.WPFWindow):
         self.paw_l_t = self.paw_r_t = 0
         self.bubble_t = 0
         self.dirty = 0
-        self.MouseLeftButtonDown += panel_safe(lambda s, e: self.DragMove(), None)
+        self.combo, self.combo_at, self.pets = 0, 0.0, 0
+        self.size = 1.0
+        self.resize(self.data.get("size", 1.0))
+        self.MouseLeftButtonDown += panel_safe(self.on_press, None)
         self.LocationChanged += panel_safe(self.remember_pos, None)
         menu = ContextMenu()
         for text, fn in (("今天的统计", self.show_stats), ("让它睡觉 / 叫醒", self.toggle_sleep), ("关闭工位猫", self.quit)):
@@ -162,6 +181,15 @@ class Cat(forms.WPFWindow):
             mi.Header = text
             mi.Click += panel_safe(fn, None)
             menu.Items.Add(mi)
+        for label, k in SIZES:
+            mi = MenuItem()
+            mi.Header = "大小：" + label
+            mi.Click += panel_safe((lambda v: lambda s, e: self.resize(v))(k), None)
+            menu.Items.Insert(menu.Items.Count - 1, mi)
+        help_item = MenuItem()
+        help_item.Header = "怎么玩"
+        help_item.Click += panel_safe(lambda s, e: self.say("点一下摸摸它，按住能拖走\n打字越快，连击越高"), None)
+        menu.Items.Insert(0, help_item)
         self.ContextMenu = menu
         self.forced_sleep = False
         self.timer = DispatcherTimer()
@@ -198,6 +226,11 @@ class Cat(forms.WPFWindow):
         if nk:
             self.keys += nk
             self.paw_l_t = now
+            last = self.combo if now - self.combo_at <= 1.5 else 0
+            self.combo, self.combo_at = combo(self.combo, self.combo_at, now, nk), now
+            cheer = combo_line(last, self.combo)
+            if cheer:
+                self.say(cheer)
         if nb:
             self.clicks += nb
             self.paw_r_t = now
@@ -227,7 +260,7 @@ class Cat(forms.WPFWindow):
             mp = Control.MousePosition
             try:
                 src = self.PointFromScreen(System.Windows.Point(mp.X, mp.Y))
-                mx, my = src.X, src.Y
+                mx, my = src.X / self.size, src.Y / self.size
             except Exception:
                 mx, my = 99.0, 300.0
             for pupil, cx in ((self.pupil_l, 77.0), (self.pupil_r, 121.0)):
@@ -246,6 +279,21 @@ class Cat(forms.WPFWindow):
         self.bubble_text.Text = text
         self.bubble.Visibility = System.Windows.Visibility.Visible
         self.bubble_t = time.time()
+
+    def resize(self, k):
+        self.size = float(k)
+        self.root.LayoutTransform = System.Windows.Media.ScaleTransform(self.size, self.size)
+        self.Width = self.Height = 190 * self.size
+        self.data["size"] = self.size
+
+    def on_press(self, s, e):
+        before = (self.Left, self.Top)
+        self.DragMove()                       # 松开鼠标才返回
+        if (self.Left, self.Top) == before:   # 没拖动就是在摸它
+            self.say(PET_LINES[self.pets % len(PET_LINES)])
+            self.pets += 1
+            self.forced_sleep = False
+            self.last_input = time.time()
 
     def render_counter(self):
         self.counter.Text = "键 %d · 点 %d" % (self.keys, self.clicks)

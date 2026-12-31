@@ -218,6 +218,9 @@ check("pulse 跨午夜", ns["in_quiet"](30, q) and ns["in_quiet"](1400, q))
 check("pulse 提肛 20 步", len(ns["steps_for"]("kegel")) == 20)
 check("pulse mmss", ns["mmss"](125) == "2:05" and ns["mmss"](-3) == "0:00")
 
+check("pulse 连续打卡", ns["streak_days"]({"2026-12-16": {"a": 1}, "2026-12-17": {"a": 1}}, _dt.date(2026, 12, 18)) == 2
+      and ns["streak_days"]({}, _dt.date(2026, 12, 18)) == 0)
+
 ns = load("desk-cat")
 dx, dy = ns["pupil_offset"](0, 0, 400, 0)
 check("cat 瞳孔最多 3", abs(dx - 3.0) < 1e-9 and dy == 0)
@@ -225,8 +228,12 @@ check("cat 按住只算一次", ns["edges"]({1, 2}, {1, 2, 3}) == 1 and ns["edge
 check("cat 睡觉", ns["mood"](0, 0, 31 * 60) == "sleep" and ns["mood"](10, 0, 5) == "awake")
 check("cat 里程碑", ns["milestone_hit"](99, 101) == 100 and ns["milestone_hit"](101, 102) is None)
 
+check("cat 连击", ns["combo"](5, 10.0, 11.0, 2) == 7 and ns["combo"](5, 10.0, 20.0, 1) == 1)
+check("cat 连击提示只在跨过时出", ns["combo_line"](49, 51) != "" and ns["combo_line"](51, 52) == "")
+
 ns = load("task-hud")
 td = _dt.date(2026, 12, 18)   # 周五
+check("hud 今天做完", ns["done_today"]([{"done": True, "touched": "2026-12-18"}, {"done": True, "touched": "2026-12-17"}, {"touched": "2026-12-18"}], td) == 1)
 check("hud 剩几天", ns["due_status"]("2026-12-21", td) == ("剩 3 天", "ok"))
 check("hud 今天", ns["due_status"]("2026-12-18", td)[1] == "today")
 check("hud 逾期", ns["due_status"]("2026-12-15", td) == ("逾期 3 天", "late"))
@@ -269,6 +276,7 @@ check("snap 裁到屏幕", ns["clamp_rect"](-10, -10, 100, 100, 0, 0, 50, 50) ==
 check("snap 屏幕外为空", ns["clamp_rect"](100, 100, 200, 200, 0, 0, 50, 50) is None)
 
 ns = load("word-float")
+check("word 连对鼓励", ns["combo_line"](2) == "" and "3" in ns["combo_line"](3))
 c = ns["review"]({}, True, td)
 check("word 答对进一盒", c["box"] == 1 and c["due"] == "2026-12-19")
 c = ns["review"]({"box": 4}, False, td)

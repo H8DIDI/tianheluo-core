@@ -61,6 +61,10 @@ def debt_days(tasks, today):
     return n
 
 
+def done_today(tasks, today):
+    return len([t for t in tasks if t.get("done") and t.get("touched") == today.isoformat()])
+
+
 def stale_tasks(tasks, today):
     return [t for t in tasks if not t.get("done") and not t.get("void")
             and (today - parse_day(t.get("touched") or t["due"])).days >= STALE_DAYS]
@@ -114,23 +118,23 @@ XAML = """
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="300" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" FontSize="13">
-  <Border Background="#E61E2026" CornerRadius="10" Padding="12,8" BorderBrush="#3A3D46" BorderThickness="1">
+  <Border Background="#F7FFFFFF" CornerRadius="10" Padding="12,8" BorderBrush="#D8DDE5" BorderThickness="1">
     <StackPanel>
       <DockPanel x:Name="header" Background="Transparent">
-        <Button x:Name="btn_close" DockPanel.Dock="Right" Content="✕" Width="22" Background="Transparent" Foreground="#9AA0A6" BorderThickness="0"/>
-        <Button x:Name="btn_fold" DockPanel.Dock="Right" Content="—" Width="22" Background="Transparent" Foreground="#9AA0A6" BorderThickness="0"/>
-        <TextBlock x:Name="head" Foreground="#E6E6E6" FontWeight="Bold" VerticalAlignment="Center"/>
+        <Button x:Name="btn_close" DockPanel.Dock="Right" Content="✕" Width="22" Background="Transparent" Foreground="#5F6B7A" BorderThickness="0"/>
+        <Button x:Name="btn_fold" DockPanel.Dock="Right" Content="—" Width="22" Background="Transparent" Foreground="#5F6B7A" BorderThickness="0"/>
+        <TextBlock x:Name="head" Foreground="#1D232B" FontWeight="Bold" VerticalAlignment="Center"/>
       </DockPanel>
       <StackPanel x:Name="body">
-        <Border Background="#2A2C33" CornerRadius="8" Padding="8,6" Margin="0,8,0,8">
+        <Border Background="#F5F7FA" CornerRadius="8" Padding="8,6" Margin="0,8,0,8">
           <DockPanel>
             <TextBlock x:Name="avatar" DockPanel.Dock="Left" FontSize="22" Margin="0,0,8,0" VerticalAlignment="Center"/>
-            <TextBlock x:Name="line" Foreground="#E6E6E6" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <TextBlock x:Name="line" Foreground="#1D232B" TextWrapping="Wrap" VerticalAlignment="Center"/>
           </DockPanel>
         </Border>
         <StackPanel x:Name="list"/>
         <StackPanel x:Name="stale_box" Visibility="Collapsed" Margin="0,6,0,0">
-          <TextBlock x:Name="stale_text" Foreground="#E8A13A" TextWrapping="Wrap"/>
+          <TextBlock x:Name="stale_text" Foreground="#D9650A" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
             <Button x:Name="btn_keep" Content="继续做" Padding="8,2" Margin="0,0,6,0"/>
             <Button x:Name="btn_void" Content="作废" Padding="8,2"/>
@@ -138,18 +142,18 @@ XAML = """
         </StackPanel>
         <DockPanel Margin="0,8,0,0">
           <ComboBox x:Name="due_pick" DockPanel.Dock="Right" Width="70" Margin="6,0,0,0"/>
-          <TextBox x:Name="input" Background="#2A2C33" Foreground="#E6E6E6" BorderBrush="#3A3D46" Padding="4,2"/>
+          <TextBox x:Name="input" Background="#F5F7FA" Foreground="#1D232B" BorderBrush="#D8DDE5" Padding="4,2"/>
         </DockPanel>
         <DockPanel Margin="0,6,0,0">
           <ComboBox x:Name="persona" DockPanel.Dock="Right" Width="90"/>
-          <TextBlock x:Name="debt" Foreground="#9AA0A6" VerticalAlignment="Center"/>
+          <TextBlock x:Name="debt" Foreground="#5F6B7A" VerticalAlignment="Center"/>
         </DockPanel>
       </StackPanel>
     </StackPanel>
   </Border>
 </Window>"""
 
-LEVEL_COLOR = {"ok": "#7FD1AE", "today": "#E8A13A", "late": "#F06A6A"}
+LEVEL_COLOR = {"ok": "#5F6B7A", "today": "#006EDC", "late": "#D9650A"}
 AVATAR = {"毒舌监理": "😼", "温柔前辈": "😊", "静音": "📝"}
 
 
@@ -252,7 +256,7 @@ class Hud(forms.WPFWindow):
             rm.Width = 20
             rm.Background = Brushes.Transparent
             rm.BorderThickness = Thickness(0)
-            rm.Foreground = brush("#6B7078")
+            rm.Foreground = brush("#5F6B7A")
             rm.ToolTip = "删除"
             rm.Click += panel_safe(self.make_remove(t), self.err)
             DockPanel.SetDock(rm, Dock.Right)
@@ -262,7 +266,7 @@ class Hud(forms.WPFWindow):
             st.VerticalAlignment = System.Windows.VerticalAlignment.Center
             if t.get("done"):
                 st.Text = "已完成"
-                st.Foreground = brush("#6B7078")
+                st.Foreground = brush("#5F6B7A")
             else:
                 open_n += 1
                 txt, lv = due_status(t["due"], today)
@@ -272,7 +276,7 @@ class Hud(forms.WPFWindow):
             row.Children.Add(st)
             cb = CheckBox()
             cb.IsChecked = bool(t.get("done"))
-            cb.Foreground = brush("#6B7078" if t.get("done") else "#E6E6E6")
+            cb.Foreground = brush("#5F6B7A" if t.get("done") else "#1D232B")
             tb = TextBlock()
             tb.Text = t["text"]
             tb.TextWrapping = System.Windows.TextWrapping.Wrap
@@ -285,12 +289,13 @@ class Hud(forms.WPFWindow):
         if not tasks:
             empty = TextBlock()
             empty.Text = "清单是空的。在下面输入事项，回车添加。"
-            empty.Foreground = brush("#6B7078")
+            empty.Foreground = brush("#5F6B7A")
             empty.TextWrapping = System.Windows.TextWrapping.Wrap
             self.list.Children.Add(empty)
         d = debt_days(self.live(), today)
-        self.debt.Text = ("拖延债 %d 天" % d) if d else "没有拖延债"
-        self.debt.Foreground = brush("#F06A6A" if d else "#7FD1AE")
+        n = done_today(self.data["tasks"], today)
+        self.debt.Text = (("拖延债 %d 天" % d) if d else "没有拖延债") + ((" · 今天做完 %d 件" % n) if n else "")
+        self.debt.Foreground = brush("#D9650A" if d else "#006EDC")
         self.head.Text = "待办 %d 条" % open_n if open_n else "待办 · 全部完成"
 
     def on_key(self, s, e):
