@@ -161,9 +161,16 @@ clr.AddReference('RevitAPI')
 clr.AddReference('PresentationFramework')
 clr.AddReference('PresentationCore')
 clr.AddReference('WindowsBase')
-from pyrevit import revit, DB, forms
+clr.AddReference('System.Windows.Forms')
+clr.AddReference('System.Drawing')
+from pyrevit import revit, DB, forms, script
+import json
+import System.Windows.Forms as WF
+import System.Drawing as SD
 
 # @include _shared/compat.py
+# @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/web_viewer.py
 # @include _shared/wv_mesh.py
 # @include _shared/qr_core.py
@@ -198,24 +205,106 @@ def local_ips():
     return out
 
 
-def pick_view(doc):
-    v = doc.ActiveView
-    if isinstance(v, DB.View3D) and not v.IsTemplate:
-        return v
-    views = [x for x in DB.FilteredElementCollector(doc).OfClass(DB.View3D) if not x.IsTemplate and not x.IsPerspective]
-    if not views:
-        forms.alert("工程里没有三维视图，先建一个三维视图再分享模型。", title=TITLE)
-        return None
-    names = sorted(x.Name for x in views)
-    got = forms.SelectFromList.show(names, title="当前不是三维视图，选一个三维视图分享", multiselect=False)
-    if not got:
-        return None
-    return [x for x in views if x.Name == got][0]
+def _cfg():
+    return script.get_universal_data_file("lan-view", "json")
+
+
+def _clip_share(s, t):
+    s.Frame(s.Ink, 26, 26, 110, 90)
+    s.Text(u'Revit', 81, 64, s.Ink, 12)
+    s.Button(u'开始分享', 44, 124, 76, 0.2 < t < 0.35)
+    if t > 0.45:
+        s.Frame(s.Blue, 190, 28, 54, 100)
+        for i in range(3):
+            s.Box(s.Ink, 200 + i * 14, 52, 8, 8)
+            s.Box(s.Ink, 200, 52 + i * 14, 8, 8)
+        s.Text(u'扫码', 217, 108, s.Blue, 11)
+    s.Done(t)
+
+
+def ask(doc):
+    """一个窗口选好：分享哪个三维视图、要不要带一个文件夹。返回 (视图或 None, 文件夹或 None)；取消返回 None。"""
+    try:
+        with io.open(_cfg(), "r", encoding="utf-8") as fp:
+            st = json.load(fp)
+    except Exception:
+        st = {}
+    views = sorted((x for x in DB.FilteredElementCollector(doc).OfClass(DB.View3D) if not x.IsTemplate and not x.IsPerspective),
+                   key=lambda x: x.Name)
+    f = WF.Form()
+    f.Text = TITLE
+    f.Font = SD.Font("Microsoft YaHei UI", 9.0)
+    f.StartPosition = WF.FormStartPosition.CenterScreen
+    f.FormBorderStyle = WF.FormBorderStyle.FixedDialog
+    f.MaximizeBox = f.MinimizeBox = False
+    f.ClientSize = SD.Size(520, 196)
+
+    def ctl(cls, x, y, w, h, text=None):
+        c = cls()
+        if text is not None:
+            c.Text = text
+        c.Location = SD.Point(x, y)
+        c.Size = SD.Size(w, h)
+        f.Controls.Add(c)
+        return c
+
+    ctl(WF.Label, 14, 10, 492, 36, "手机和这台电脑连同一个 WiFi，扫码就能看。第一次弹 Windows 防火墙提示时选「允许」。")
+    cm = ctl(WF.CheckBox, 14, 54, 120, 24, "分享模型")
+    cv = ctl(WF.ComboBox, 140, 55, 366, 24)
+    cv.DropDownStyle = WF.ComboBoxStyle.DropDownList
+    for v in views:
+        cv.Items.Add(v.Name)
+    act = doc.ActiveView
+    cur = [i for i, v in enumerate(views) if v.Id == act.Id] or [i for i, v in enumerate(views) if v.Name in ("{三维}", "{3D}")]
+    if views:
+        cv.SelectedIndex = cur[0] if cur else 0
+    cm.Checked = bool(views) and st.get("model", True)
+    cm.Enabled = bool(views)
+    cf = ctl(WF.CheckBox, 14, 90, 120, 24, "分享文件夹")
+    tf = ctl(WF.TextBox, 140, 91, 280, 24, st.get("folder") or "")
+    tf.ReadOnly = True
+    bf = ctl(WF.Button, 426, 89, 80, 27, "选一个")
+    cf.Checked = bool(st.get("share_folder")) and os.path.isdir(tf.Text)
+    msg = ctl(WF.Label, 14, 122, 492, 22, "" if views else "工程里没有三维视图，只能分享文件夹。")
+    ok = ctl(WF.Button, 396, 150, 110, 34, "开始分享")
+    got = []
+
+    def choose(s, e):
+        d = WF.FolderBrowserDialog()
+        d.SelectedPath = tf.Text
+        if d.ShowDialog() == WF.DialogResult.OK:
+            tf.Text = d.SelectedPath
+            cf.Checked = True
+
+    def run(s, e):
+        if cf.Checked and not os.path.isdir(tf.Text):
+            choose(s, e)
+            if not os.path.isdir(tf.Text):
+                return
+        if not cm.Checked and not cf.Checked:
+            msg.Text = "模型和文件夹至少勾一个。"
+            return
+        got.append((views[cv.SelectedIndex] if cm.Checked else None, tf.Text if cf.Checked else None))
+        try:
+            with io.open(_cfg(), "w", encoding="utf-8") as fp:
+                fp.write("%s" % json.dumps({"model": bool(cm.Checked), "share_folder": bool(cf.Checked), "folder": tf.Text}, ensure_ascii=False))
+        except Exception:
+            pass
+        f.Close()
+
+    bf.Click += choose
+    ok.Click += run
+    lk_help(f, TITLE, [lk_clip(u'扫码看模型', u'点「开始分享」出二维码，手机扫一下就能转着看；关掉小窗就停止。', _clip_share)], 14, 152, 78, 28)
+    f.AcceptButton = ok
+    lk_apply(f, ok)
+    ff_fit(f)
+    f.ShowDialog()
+    return got[0] if got else None
 
 
 def export_model(doc, view, title, path):
     els = list(DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
-    ex = Exporter(doc, view, 600000)
+    ex = Exporter(doc, view, 1500000)
     with forms.ProgressBar(title="正在准备模型网页…", cancellable=True) as pb:
         for i, e in enumerate(els):
             if pb.cancelled:
@@ -486,20 +575,14 @@ def main():
     if panel_existing(PANEL_KEY):
         return
     doc = revit.doc
-    what = forms.CommandSwitchWindow.show(
-        ["分享当前三维视图的模型 + 一个文件夹", "只分享模型", "只分享一个文件夹（出图 PDF、照片…）", "取消"],
-        message="手机和这台电脑要连同一个 WiFi / 内网。第一次会弹 Windows 防火墙提示，选「允许」（专用网络）。")
-    if not what or what == "取消":
+    got = ask(doc)
+    if got is None:
         return
-    want_model = not what.startswith("只分享一个")
-    want_folder = not what.startswith("只分享模型")
+    view, folder = got
     model_path = None
     title = doc.Title
     note = []
-    if want_model:
-        view = pick_view(doc)
-        if view is None:
-            return
+    if view is not None:
         try:
             proj = doc.ProjectInformation.Name or ""
         except Exception:
@@ -512,15 +595,9 @@ def main():
             return
         note.append("模型：%d 个构件（%s）" % (len(ex.elems), human_bytes(os.path.getsize(model_path))))
         if ex.truncated:
-            note.append("模型太大，只放了前 60 万个三角面；可用剖面框缩小范围。")
-    folder = None
-    if want_folder:
-        folder = forms.pick_folder(title="选一个要分享的文件夹（对方只能看和下载，不能改）")
-        if not folder:
-            if not model_path:
-                return
-        else:
-            note.append("文件夹：%s" % folder)
+            note.append("模型太大，只放了前 150 万个三角面；可用剖面框缩小范围。")
+    if folder:
+        note.append("文件夹：%s" % folder)
     ip = pick_ip(local_ips())
     if not ip:
         forms.alert("这台电脑没连上局域网（找不到 192.168 / 10.x 这类地址）。", title=TITLE)

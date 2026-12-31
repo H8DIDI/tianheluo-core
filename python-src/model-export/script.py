@@ -194,11 +194,11 @@ import System.Windows.Forms as WF
 import System.Drawing as SD
 
 TITLE = "IFC 与三维格式批量导出"
-BUDGETS = [(500000, "标准（每个视图最多 50 万个三角面）"), (2000000, "精细（最多 200 万个，较慢）"), (150000, "草图（最多 15 万个）")]
+BUDGETS = [(2000000, "高精度（默认，每个视图最多 200 万个三角面）"), (500000, "标准（最多 50 万个，快一些）"), (150000, "草图（最多 15 万个）")]
 SCALES = [(1.0, "米"), (1000.0, "毫米"), (100.0, "厘米")]
 DEF = {"ifc": True, "glb": False, "obj": False, "stl": False, "fbx": False, "sat": False, "step": False, "ver": "IFC2x3CV2",
        "ifc_view": True, "ifc_qty": True, "ifc_pset": True, "ifc_split": False, "ifc_shared": True,
-       "budget": 500000, "scale": 1.0, "yup": True, "per": True, "view_name": "", "folder": ""}
+       "budget": 2000000, "scale": 1.0, "yup": True, "per": True, "view_name": "", "folder": ""}
 
 
 def _store():
@@ -212,6 +212,8 @@ def load_state():
             d.update(json.load(f))
     except Exception:
         pass
+    if d.get("hq") != 1:        # 旧版记下的是标准精度，换成高精度一次
+        d["budget"], d["hq"] = 2000000, 1
     return d
 
 
@@ -259,6 +261,7 @@ def export_ifc(doc, folder, name, view, st):
     if st["ifc_view"] and view is not None:
         o.FilterViewId = view.Id
         o.AddOption("VisibleElementsOfCurrentView", "true")
+    o.AddOption("TessellationLevelOfDetail", "1")          # 曲面按最高精度
     ps = "true" if st["ifc_pset"] else "false"
     o.AddOption("ExportInternalRevitPropertySets", ps)
     o.AddOption("ExportIFCCommonPropertySets", ps)
@@ -292,9 +295,12 @@ def native_export(doc, folder, name, view, kind):
     return name + {"FBX": ".fbx", "SAT": ".sat", "STEP": ".stp"}[kind]
 
 
-def mesh_of(doc, view, budget):
+def mesh_of(doc, view, budget, note=None):
     ex = Exporter(doc, view, budget)
-    for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType():
+    els = list(DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
+    for i, e in enumerate(els):
+        if note and i % 100 == 0:
+            note("正在读模型 %d / %d" % (i, len(els)))
         try:
             ex.add(e)
         except Exception:
@@ -311,13 +317,15 @@ def put(path, data):
         f.write(data)
 
 
-def export_view(doc, folder, name, view, st, log, bad):
+def export_view(doc, folder, name, view, st, log, bad, note=None):
     """一个视图导出全部选中的格式；一种格式失败不影响其它。"""
     ex = None
     for kind in FORMATS:
         if not st.get(kind.lower()) or (kind == "STEP" and not hasattr(DB, "STEPExportOptions")):
             continue
         t0 = time.time()
+        if note:
+            note("正在写 %s" % kind)
         try:
             if kind == "IFC":
                 fn = export_ifc(doc, folder, name, view, st)
@@ -327,7 +335,7 @@ def export_view(doc, folder, name, view, st, log, bad):
                 fn = native_export(doc, folder, name, view, kind)
             else:
                 if ex is None:
-                    ex = mesh_of(doc, view, int(st["budget"]))
+                    ex = mesh_of(doc, view, int(st["budget"]), note)
                     if ex.truncated:
                         bad.append("%s：三角面到上限，GLB/OBJ/STL 只含一部分构件，请换「精细」或用剖面框缩小范围" % name)
                 fn = name + "." + kind.lower()
@@ -367,17 +375,17 @@ def result(log, bad, folder):
     return "\r\n".join(msg)
 
 
-def export_views(doc, names, by, st, folder, log, bad, step):
+def export_views(doc, names, by, st, folder, log, bad, step, note=None):
     title = doc.Title[:-4] if doc.Title.lower().endswith(".rvt") else doc.Title
     outs = out_names(title, names)
     for i, n in enumerate(names):
         if not step(i, len(names), n):
             bad.append("已停止，后面 %d 个视图没有导出" % (len(names) - i))
             return
-        export_view(doc, folder, outs[i], by[n], st, log, bad)
+        export_view(doc, folder, outs[i], by[n], st, log, bad, note)
 
 
-def export_files(app, files, st, folder, log, bad, step):
+def export_files(app, files, st, folder, log, bad, step, note=None):
     opened = set((x.PathName or "").lower() for x in app.Documents)
     outs = out_names("", [os.path.splitext(os.path.basename(p))[0] for p in files])
     outs = [n.lstrip("_") for n in outs]
@@ -400,7 +408,7 @@ def export_files(app, files, st, folder, log, bad, step):
             if v is None and st.get("view_name"):
                 bad.append("%s：没有叫「%s」的三维视图，已跳过" % (nm, st["view_name"]))
                 continue
-            export_view(fdoc, folder, outs[i], v, st, log, bad)
+            export_view(fdoc, folder, outs[i], v, st, log, bad, note)
         except Exception as ex:
             bad.append("%s：打不开或导出失败（%s）" % (nm, ("%s" % ex).split("\n")[0][:140]))
         finally:
@@ -535,11 +543,28 @@ def main():
         remember()
         ask_settings(st)
 
-    def step(i, n, name):
-        bar.Maximum = max(1, n)
-        bar.Value = min(i, bar.Maximum)
-        out.Text = "正在导出 %d / %d：%s" % (i + 1, n, name)
+    now = {"at": "", "done": 0, "t0": 0.0}
+
+    def paint(doing):
+        sec = int(time.time() - now["t0"])
+        out.Text = "%s\r\n%s\r\n\r\n已用时 %d 分 %02d 秒。大模型的某一步可能要几分钟，这时窗口暂时不动是正常的，没有卡死。" % (
+            now["at"], doing, sec // 60, sec % 60)
+        out.Refresh()
         WF.Application.DoEvents()
+
+    def note(doing):
+        if doing.startswith("正在写"):
+            bar.Value = min(now["done"], bar.Maximum)
+            now["done"] += 1
+        paint(doing)
+
+    def step(i, n, name):
+        kinds = max(1, len([k for k in FORMATS if st.get(k.lower())]))
+        bar.Maximum = max(1, n * kinds)
+        now["done"] = i * kinds
+        bar.Value = min(now["done"], bar.Maximum)
+        now["at"] = "正在导出 %d / %d：%s" % (i + 1, n, name)
+        paint("准备中…")
         return not stop[0]
 
     def run(s, e):
@@ -558,11 +583,12 @@ def main():
             c.Enabled = False
         openb.Visible = False
         close.Text = "停止"
+        now["t0"] = time.time()
         try:
             if r2.Checked:
-                export_files(doc.Application, [files[i] for i in picked], st, tf.Text, log, bad, step)
+                export_files(doc.Application, [files[i] for i in picked], st, tf.Text, log, bad, step, note)
             else:
-                export_views(doc, names, by, st, tf.Text, log, bad, step)
+                export_views(doc, names, by, st, tf.Text, log, bad, step, note)
             bar.Value = bar.Maximum
         except Exception as ex:
             bad.append("出错了：%s" % ex)

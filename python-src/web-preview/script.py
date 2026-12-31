@@ -184,6 +184,7 @@ class Exporter(object):
         self.opts = DB.Options()
         self.opts.View = view
         self.opts.ComputeReferences = False
+        self.lod = 0.8          # 曲面细分精度 0~1，默认按高精度
 
     def _cat(self, name):
         i = self.cat_ix.get(name)
@@ -249,7 +250,7 @@ class Exporter(object):
                     continue
                 for f in g.Faces:
                     try:
-                        m = f.Triangulate(0.3)
+                        m = f.Triangulate(self.lod)
                     except Exception:
                         continue
                     if m is not None:
@@ -286,7 +287,7 @@ class Exporter(object):
             self.elems.append([thl_eid(e.Id), ci, fam, _level_name(self.doc, e), _p(e, "ALL_MODEL_MARK")])
 
 
-SIZES = [("标准：适合发手机", 600000), ("精细：文件较大", 1500000), ("草图：几秒就好", 200000)]
+SIZES = [("高精度（默认）", 1500000), ("标准：文件小一些，适合发手机", 600000), ("草图：几秒就好", 200000)]
 
 
 def export(doc, view, budget, path, progress):
@@ -386,7 +387,7 @@ def main():
     cs.DropDownStyle = WF.ComboBoxStyle.DropDownList
     for t, _ in SIZES:
         cs.Items.Add(t)
-    size = st.get("size", 0)
+    size = st.get("quality", 0)
     cs.SelectedIndex = size if size in (0, 1, 2) else 0
     ctl(WF.Label, 14, 122, 70, 22, "保存到")
     tf = ctl(WF.TextBox, 90, 119, 330, 24, folder[0])
@@ -409,7 +410,7 @@ def main():
     def progress(i, n):
         bar.Maximum = max(1, n)
         bar.Value = min(i, bar.Maximum)
-        msg.Text = "正在导出 %d / %d…" % (i, n)
+        msg.Text = "正在导出 %d / %d（模型大要几分钟，进度条会一直走）" % (i, n)
         WF.Application.DoEvents()
 
     def run(s, e):
@@ -427,7 +428,7 @@ def main():
             again.Visible = True
             try:
                 with io.open(store, "w", encoding="utf-8") as fp:
-                    fp.write("%s" % json.dumps({"folder": tf.Text, "size": cs.SelectedIndex, "open": bool(ck.Checked)}, ensure_ascii=False))
+                    fp.write("%s" % json.dumps({"folder": tf.Text, "quality": cs.SelectedIndex, "open": bool(ck.Checked)}, ensure_ascii=False))
             except Exception:
                 pass
             if ck.Checked:

@@ -140,6 +140,7 @@ class Exporter(object):
         self.opts = DB.Options()
         self.opts.View = view
         self.opts.ComputeReferences = False
+        self.lod = 0.8          # 曲面细分精度 0~1，默认按高精度
 
     def _cat(self, name):
         i = self.cat_ix.get(name)
@@ -205,7 +206,7 @@ class Exporter(object):
                     continue
                 for f in g.Faces:
                     try:
-                        m = f.Triangulate(0.3)
+                        m = f.Triangulate(self.lod)
                     except Exception:
                         continue
                     if m is not None:
