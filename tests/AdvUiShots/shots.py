@@ -44,7 +44,7 @@ def frag(name):
         exec(compile(f.read(), name, 'exec'), globals())
 
 
-for n in ('form_fit', 'scene3d', 'view3d', 'settings_ui', 'family_slot'):
+for n in ('form_fit', 'look', 'scene3d', 'view3d', 'settings_ui', 'family_slot'):
     frag(n)
 
 fails = []

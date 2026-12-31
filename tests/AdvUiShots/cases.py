@@ -187,3 +187,69 @@ if want('ask'):
     snap('ask-remember', lambda: rk_ask('ask-test', '构件贴面落位', '已选 3 个构件。', [
         ('mode', '往哪边贴', 'combo', '向上贴', ['向下落', '向上贴']), ('gap', '离开面的距离（毫米）', 'text', '0'), ('far', '最多移动（毫米，0 = 不限）', 'text', '0'),
         ('mark', '备注（不沿用）', 'text', ''), ('beam', '也贴到梁', 'check', True)], {'gap': (0, 100), 'far': (0, 100)}, '下一步', ('mark',)))
+
+
+# ---- look.py：样式、演示动画、先出窗口再读数据 ----
+def _lk_align(s, t):
+    k = s.Ease(t, 0.62, 0.8)
+    for v in (30, 58, 80):
+        y = v + (58 - v) * k
+        s.Pipe(s.Blue if t > 0.4 else s.Gray, 7, 30, y, 180, y)
+    if t < 0.42:
+        s.Drag(18, 14, 194, 96, s.Ease(t, 0.08, 0.35))
+    s.Button('对齐', 206, 92, 60, 0.55 < t < 0.62)
+    s.Click(t, 0.55, 236, 103)
+    s.Mouse(t, 0.08, 18, 14, 0.35, 194, 96, 0.52, 236, 103)
+    s.Done(t)
+
+
+def _lk_rows(s, t):
+    for i in range(4):
+        s.Row(i, '视图 %d' % (i + 1), i == 1 and t > 0.4, i == 1)
+    s.Click(t, 0.38, 32, 40)
+    s.Mouse(t, 0.1, 200, 100, 0.35, 32, 40)
+
+
+_LK_CLIPS = [lk_clip('框选后对齐', '先框选管线，再点「对齐」，几根管就一样高了。', _lk_align),
+             lk_clip('勾选后删除', '勾上不要的，再点删除。', _lk_rows)]
+snap('look-howto', lambda: lk_howto_form('示例工具', _LK_CLIPS).ShowDialog())
+
+
+def _lk_window():
+    f = W.Form()
+    f.Text = '样式示例'
+    f.Font = D.Font('Microsoft YaHei UI', 9.0)
+    f.FormBorderStyle = W.FormBorderStyle.FixedDialog
+    f.ClientSize = D.Size(600, 250)
+
+    def add(cls, x, y, w, h, text=''):
+        c = cls()
+        c.Text = text
+        c.Location = D.Point(x, y)
+        c.Size = D.Size(w, h)
+        f.Controls.Add(c)
+        return c
+    add(W.GroupBox, 12, 12, 270, 120, '范围')
+    lab = add(W.Label, 14, 180, 270, 22, '正在打开…')
+    ok = add(W.Button, 14, 208, 80, 30, '开始')
+    lk_danger(add(W.Button, 100, 208, 80, 30, '删除'))
+    lk_help(f, '样式示例', _LK_CLIPS, 186, 208)
+    f.AcceptButton = ok
+    lk_demo(f, _LK_CLIPS, 300, 12, 288, 226).still = 0.75
+    done = []
+
+    def steps():
+        for i in range(3):
+            done.append(i)
+            yield
+    lk_later(f, lab, [('正在读构件…', steps)], '共 3 个')
+
+    def check(s, e):
+        if done != [0, 1, 2] or lab.Text != '共 3 个':
+            fails.append('look：lk_later 没跑完 %s %s' % (done, lab.Text))
+    f.FormClosed += check
+    ff_fit(f)
+    f.ShowDialog()
+
+
+snap('look-window', _lk_window)

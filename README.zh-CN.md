@@ -19,14 +19,14 @@
 | **宿主自更新** | Revit 内检查新版本 → 下载并 SHA256 校验 → 关闭 Revit 时自动替换，失败自动回滚 |
 | **两种插件** | Python 脚本（内置 IronPython 3.4 + 极简 `pyrevit` 兼容层，可直接运行 pyRevit 脚本）；C#（.NET 8）插件 |
 | **单文件分发** | 一个插件 = 一个 `.thlp`（zip：`plugin.json` + 脚本/DLL），可单独下载 |
-| **功能区同步** | 安装后自动在 Revit 功能区出现按钮：前 18 个直接显示，其余收进「更多 ▾」，「排序」可自定义顺序 |
+| **功能区同步** | 功能区按用途分面板、小图标三个一列；新装宿主自带常用插件；每个面板超过 6 个时其余收进「更多 ▾」，「排序」可自定义顺序（重启 Revit 生效） |
 | **下载榜** | 商店显示下载数、官网热门榜（网站记录下载时的 IP 与城市级地区，仅供站长分析，保留 180 天，不出售不分享；详见 [隐私说明](https://tianheluo.com/privacy)） |
 | **安全校验** | 包 SHA256 校验、商店包签名校验（ECDSA，公钥内置于宿主）、防路径穿越、`hostApi` 接口版本、社区插件安装前提示、投稿源码人工审核 |
 | **适配 Revit 2018 ~ 2026** | 三套编译：.NET Framework 4.7.2（Revit 2018~2024）、.NET 8（2025.0~2025.4、2026.0~2026.4）、.NET 10（2025.5+、2026.5+），安装程序自动选择 |
 
 ## 让 AI 操作 Revit（AI 端口）
 
-宿主自带 MCP 服务（功能区「天河落 → AI 端口」，51 个工具）。启动后，Claude、WorkBuddy、Cursor 等支持 MCP 的 AI 软件可以查构件、改参数、建墙板管线、出视图图纸，也能运行已安装的插件。
+宿主自带 MCP 服务（插件中心右上角的「AI 端口」开关，51 个工具）。启动后，Claude、WorkBuddy、Cursor 等支持 MCP 的 AI 软件可以查构件、改参数、建墙板管线、出视图图纸，也能运行已安装的插件。
 端口默认不开，只在本机开放，每次启动换新口令。权限分只读、读写、全权限三档，默认全权限，第一次建议先改成只读，并在模型副本上试。配置步骤见 [AI 端口教程](https://tianheluo.com/ai-port)。
 
 也可以让 AI 写插件：给它一份 [说明书](https://tianheluo.com/tianheluo-ai-spec.txt)，写出来的小工具大家都能一键安装。
@@ -77,7 +77,7 @@ GitHub Actions（`.github/workflows/build-host.yml`）会从源码自动构建�
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)（申请中，通过前发布的文件未签名）。
 - Committers and reviewers: [H8DIDI](https://github.com/H8DIDI)
 - Approvers: [H8DIDI](https://github.com/H8DIDI)
-- 隐私：宿主只读取商店清单/更新清单、在你点「安装 / 更新」时下载包；只有你主动点「反馈」「申请上架」才会发送你填写的内容。详见 <https://tianheluo.com/privacy>。
+- 隐私：宿主只读取商店清单/更新清单、在你点「安装 / 更新」时下载包（首次启动会自动装一批常用插件）；只有你主动点「反馈」「申请上架」才会发送你填写的内容。详见 <https://tianheluo.com/privacy>。
 
 ## 文档
 [运营手册](docs/OPERATIONS.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [AI 插件规范](docs/ai_spec.md)
