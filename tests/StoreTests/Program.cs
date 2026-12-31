@@ -160,20 +160,22 @@ Check("4 个排成 2+2", Layout.Plan(Enumerable.Range(1, 4).Select(i => ("y" + i
 Check("认不出的分类进「工具」", Layout.PanelOf("z", "什么") == Layout.Tools);
 
 // 快捷键
-var table = System.Xml.Linq.XElement.Parse("<Shortcuts><ShortcutItem CommandId=\"ID_ALIGN\" Shortcuts=\"AL\"/><ShortcutItem CommandId=\"mine\" Shortcuts=\"THD\"/><ShortcutItem CommandId=\"c-tidy\" Shortcuts=\"QQ\"/></Shortcuts>");
+var table = System.Xml.Linq.XElement.Parse("<Shortcuts><ShortcutItem CommandId=\"ID_ALIGN\" Shortcuts=\"AL\"/><ShortcutItem CommandId=\"mine\" Shortcuts=\"DD\"/><ShortcutItem CommandId=\"c-tidy\" Shortcuts=\"QQ\"/></Shortcuts>");
 Shortcuts.Button B(string id, string cmd) => new(id, cmd, id, "天河落");
 var cmds = new Dictionary<string, string>(); var keysDone = new List<string>();
 string KeyOf(string cmd) => (string?)table.Elements().FirstOrDefault(e => (string?)e.Attribute("CommandId") == cmd)?.Attribute("Shortcuts") ?? "";
-var btns = new[] { B("mep-bridge", "c-bridge"), B("break-tool", "c-break"), B("mep-tidy", "c-tidy"), B("plan-batch", "c-plan") };
-Check("写默认快捷键", Shortcuts.Apply(table, btns, cmds, keysDone) && KeyOf("c-bridge") == "THL");
-Check("和已有的冲突就不设，也不改别人的", KeyOf("c-break") == "" && KeyOf("mine") == "THD" && KeyOf("ID_ALIGN") == "AL");
+var btns = new[] { B("mep-bridge", "c-bridge"), B("break-tool", "c-break"), B("mep-tidy", "c-tidy"), B("season-fx", "c-plan") };
+Check("写默认快捷键", Shortcuts.Apply(table, btns, cmds, keysDone) && KeyOf("c-bridge") == "LJ");
+Check("和已有的冲突就不设，也不改别人的", KeyOf("c-break") == "" && KeyOf("mine") == "DD" && KeyOf("ID_ALIGN") == "AL");
 Check("用户给插件设过的不覆盖", KeyOf("c-tidy") == "QQ");
 Check("不常用的不设", KeyOf("c-plan") == "");
 Check("第二次启动没有改动", !Shortcuts.Apply(table, btns, cmds, keysDone) && keysDone.Contains("mep-bridge"));
 table.Elements().First(e => (string?)e.Attribute("CommandId") == "c-bridge").SetAttributeValue("Shortcuts", null);
 Check("用户删掉后不再设回", !Shortcuts.Apply(table, btns, cmds, keysDone) && KeyOf("c-bridge") == "");
 Check("按钮换位置，快捷键跟着走", Shortcuts.Apply(table, new[] { B("mep-tidy", "c-tidy-more") }, cmds, keysDone) && KeyOf("c-tidy-more") == "QQ" && KeyOf("c-tidy") == "");
-Check("默认键互不为前缀", Shortcuts.Defaults.All(a => Shortcuts.Defaults.All(c => a.Id == c.Id || !a.Key.StartsWith(c.Key))));
+var native = "32 3F 3O 3W AA AC AD AF AL AP AR AT AW BM BR BS BT BX CA CC CD CE CF CFG CFS CG CL CM CN CO CP CS CT CU CV CX DA DC DE DF DI DL DM DR DT EC EE EG EH EL EOD EOG EOH EOT EP ER ES EU EW EX FD FF FG FL FN11 FN9 FP FR FS FT GD GL GP GR HC HH HI HL HR HT IC JP JY JZ KS LC LD LF LG LH LI LL LM LO LW MA MD ME MM MN MP MR MS MV NF OF PA PB PC PD PE PF PI PK PL PM PN PP PS PT PV PX R3 RA RB RC RD RE RF RG RH RI RL RM RN RO RP RR RT RW RY S2 SA SB SC SD SE SF SH SI SK SL SM SN SO SP SQ SR SS ST SU SW SX SZ TF TG TL TR TV TW TX UG UN UP VG VH VOG VOH VOT VP VR VU VV WA WF WN WT ZA ZC ZE ZF ZO ZP ZR ZS ZV ZX ZZ".Split(' ');   // Revit 2021/2024/2025 自带快捷键
+Check("默认键和 Revit 自带的、彼此之间都不重合也不为前缀", Shortcuts.Defaults.All(a => !native.Any(n => n.StartsWith(a.Key) || a.Key.StartsWith(n)) && Shortcuts.Defaults.All(c => a.Id == c.Id || !a.Key.StartsWith(c.Key))));
+Check("每个常用插件都有默认键", Preset.Items.All(i => Shortcuts.Defaults.Any(d => d.Id == i.Id)) && Shortcuts.Defaults.All(d => d.Key.Length is >= 2 and <= 5));
 Check("按钮编号固定", Store.ButtonNumber("mep-bridge", new[] { "mep-bridge" }) == 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1);
 
 Check("版本比较 0.2.0 > 0.1.0", Store.IsNewer("0.2.0", "0.1.0"));

@@ -9,15 +9,39 @@ public static class Shortcuts
 {
     public const string Center = "thl-center";
 
-    /// <summary>默认键都以 TH 开头（天河），第三个字母取拼音或英文首字母。</summary>
+    /// <summary>默认键是插件名字的拼音首字母。前两个字母避开了 Revit 自带的双字母快捷键，
+    /// 所以少数几个换了叫法（注释里写明）。</summary>
     public static readonly (string Id, string Key)[] Defaults =
     {
-        (Center, "THH"),
-        ("mep-bridge", "THL"), ("break-tool", "THD"), ("mep-tidy", "THZ"), ("mep-focus", "THG"),
-        ("mep-clash", "THP"), ("hanger-auto", "THJ"),
-        ("duct-snap", "THT"), ("duct-elev", "THB"), ("well-annotate", "THY"),
-        ("export-dwg", "THC"), ("export-nwc", "THN"), ("anno-avoid", "THR"), ("tag-tidy", "THM"),
-        ("view-manager", "THV"), ("schedule-excel", "THE"), ("quantity-export", "THQ"), ("cmd-search", "THS"),
+        (Center, "CJZX"),
+        ("mep-bridge", "LJ"),
+        ("break-tool", "DD"),
+        ("mep-tidy", "ZL"),
+        ("mep-focus", "GZSW"),
+        ("mep-clash", "GXPZ"),
+        ("hanger-auto", "ZDJ"),
+        ("duct-snap", "PGTB"),
+        ("duct-route", "PGBR"),
+        ("duct-elev", "PGBG"),
+        ("bank-clash", "PGPZ"),
+        ("bank-restore", "PGHY"),
+        ("well-depth", "JSJZ"),
+        ("well-annotate", "JDY"),
+        ("well-sheets", "ZKT"),   // 井展开图：JZ 被 Revit 占了
+        ("sheet-organize", "TZBH"),   // 图纸编号：避开图纸管理 TZGL
+        ("export-dwg", "TZDC"),
+        ("export-nwc", "MXDC"),
+        ("sheet-manager", "TZGL"),
+        ("tag-tidy", "BJZL"),
+        ("anno-avoid", "BZBR"),
+        ("tag-check", "LBJC"),
+        ("plan-batch", "LPM"),   // 批量平面：PL、PM 被占
+        ("view-manager", "SGL"),   // 视图管理：ST 被占
+        ("schedule-excel", "MXB"),
+        ("family-rename", "ZGM"),
+        ("quantity-export", "KXTL"),
+        ("model-cleanup", "MXQL"),
+        ("cmd-search", "MLSS"),
     };
 
     public sealed record Button(string Id, string CommandId, string Name, string Path);
