@@ -42,6 +42,7 @@ import System.Drawing as SD
 
 # @include _shared/compat.py
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/ui_kit.py
 # @include _shared/rv_kit.py
 from System.Collections.Generic import List

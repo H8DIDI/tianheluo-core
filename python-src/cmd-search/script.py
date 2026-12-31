@@ -488,18 +488,20 @@ from pyrevit import revit, UI, forms, script
 
 TITLE = "命令搜索"
 SELF_ID = "cmd-search"
-KIND = {"thl": ("天河落", "#3B9BFF"), "revit": ("Revit", "#8A93A6"), "addin": ("其他插件", "#C58BF2")}
+# 全项目只用三种颜色：蓝、灰白、橙（橙只用于警告和删除，这里用不上）
+BLUE, INK, MUTE = "#006EDC", "#1D232B", "#5F6B7A"
+KIND = {"thl": ("天河落", BLUE), "revit": ("Revit", MUTE), "addin": ("其他插件", MUTE)}
 
 XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="命令搜索" Width="640" Height="520" MinWidth="460" MinHeight="300" WindowStartupLocation="CenterScreen"
-        Background="#16171C" Foreground="#E6E8EE" FontSize="13" FontFamily="Microsoft YaHei UI, Segoe UI" ShowInTaskbar="False">
+        Background="#FFFFFF" Foreground="#1D232B" FontSize="13" FontFamily="Microsoft YaHei UI, Segoe UI" ShowInTaskbar="False">
   <DockPanel Margin="12">
-    <TextBox x:Name="q" DockPanel.Dock="Top" FontSize="18" Padding="10,8" Background="#1F2128" Foreground="#FFFFFF"
-             BorderBrush="#3B9BFF" CaretBrush="#3B9BFF"/>
-    <TextBlock x:Name="tip" DockPanel.Dock="Bottom" Foreground="#8A93A6" Margin="2,8,0,0" TextWrapping="Wrap"/>
-    <ListBox x:Name="lst" Margin="0,8,0,0" Background="#16171C" Foreground="#E6E8EE" BorderThickness="0"
+    <TextBox x:Name="q" DockPanel.Dock="Top" FontSize="18" Padding="10,8" Background="#F5F7FA" Foreground="#1D232B"
+             BorderBrush="#006EDC" CaretBrush="#006EDC"/>
+    <TextBlock x:Name="tip" DockPanel.Dock="Bottom" Foreground="#5F6B7A" Margin="2,8,0,0" TextWrapping="Wrap"/>
+    <ListBox x:Name="lst" Margin="0,8,0,0" Background="#FFFFFF" Foreground="#1D232B" BorderThickness="0"
              HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
   </DockPanel>
 </Window>"""
@@ -718,6 +720,7 @@ class Win(forms.WPFWindow):
         self.q.PreviewKeyDown += self.on_key
         self.lst.MouseDoubleClick += lambda s, e: self.ok()
         self.lst.PreviewKeyDown += self.on_key
+        self.lst.SelectionChanged += lambda s, e: self.hint()
         self.Loaded += lambda s, e: self.q.Focus()
         self.fill()
 
@@ -735,7 +738,7 @@ class Win(forms.WPFWindow):
         if it.get("keys"):
             k = TextBlock()
             k.Text = it["keys"]
-            k.Foreground = brush("#E0B050")
+            k.Foreground = brush(MUTE)
             k.Margin = Thickness(8, 0, 4, 0)
             k.VerticalAlignment = VerticalAlignment.Center
             DockPanel.SetDock(k, Dock.Right)
@@ -744,14 +747,14 @@ class Win(forms.WPFWindow):
         a = TextBlock()
         a.Text = it["name"]
         a.FontSize = 14
-        a.Foreground = brush("#8A93A6" if it.get("note") else "#FFFFFF")
+        a.Foreground = brush(MUTE if it.get("note") else INK)
         sp.Children.Add(a)
         sub = it.get("note") or it.get("desc") or it.get("path") or it.get("en")
         if sub and sub != it["name"]:
             b = TextBlock()
             b.Text = sub
             b.FontSize = 11.5
-            b.Foreground = brush("#8A93A6")
+            b.Foreground = brush(MUTE)
             b.TextTrimming = TextTrimming.CharacterEllipsis
             sp.Children.Add(b)
         d.Children.Add(sp)
@@ -771,12 +774,23 @@ class Win(forms.WPFWindow):
             if self.shown:
                 self.lst.SelectedIndex = 0
                 self.lst.ScrollIntoView(self.lst.Items[0])
-                self.tip.Text = self.counts + " 可打中文、拼音、首字母、英文；↑↓ 选择，回车运行，Esc 关闭。"
+                self.hint()
             else:
                 self.tip.Text = "没有找到。Revit 有少数命令不允许插件启动，这里搜不到，只能在功能区里点。"
         except Exception as ex:
             print(traceback.format_exc())
             self.tip.Text = "搜索出错：%s" % ex
+
+    def hint(self):
+        """底下一行：回车会发生什么。"""
+        i = self.lst.SelectedIndex
+        if not 0 <= i < len(self.shown):
+            return
+        it = self.shown[i]
+        if it["cmd"] is None and it.get("note"):
+            self.tip.Text = "「{}」{}。回车打开插件中心。".format(it["name"], it.get("note"))
+        else:
+            self.tip.Text = self.counts + " 可打中文、拼音、首字母、英文；↑↓ 选择，回车运行，Esc 关闭。"
 
     def on_key(self, s, e):
         if e.Key == Key.Enter:
@@ -822,8 +836,6 @@ def main():
     if cmd is None:
         if center is None:
             forms.alert(why, title=TITLE)
-            return
-        if not forms.alert(why + "\n\n现在打开插件中心吗？", title=TITLE, yes=True, no=True):
             return
         cmd = center
     try:
