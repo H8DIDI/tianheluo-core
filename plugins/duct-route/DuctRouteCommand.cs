@@ -17,6 +17,7 @@ public class DuctRouteCommand : IExternalCommand
     /// <summary>Opens the window (also used by tests that have no ExternalCommandData).</summary>
     public static Result Open(UIApplication app)
     {
+        SolverRunner.Year = app.Application.VersionNumber;
         var uidoc = app.ActiveUIDocument; var doc = uidoc.Document;
         var open = System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>().FirstOrDefault(f => f.GetType().FullName == typeof(DuctRouteForm).FullName);
         if (open is not null) { open.Activate(); return Result.Succeeded; }

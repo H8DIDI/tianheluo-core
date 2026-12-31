@@ -6,12 +6,20 @@ namespace KaifaTools.DuctRoute;
 /// <summary>Runs the solver in a separate process (DuctRoute.Worker.exe) and copies its answer back onto the scene.</summary>
 public static class SolverRunner
 {
+    /// <summary>当前 Revit 年份，由命令填。</summary>
+    public static string Year = "";
+
     /// <summary>The folder that holds worker\DuctRoute.Worker.exe: the installed plugin folder, or DUCTROUTE_WORKER for tests.</summary>
     public static string? FindWorker()
     {
         var cands = new List<string>();
         var env = Environment.GetEnvironmentVariable("DUCTROUTE_WORKER"); if (!string.IsNullOrEmpty(env)) cands.Add(env);
-        cands.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo", "plugins", "duct-route", "worker"));
+        var home = Environment.GetEnvironmentVariable("THL_HOME"); if (!string.IsNullOrEmpty(home)) cands.Add(Path.Combine(home, "plugins", "duct-route", "worker"));
+        // 宿主按年份分开装：2026 在 Tianheluo\plugins，其它年份在 Tianheluo\Revit<年份>\plugins。先找自己这一年的，求解组件和年份无关，别的年份装了也能用
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo");
+        var years = Directory.Exists(root) ? Directory.GetDirectories(root, "Revit*").OrderByDescending(d => d.EndsWith("Revit" + Year)).ToList() : new List<string>();
+        years.Insert(Year == "2026" || years.Count == 0 ? 0 : 1, root);
+        cands.AddRange(years.Select(d => Path.Combine(d, "plugins", "duct-route", "worker")));
         return cands.Select(d => Path.Combine(d, "DuctRoute.Worker.exe")).FirstOrDefault(File.Exists);
     }
 
