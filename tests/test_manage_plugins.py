@@ -183,12 +183,6 @@ check("dept 任务书", [x[6] for x in r] == ["面积偏小 5.0%", "缺这个房
 check("quick 大小", load("quick-tools")["size_text"](3 * 1048576) == "3.0 MB")
 
 # 第四批：碰撞、问题、链接、文件、测量
-ns = load("clash-any")
-A = [(0, 0, 0, 10, 1, 1), (100, 0, 0, 101, 1, 1)]
-B = [(5, 0.5, 0.5, 6, 5, 5), (5, 1.5, 0, 6, 2, 1), (-40, -40, 0, -39, -39, 1)]
-check("clash 粗筛", sorted(ns["grid_pairs"](A, B, 0, 15.0)) == [(0, 0)] and sorted(ns["grid_pairs"](A, B, 0.6, 15.0)) == [(0, 0), (0, 1)])
-check("clash 盒子", ns["overlap_box"](A[0], B[0]) == [5, 0.5, 0.5, 6, 1, 1] and ns["overlap_box"](A[0], B[1]) == [5, 1, 0, 6, 1.5, 1] and ns["pair_key"]("b", "a") == ns["pair_key"]("a", "b"))
-
 ns = load("issue-board")
 MK = '''<?xml version="1.0"?><Markup><Header/><Topic Guid="g1" TopicType="Issue" TopicStatus="In Progress"><Title>梁 &lt;碰&gt; 管</Title><CreationDate>2026-01-02T03:04:05Z</CreationDate>
 <CreationAuthor>a@b</CreationAuthor><DueDate>2026-02-01T00:00:00Z</DueDate><AssignedTo>张</AssignedTo><Description>说明</Description></Topic>

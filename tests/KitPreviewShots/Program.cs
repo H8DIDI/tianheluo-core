@@ -49,6 +49,8 @@ internal static class Program
         Shot("mep-before", () => Mep(new Opt(), true)); Shot("mep-after", () => Mep(new Opt(), false)); Shot("mep-90", () => Mep(new Opt { Angle = 90, Prefer = 2 }, false)); Fails("mep-order", () => Mep(new Opt { Order = "消防" }, false));
         Window("window-load", LoadAsk(), f => { foreach (var b in All(f).OfType<Button>().Where(b => b.Text == "载入族…").Take(1)) b.PerformClick(); var cs = All(f).OfType<ComboBox>().ToList(); bool ok = cs.Count == 2 && cs[0].Text == "自己的灯 : A" && cs.All(c => c.Items.Count == 2 && c.SelectedIndex == 0); if (!ok) _bad++; Console.WriteLine((ok ? "通过" : "失败") + " 载入族后同一份清单的两行都能选"); });
         Window("window0", TrussAsk()); var (rs, ss) = MepData(); Window("window-mep", OptAsk.Make("管综自动优化", "选了 7 根横管，附近还有 0 根没选中的管线、2 个梁柱板和管件设备当障碍（含链接）。只上下翻弯，不改平面位置。").Preview(a => { var sv = new Solver(rs, ss, OptAsk.Get(a)); return OptPreview.Make(sv, sv.Go(), a.I("view") == 1); }));
+        Window("howto", HowTo.Make("示例工具", DemoClips()), f => { var d = All(f).OfType<DemoBox>().First(); d.Still = 0.75f; });
+        var help = OptAsk.Make("管综自动优化", "带「怎么用」按钮。").Help(DemoClips()); Window("window-help", help);
         Console.WriteLine(_bad == 0 ? "全部通过" : $"{_bad} 项失败"); return _bad;
     }
 
@@ -78,10 +80,23 @@ internal static class Program
             .Preview(x => TrussPreview.Make(x.I("s"), x.I("w"), 24000, (int)x.N("n"), x.N("h"), x.N("he"), x.N("c"), (int)x.N("k"), x.N("gap")));
     private static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
     private static Ask LoadAsk() { var g = new object(); Func<List<string>?> load = () => new List<string> { "自己的灯 : A", "自己的灯 : B" }; return new Ask("批量放置构件", "项目里还没有合适的族。", "test-load").ChoiceMore("s", "放哪个族类型", new List<string>(), 0, "载入族…", g, load).ChoiceMore("s2", "备用类型", new List<string>(), 0, "载入族…", g, load).Num("z", "离标高 mm", 0); }
-    private static void Window(string name, Ask a, Action<Form>? before = null)
+    private static Clip[] DemoClips() => new[]
+    {
+        new Clip("框选后对齐", "先框选管线，再点「对齐」，几根管就一样高了。", (s, t) =>
+        {
+            float k = Stage.Ease(t, 0.62f, 0.8f); float[] y = { 30, 58, 80 };
+            foreach (var v in y) s.Pipe(t > 0.4f ? Stage.Blue : Stage.Gray, 7, 30, v + (58 - v) * k, 180, v + (58 - v) * k);
+            if (t < 0.42f) s.Drag(18, 14, 194, 96, Stage.Ease(t, 0.08f, 0.35f));
+            s.Button("对齐", 206, 92, 60, t > 0.55f && t < 0.62f); s.Click(t, 0.55f, 236, 103); s.Mouse(t, 0.08f, 18, 14, 0.35f, 194, 96, 0.52f, 236, 103); s.Done(t);
+        }),
+        new Clip("勾选后删除", "勾上不要的，再点删除。", (s, t) => { for (int i = 0; i < 4; i++) s.Row(i, "视图 " + (i + 1), i == 1 && t > 0.4f, i == 1); s.Mouse(t, 0.1f, 200, 100, 0.35f, 32, 40); s.Click(t, 0.38f, 32, 40); }),
+    };
+    private static void Window(string name, Ask a, Action<Form>? before = null) => Window(name, () => a.Show(), before);
+    private static void Window(string name, Form w, Action<Form>? before = null) => Window(name, () => w.ShowDialog(), before);
+    private static void Window(string name, Action show, Action<Form>? before)
     {
         int n = 0; using var t = new System.Windows.Forms.Timer { Interval = 1500 };
         t.Tick += (_, _) => { t.Stop(); foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) { before?.Invoke(f); Application.DoEvents(); using var b = new Bitmap(f.Width, f.Height); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(f.Left, f.Top, 0, 0, b.Size); b.Save(Path.Combine(_out, name + ".png")); f.DialogResult = DialogResult.Cancel; f.Close(); n++; } };
-        t.Start(); a.Show(); if (n == 0) { _bad++; Console.WriteLine("失败 参数窗口没有打开"); }
+        t.Start(); show(); if (n == 0) { _bad++; Console.WriteLine("失败 参数窗口没有打开"); }
     }
 }

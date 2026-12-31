@@ -2,7 +2,7 @@
 from __future__ import unicode_literals
 __title__ = "一键框选\n提量表格"
 __author__ = "KAIFA"
-__doc__ = ("框选（或整个项目、当前视图）里的构件，先在窗口里按标签页给出表格，看完可导出 Excel（xlsx）：\n"
+__doc__ = ("打开就统计当前视图、整个项目或选中的构件，按标签页给出表格，双击一行在模型里选中，看完可导出 Excel（xlsx）：\n"
            "结构：混凝土体积（m³）、钢材重量（t，按材料密度算）、钢筋按直径汇总（根数、总长、重量）；\n"
            "小市政：井按系列、族类型、深度档汇总并附逐口明细（含每口井的体积），另有井深统计和深井清单，排管和导管按族类型汇总根数、长度、孔数、孔·米，松木桩根数和垫层块数、体积。\n"
            "「设置」里可以自选统计范围（哪些类别算、哪些不算，还能加管道、风管等其他类别）、添加自定义统计字段（按参数分组或求和），并列出本项目还有哪些构件没统计。\n"
@@ -77,6 +77,7 @@ SCHEDULE_SPECS = [
 
 
 # @include _shared/form_fit.py
+# @include _shared/look.py
 # @include _shared/well_config.py
 # @include _shared/xlsx_lite.py
 # @include _shared/compat.py
@@ -137,6 +138,7 @@ QTO_DEFAULTS = {
 TABLE_ORDER = [u'井明细', u'排管导管', u'管道', u'钢筋', u'混凝土', u'钢材', u'井汇总', u'井深统计', u'深井', u'桩与垫层', u'已排除']
 DEFAULT_OTHER_TABLES = [u'管道']
 QCFG = {}
+SCOPE_VIEW, SCOPE_ALL, SCOPE_SEL = u'当前视图', u'整个项目', u'选中的构件'
 # 这些类别不是实体构件（线、组、链接、系统、基点等），不列进「未统计」
 _NOISE_CATS = set(['OST_Lines', 'OST_SketchLines', 'OST_IOSModelGroups', 'OST_RvtLinks', 'OST_Cameras',
                    'OST_ProjectBasePoint', 'OST_SharedBasePoint', 'OST_IOSSketchGrid', 'OST_Viewers', 'OST_Matchline',
@@ -153,7 +155,7 @@ _NOISE_CATS = set(['OST_Lines', 'OST_SketchLines', 'OST_IOSModelGroups', 'OST_Rv
 
 def _qcfg_load():
     """读 提量设置.json（缺的项用默认），结果放进 QCFG。"""
-    s = json.loads(json.dumps(QTO_DEFAULTS))
+    s, d = json.loads(json.dumps(QTO_DEFAULTS)), {}
     try:
         if os.path.exists(QTO_SET):
             with io.open(QTO_SET, 'r', encoding='utf-8-sig') as f:
@@ -164,6 +166,7 @@ def _qcfg_load():
                     s[k] = d[k]
     except Exception:
         pass
+    s[u'last_scope'] = d.get(u'last_scope') if d.get(u'last_scope') in (SCOPE_VIEW, SCOPE_ALL) else SCOPE_VIEW
     s[u'fields'] = [x for x in s[u'fields'] if isinstance(x, dict) and _u(x.get(u'name')).strip()]
     QCFG.clear()
     QCFG.update(s)
@@ -174,6 +177,7 @@ def _qcfg_save(cfg):
     if not os.path.isdir(OUT_DIR):
         os.makedirs(OUT_DIR)
     out = dict(QTO_DEFAULTS)
+    out[u'last_scope'] = QCFG.get(u'last_scope', SCOPE_VIEW)
     out.update(cfg)
     with io.open(QTO_SET, 'w', encoding='utf-8') as f:
         f.write(json.dumps(out, ensure_ascii=False, indent=2))
@@ -692,34 +696,17 @@ def _model_elems(col):
             if _is_solid_elem(e)]
 
 
-SCOPE_PICK = u'现在框选'
-SCOPE_ALL = u'整个项目'
-SCOPE_VIEW = u'当前视图'
-SCOPE_SET = u'⚙ 统计设置…'
+def _scope_elems(scope):
+    """当前视图或整个项目里的全部实体构件。哪些算、哪些不算由设置决定（_is_qto）。"""
+    return _model_elems(DB.FilteredElementCollector(doc, uidoc.ActiveView.Id) if scope == SCOPE_VIEW else DB.FilteredElementCollector(doc))
 
 
-def _pick_elements(sel_ids):
-    """要统计的范围里的全部实体构件：有选中就用选中的；没有就问：现在框选 / 整个项目 / 当前视图（也可以先进设置）。
-    返回 (构件列表, 范围说明)；取消返回 (None, None)。哪些算、哪些不算由设置决定（_is_qto）。"""
-    if sel_ids:
-        got = [doc.GetElement(i) for i in sel_ids]
-        return [e for e in got if _is_solid_elem(e)], u'框选的构件'
-    while True:
-        pick = forms.CommandSwitchWindow.show([SCOPE_PICK, SCOPE_ALL, SCOPE_VIEW, SCOPE_SET], message=u'没有选中构件，统计哪个范围？')
-        if not pick:
-            return None, None
-        if pick != SCOPE_SET:
-            break
-        _open_settings()
-    if pick == SCOPE_PICK:
-        try:
-            got = list(uidoc.Selection.PickElementsByRectangle(_ModelFilter(), u'框选要统计的构件，框完点「完成」'))
-        except Exception:
-            return None, None
-        return got, u'框选的构件'
-    if pick == SCOPE_VIEW:
-        return _model_elems(DB.FilteredElementCollector(doc, uidoc.ActiveView.Id)), u'当前视图'
-    return _model_elems(DB.FilteredElementCollector(doc)), u'整个项目'
+def _pick_elements():
+    """去图上框选；按 Esc 返回 None。"""
+    try:
+        return list(uidoc.Selection.PickElementsByRectangle(_ModelFilter(), u'框选要统计的构件'))
+    except Exception:
+        return None
 
 
 # ---- 要排除的楼板（场地里的道路、绿化、开挖范围、遮罩这类面层，不是结构混凝土）
@@ -836,32 +823,73 @@ def _well_elev_m(e):
     return bot, top
 
 
+class _Rec(dict):
+    """汇总表：顺便记下每一行是哪些构件，好双击选中。"""
+    def __init__(self):
+        dict.__init__(self)
+        self.hit, self.ids = None, {}
+
+    def setdefault(self, k, d=None):
+        self.hit = k
+        return dict.setdefault(self, k, d)
+
+
+_PARTS = ('conc', 'steel', 'rebar', 'banks', 'piles', 'excluded', 'other')
+
+
+def _new_res():
+    res = dict((k, _Rec()) for k in _PARTS)
+    res.update({'wells': [], 'skipped': 0, 'gf': _field_names(u'group'), 'sf': _field_names(u'sum')})
+    return res
+
+
+def _quantities_it(elems, res, census):
+    """一边统计一边往 res 里加；每个构件 yield 一次，好让窗口不卡。census 同时数各范围有多少构件。"""
+    for e in elems:
+        g = _group_of(e)
+        if g is not None:
+            a = census.get(g)
+            if a is None:
+                a = census[g] = _census([e])[g]
+            else:
+                a[0] += 1
+            if _counted(g):
+                try:
+                    _add_one(e, res, g)
+                    for k in _PARTS:
+                        t = res[k]
+                        if t.hit is not None:
+                            t.ids.setdefault(t.hit, []).append(thl_eid(e.Id))
+                except Exception:
+                    res['skipped'] += 1
+                for k in _PARTS:
+                    res[k].hit = None
+        yield 1
+
+
 def _quantities(elems):
     """汇总：混凝土（楼层、类别、类型、材质）、钢材（同上，含重量）、钢筋（楼层、直径），以及井、排管导管、桩垫层、
-    被排除的楼板、设置里另加的类别（其他构件）。设置里关掉的范围跳过。
-    构件多时显示进度条（读几何较慢），可以取消；取消返回 None（只读，不改模型）。"""
-    res = {'conc': {}, 'steel': {}, 'rebar': {}, 'wells': [], 'banks': {}, 'piles': {}, 'excluded': {}, 'other': {},
-           'skipped': 0, 'gf': _field_names(u'group'), 'sf': _field_names(u'sum')}
-    pb = forms.ProgressBar(title=u'正在统计工程量…（点取消可停止）', cancellable=True) if len(elems) > 300 else None
-    try:
-        for i, e in enumerate(elems):
-            if pb is not None and i % 20 == 0:
-                pb.update_progress(i, len(elems))
-                if pb.cancelled:
-                    return None
-            try:
-                g = _group_of(e)
-                if _counted(g):
-                    _add_one(e, res, g)
-            except Exception:
-                res['skipped'] += 1
-    finally:
-        if pb is not None:
-            try:
-                pb.close()
-            except Exception:
-                pass
+    被排除的楼板、设置里另加的类别（其他构件）。设置里关掉的范围跳过。"""
+    res = _new_res()
+    for _ in _quantities_it(elems, res, {}):
+        pass
     return res
+
+
+def _row_ids(res, title, i, row):
+    """某张表第 i 行（没排序前）对应的构件编号；没有就是空的。"""
+    k = _tkey(title)
+    if k in (u'井明细', u'深井'):
+        return [int(row[-1])]
+    part = {u'混凝土': 'conc', u'钢材': 'steel', u'钢筋': 'rebar', u'排管导管': 'banks', u'桩与垫层': 'piles', u'已排除': 'excluded'}.get(k)
+    if part:
+        return res[part].ids.get(sorted(res[part])[i], [])
+    if k == u'井汇总':
+        return [w[5] for w in res['wells'] if (w[1], w[2], w[3], w[6] or u'', w[7] or u'') == tuple(row[:5])
+                and (int(math.ceil((w[4] - 1e-6) / DEPTH_STEP) * DEPTH_STEP) if w[4] else u'未取到深度') == row[5]]
+    if k == u'井深统计':
+        return [w[5] for w in res['wells'] if w[1] == row[0] and (row[1] == u'（该系列全部）' or (w[2], w[3]) == (row[1], row[2]))]
+    return res['other'].ids.get([x for x in sorted(res['other']) if x[0] == k][i], [])
 
 
 def _add_one(e, res, g=None):
@@ -1259,10 +1287,7 @@ def _make_schedules():
 # 表格窗口
 # ============================================================
 UI_FONT = u'Microsoft YaHei UI'
-C_MUTED = SD.Color.FromArgb(110, 116, 128)
-C_WARN = SD.Color.FromArgb(196, 98, 0)
-C_ACCENT = SD.Color.FromArgb(37, 99, 235)
-C_PANEL = SD.Color.FromArgb(246, 248, 251)
+C_MUTED, C_WARN, C_ACCENT = LK_MUTE, LK_ORANGE, LK_BLUE
 
 
 def _dock(parent, ctrl, dock):
@@ -1273,39 +1298,65 @@ def _dock(parent, ctrl, dock):
     return ctrl
 
 
-def _grid(headers, rows, total):
+def _num_or(v):
+    return (0, v, u'') if isinstance(v, (int, float)) else (2, 0, u'') if v in (None, u'') else (1, 0, _u(v))
+
+
+def _grid(headers, rows, total, on_open):
+    """一张表。点表头排序（合计行一直在最下面，空的排最后），双击一行调用 on_open(原来的行号)。"""
     g = WF.DataGridView()
     g.ReadOnly = True
     g.AllowUserToAddRows = False
     g.AllowUserToResizeRows = False
     g.RowHeadersVisible = False
-    g.BorderStyle = getattr(WF.BorderStyle, 'None')
-    g.BackgroundColor = SD.Color.White
-    g.CellBorderStyle = WF.DataGridViewCellBorderStyle.SingleHorizontal
-    g.GridColor = SD.Color.FromArgb(230, 232, 236)
-    g.EnableHeadersVisualStyles = False
-    g.ColumnHeadersDefaultCellStyle.BackColor = C_PANEL
-    g.ColumnHeadersDefaultCellStyle.Font = SD.Font(UI_FONT, 9.0, SD.FontStyle.Bold)
-    g.AlternatingRowsDefaultCellStyle.BackColor = SD.Color.FromArgb(250, 251, 253)
+    g.BackgroundColor = LK_WHITE
     g.SelectionMode = WF.DataGridViewSelectionMode.FullRowSelect
-    g.AutoSizeColumnsMode = WF.DataGridViewAutoSizeColumnsMode.AllCells
+    g.ColumnHeadersHeightSizeMode = WF.DataGridViewColumnHeadersHeightSizeMode.DisableResizing
+    g.ColumnHeadersHeight = 30
+    f = SD.Font(UI_FONT, 9.0)
+    full = rows + ([total] if total else [])
     for i, h in enumerate(headers):
-        g.Columns.Add(u'c%d' % i, _u(h))
-    for r in rows + ([total] if total else []):
-        idx = g.Rows.Add()
-        for i, v in enumerate(r):
-            if i < len(headers):
-                g.Rows[idx].Cells[i].Value = v if not isinstance(v, str) else _u(v)
-    if total and g.Rows.Count:
-        last = g.Rows[g.Rows.Count - 1]
-        last.DefaultCellStyle.Font = SD.Font(UI_FONT, 9.0, SD.FontStyle.Bold)
-        last.DefaultCellStyle.BackColor = SD.Color.FromArgb(238, 242, 248)
+        c = g.Columns[g.Columns.Add(u'c%d' % i, _u(h))]
+        c.SortMode = WF.DataGridViewColumnSortMode.Programmatic
+        texts = sorted(set([_u(r[i]) if not isinstance(r[i], float) else u'%.3f' % r[i] for r in full[:400] + full[-1:] if i < len(r)]), key=len)[-3:] + [_u(h) + u'　']
+        c.Width = max(60, min(300, max(WF.TextRenderer.MeasureText(t, f).Width for t in texts) + 14))
+        if any(isinstance(r[i], (int, float)) for r in rows[:50] if i < len(r)):
+            c.DefaultCellStyle.Alignment = c.HeaderCell.Style.Alignment = WF.DataGridViewContentAlignment.MiddleRight
+    bold, by = SD.Font(UI_FONT, 9.0, SD.FontStyle.Bold), [None, False]
+
+    def _put(order):
+        g.Rows.Clear()
+        new = []
+        for n in list(order) + ([-1] if total else []):
+            row = WF.DataGridViewRow()
+            row.CreateCells(g, System.Array[System.Object]([_u(v) if isinstance(v, str) else v for v in (rows[n] if n >= 0 else total)]))
+            row.Tag = n
+            if n < 0:
+                row.DefaultCellStyle.Font = bold
+                row.DefaultCellStyle.BackColor = LK_SOFT
+            new.append(row)
+        g.Rows.AddRange(System.Array[WF.DataGridViewRow](new))          # 一起加比一行行加快得多
+
+    def _sort(s, a):
+        i = a.ColumnIndex
+        if i < 0:
+            return
+        by[1] = by[0] == i and not by[1]
+        by[0] = i
+        key = [_num_or(r[i] if i < len(r) else u'') for r in rows]
+        some = sorted([n for n in range(len(rows)) if key[n][0] < 2], key=lambda n: key[n], reverse=by[1])
+        _put(some + [n for n in range(len(rows)) if key[n][0] == 2])
+        for c in g.Columns:
+            c.HeaderCell.SortGlyphDirection = getattr(WF.SortOrder, 'None')
+        g.Columns[i].HeaderCell.SortGlyphDirection = WF.SortOrder.Descending if by[1] else WF.SortOrder.Ascending
+
+    def _open(s, a):
+        if a.RowIndex >= 0 and g.Rows[a.RowIndex].Tag != -1:
+            on_open(g.Rows[a.RowIndex].Tag)
+    _put(range(len(rows)))
+    g.ColumnHeaderMouseClick += _sort
+    g.CellDoubleClick += _open
     return g
-
-
-def _fmt(v, nd=2):
-    s = (u'%.' + u'%d' % nd + u'f') % v
-    return s.rstrip(u'0').rstrip(u'.') if u'.' in s else s
 
 
 def _uncounted_text(unc):
@@ -1317,130 +1368,353 @@ def _uncounted_text(unc):
     return u'还有 %d 个构件没统计：%s%s。点这里到「设置」里勾选 ›' % (n, head, more), True
 
 
-def _show_window(cands, src_txt, state):
-    """主窗口：标签页表格，底部一行「哪些没统计」和几个按钮。复杂的调整都在「设置」里。"""
+# ---- 参数方案：统计范围、字段、井、楼板排除、显示哪些表，整套存成一个文件
+PLAN_DIR = os.path.join(OUT_DIR, u'参数方案', u'quantity-export')
+
+
+def _write_json(path, d):
+    if not os.path.isdir(os.path.dirname(path)):
+        os.makedirs(os.path.dirname(path))
+    with io.open(path, 'w', encoding='utf-8') as fp:
+        fp.write(json.dumps(d, ensure_ascii=False, indent=2))
+
+
+def _plan_now():
+    return {u'plan': u'quantity-export', u'qto': dict(QCFG), u'depth': dict(DEPTH_CFG), u'exclude': dict(_exclude_rules())}
+
+
+def _plan_use(path):
+    with io.open(path, 'r', encoding='utf-8-sig') as fp:
+        d = json.load(fp)
+    if not isinstance(d, dict) or d.get(u'plan') != u'quantity-export':
+        raise ValueError(u'这不是「框选提量」的方案文件')
+    _qcfg_save(d.get(u'qto') or {})
+    _write_json(DEPTH_SET, d.get(u'depth') or DEPTH_DEFAULTS)
+    _write_json(EXCLUDE_FILE, d.get(u'exclude') or EXCLUDE_DEFAULT)
+    DEPTH_CFG.clear()
+    DEPTH_CFG.update(_depth_cfg())
+    _EXCL.clear()
+
+
+def _clip_scope(s, t):
+    s.Text(u'统计范围', 20, 21, s.Mute, 11, -1)
+    s.Frame(s.Blue if t > 0.2 else s.Gray, 76, 10, 90, 22)
+    s.Text(u'整个项目' if t > 0.35 else u'当前视图', 84, 21, s.Ink, 11, -1)
+    k = s.Ease(t, 0.45, 0.8)
+    for i, (a, b) in enumerate(((u'结构柱', 36.2), (u'结构框架', 58.4), (u'楼板', 120.9))):
+        s.Row(i, a, None, False, 20, 240, 44)
+        s.Text(u'%.1f m³' % (b * (0.3 + 0.7 * k)), 250, 54 + i * 20, s.Ink, 11, 1)
+    s.Click(t, 0.2, 120, 21)
+    s.Mouse(t, 0.03, 200, 100, 0.18, 120, 21)
+
+
+def _clip_open(s, t):
+    on = t > 0.45
+    for i, a in enumerate((u'C30 柱 500×500　12 根', u'C30 柱 600×600　4 根')):
+        s.Row(i, a, None, on and i == 1)
+    for i in range(4):
+        s.Box(s.Blue if on else s.Gray, 60 + i * 46, 74, 16, 36)
+    s.Click(t, 0.38, 140, 40)
+    s.Click(t, 0.44, 140, 40)
+    s.Mouse(t, 0.05, 230, 110, 0.33, 140, 40)
+    s.Done(t)
+
+
+def _clip_set(s, t):
+    for i, a in enumerate((u'管道', u'风管', u'门')):
+        s.Row(i, a, i == 0 or (i == 1 and t > 0.3), i == 1 and t > 0.3)
+    s.Button(u'保存', 170, 92, 90, 0.6 < t < 0.68)
+    s.Click(t, 0.3, 32, 40)
+    s.Click(t, 0.6, 215, 103)
+    s.Mouse(t, 0.05, 200, 60, 0.27, 32, 40, 0.57, 215, 103)
+    s.Done(t)
+
+
+def _clip_out(s, t):
+    s.Row(0, u'混凝土　钢筋　管道　井明细', None, True)
+    s.Button(u'导出 Excel', 90, 48, 100, 0.35 < t < 0.43)
+    k = s.Ease(t, 0.5, 0.75)
+    if k > 0:
+        s.Frame(s.Blue, 110, 84, 60, 32)
+        s.Text(u'提量.xlsx', 140, 100, s.Ink, 11)
+    s.Click(t, 0.35, 140, 59)
+    s.Mouse(t, 0.05, 230, 110, 0.32, 140, 59)
+    s.Done(t)
+
+
+QTO_CLIPS = [
+    lk_clip(u'选范围，自动统计', u'打开就在统计当前视图；换成整个项目，或点「去图上框选…」只算一部分。', _clip_scope),
+    lk_clip(u'双击一行，看是哪些构件', u'对不上数时双击那一行，模型里就选中对应的构件。', _clip_open),
+    lk_clip(u'哪些算、哪些不算，自己定', u'点「设置」勾选类别；底部橙字会告诉你还有什么没统计。', _clip_set),
+    lk_clip(u'导出 Excel', u'显示出来的每张表各占一个工作表，数字都是真数字，能直接求和。', _clip_out),
+]
+
+
+def _show_window(state):
+    """主窗口：先出窗口再统计。state：scope 范围、cands 构件（None 表示按范围去找）。
+    返回 'pick' 表示要去图上框选，其它为关闭。"""
     form = WF.Form()
+    form.Text = TITLE
     form.Font = SD.Font(UI_FONT, 9.0)
-    form.Width = 1000
-    form.Height = 640
+    form.ClientSize = SD.Size(1060, 640)
+    form.MinimumSize = SD.Size(860, 420)
     form.StartPosition = WF.FormStartPosition.CenterScreen
-    form.BackColor = SD.Color.White
+    form.MinimizeBox = form.ShowInTaskbar = False
+    form.KeyPreview = True
+    A = WF.AnchorStyles
+
+    # ---- 上面一行：范围、合计、怎么用
+    top = WF.Panel()
+    top.Size = SD.Size(1060, 46)
+    lab = WF.Label()
+    lab.Text = u'统计范围'
+    lab.SetBounds(14, 14, 60, 20)
+    cb = WF.ComboBox()
+    cb.DropDownStyle = WF.ComboBoxStyle.DropDownList
+    cb.SetBounds(76, 10, 120, 26)
+    for x in ([SCOPE_SEL] if state['scope'] == SCOPE_SEL else []) + [SCOPE_VIEW, SCOPE_ALL]:
+        cb.Items.Add(x)
+    cb.SelectedItem = state['scope']
+    bp = WF.Button()
+    bp.Text = u'去图上框选…'
+    bp.SetBounds(204, 8, 108, 30)
+    head = WF.Label()
+    head.AutoEllipsis = True
+    head.SetBounds(326, 14, 640, 20)
+    head.Anchor = A.Left | A.Top | A.Right
+    for c in (lab, cb, bp, head):
+        top.Controls.Add(c)
+    lk_help(top, TITLE, QTO_CLIPS, 982, 9).Anchor = A.Top | A.Right
 
     tabs = WF.TabControl()
     tabs.Padding = SD.Point(14, 5)
-
     foot = WF.Panel()
-    foot.Height = 52
-    foot.Padding = WF.Padding(12, 10, 12, 10)
-    btns = WF.FlowLayoutPanel()
-    btns.FlowDirection = WF.FlowDirection.RightToLeft
-    btns.WrapContents = False
-    btns.AutoSize = True
-    btns.AutoSizeMode = WF.AutoSizeMode.GrowAndShrink
-    hint = WF.LinkLabel()
-    hint.TextAlign = SD.ContentAlignment.MiddleLeft
-    hint.LinkBehavior = WF.LinkBehavior.HoverUnderline
-    hint.AutoEllipsis = True
+    foot.Size = SD.Size(1060, 54)
+    say = WF.Label()                    # 能点的时候打开设置
+    say.TextAlign = SD.ContentAlignment.MiddleLeft
+    say.AutoEllipsis = True
+    out, need, left = [None], [], [1060 - 14]
 
-    def _button(text, handler, primary=False):
+    def _button(text, w, fn, main=False, needs=True):
         b = WF.Button()
         b.Text = text
-        b.AutoSize = True
-        b.MinimumSize = SD.Size(92, 32)
-        b.Margin = WF.Padding(6, 0, 0, 0)
-        b.FlatStyle = WF.FlatStyle.Flat
-        b.FlatAppearance.BorderColor = SD.Color.FromArgb(210, 214, 220)
-        if primary:
-            b.BackColor = C_ACCENT
-            b.ForeColor = SD.Color.White
-            b.FlatAppearance.BorderColor = C_ACCENT
-        b.Click += System.EventHandler(handler)
-        btns.Controls.Add(b)
+        left[0] -= w
+        b.SetBounds(left[0], 9 if main else 11, w, 36 if main else 32)
+        left[0] -= 8
+        b.Anchor = A.Top | A.Right
+
+        def go(s, a):
+            try:
+                fn(b)
+            except Exception as ex:
+                _tell(u'没做成：%s' % ex, True)
+        b.Click += go
+        foot.Controls.Add(b)
+        if needs:
+            need.append(b)
         return b
 
-    def _on_export(sender, args):
-        try:
-            path = _ask_save_path()
-            if not path:
-                return
-            _write_xlsx(_visible(state['tables']), path)
-            forms.alert(u'已导出：\n' + path, title=TITLE)
-        except Exception as ex:
-            forms.alert(u'导出失败：\n%s' % ex, title=TITLE)
+    def _tell(text, warn=False, link=False):
+        say.Text = text
+        say.Tag = u'link' if link else u''
+        say.Cursor = WF.Cursors.Hand if link else WF.Cursors.Default
+        say.ForeColor = C_WARN if warn else LK_INK
 
-    def _on_schedule(sender, args):
-        try:
-            created, skipped, missing = _make_schedules()
-            lines = []
-            if created:
-                lines.append(u'已新建明细表：\n  ' + u'\n  '.join(created))
-            if skipped:
-                lines.append(u'已存在（自动更新，不重复建）：\n  ' + u'\n  '.join(skipped))
-            if not created and not skipped:
-                lines.append(u'没有可建的明细表（对应类别里没有构件）。')
-            if missing:
-                lines.append(u'有字段没找到，已跳过：\n  ' + u'\n  '.join(missing))
-            forms.alert(u'\n'.join(lines), title=TITLE)
-        except Exception as ex:
-            forms.alert(u'生成明细表失败，已回滚：\n%s' % ex, title=TITLE)
+    # ---- 统计：分成小段做，窗口一直能动
+    pump, job = WF.Timer(), [None]
+    pump.Interval = 1
 
-    def _on_deep(sender, args):
+    def _work():
+        yield u'正在找构件…'
+        if state['cands'] is None:
+            state['cands'] = _scope_elems(state['scope'])
+        cands, res, cen = state['cands'], _new_res(), {}
+        for i, _ in enumerate(_quantities_it(cands, res, cen)):
+            if i % 10 == 0:
+                yield u'正在统计 %d / %d…' % (i, len(cands))
+        state['res'] = res
+        state['tables'], _s = _table_rows(res)
+        state['unc'] = _uncounted(cen)
+        state['n'] = sum(v[0] for k, v in cen.items() if _counted(k))
+
+    def _start():
+        pump.Stop()
+        for b in need:
+            b.Enabled = False
+        head.Text = u''
+        tabs.TabPages.Clear()
+        _tell(u'正在找构件…')
+        job[0] = _work()
+        pump.Start()
+
+    def _step(s, a):
+        pump.Stop()
+        w, it = System.Diagnostics.Stopwatch.StartNew(), job[0]
         try:
-            deep_mm = float(DEPTH_CFG.get(u'deep_m', 4.0)) * 1000.0
-            ids = [w[5] for w in state['res']['wells'] if w[4] and w[4] >= deep_mm - 1e-6]
-            if not ids:
-                forms.alert(u'没有深度 ≥ %g m 的井。' % (deep_mm / 1000.0), title=TITLE)
-                return
-            uidoc.Selection.SetElementIds(List[DB.ElementId]([thl_make_eid(i) for i in ids]))
-            forms.alert(u'已在模型里选中 %d 口深井（≥ %g m）。' % (len(ids), deep_mm / 1000.0), title=TITLE)
+            while it is not None:
+                text = next(it)
+                if w.ElapsedMilliseconds > 40:
+                    _tell(text)
+                    pump.Start()
+                    return
+        except StopIteration:
+            _fill()
         except Exception as ex:
-            forms.alert(u'选中失败：\n%s' % ex, title=TITLE)
+            _tell(u'没统计完：%s' % ex, True)
+    pump.Tick += _step
+
+    def _page(i):
+        """切到哪一页才搭哪一页的表格。"""
+        if i < 0 or i >= tabs.TabPages.Count or tabs.TabPages[i].Controls.Count:
+            return
+        title, headers, rows, total = state['shown'][i]
+
+        def _open(n):
+            ids = _row_ids(state['res'], title, n, rows[n])
+            uidoc.Selection.SetElementIds(List[DB.ElementId]([thl_make_eid(x) for x in ids]))
+            _tell(u'选中了 %d 个构件，关掉窗口就能在模型里看到。' % len(ids))
+        g = _grid(headers, rows, total, _open)
+        lk_grid_style = globals().get('_lk_grid')
+        if lk_grid_style:
+            lk_grid_style(g)
+        _dock(tabs.TabPages[i], g, WF.DockStyle.Fill)
 
     def _fill():
-        """按 state 里的结果刷新标签页、提示行。"""
-        res, tables = state['res'], _visible(state['tables'])
-        form.Text = u'%s — %s（统计 %d 个构件）' % (TITLE, src_txt, state['n'])
+        state['shown'] = _visible(state['tables'])
         tabs.SuspendLayout()
         tabs.TabPages.Clear()
-        for title, headers, rows, total in tables:
-            page = WF.TabPage(title)
-            page.BackColor = SD.Color.White
-            _dock(page, _grid(headers, rows, total), WF.DockStyle.Fill)
+        for title, headers, rows, total in state['shown']:
+            page = WF.TabPage(u'%s %d' % (title, len(rows)) if rows else title)
+            page.BackColor = LK_WHITE
             tabs.TabPages.Add(page)
+        full = [i for i, x in enumerate(state['shown']) if x[2]]
+        tabs.SelectedIndex = full[0] if full else 0             # 先看有数据的那张
         tabs.ResumeLayout()
+        _page(tabs.SelectedIndex)
+        head.Text = u'统计了 %d 个构件　　双击一行在模型里选中，点表头排序' % state['n']
+        for b in need:
+            b.Enabled = state['n'] > 0
+        b_deep.Visible = bool(state['res']['wells'])
         txt, warn = _uncounted_text(state['unc'])
-        if res['skipped']:
-            txt = (u'有 %d 个构件读取失败已跳过。' % res['skipped']) + txt
-            warn = True
-        hint.Text = txt
-        hint.LinkArea = WF.LinkArea(0, len(txt)) if warn else WF.LinkArea(0, 0)
-        hint.LinkColor = C_WARN
-        hint.ForeColor = C_MUTED
-        b_deep.Visible = bool(res['wells'])
+        if not state['cands']:
+            txt, warn = u'%s里没有模型构件，换个范围试试。' % state['scope'], False
+        if state['res']['skipped']:
+            txt, warn = u'有 %d 个构件读不出来，已跳过。%s' % (state['res']['skipped'], txt), True
+        _tell(txt, warn, warn and bool(state['unc']))
 
-    def _on_settings(sender, args):
+    # ---- 按钮
+    def _export(b):
+        path = _ask_save_path()
+        if path:
+            _write_xlsx(state['shown'], path)
+            _tell(u'已导出：' + path)
+
+    def _schedule(b):
+        created, skipped, missing = _make_schedules()
+        t = (u'建了 %d 张明细表，在项目浏览器里：%s。Ctrl+Z 可以撤销。' % (len(created), u'、'.join(created))) if created else u'没有新建明细表。'
+        if skipped:
+            t += u'%d 张已经有了，会自动更新。' % len(skipped)
+        if missing:
+            t += u'没找到的字段：' + u'；'.join(missing)
+        _tell(t, bool(missing))
+
+    def _deep(b):
+        deep = float(DEPTH_CFG.get(u'deep_m', 4.0))
+        ids = [w[5] for w in state['res']['wells'] if w[4] and w[4] >= deep * 1000.0 - 1e-6]
+        if ids:
+            uidoc.Selection.SetElementIds(List[DB.ElementId]([thl_make_eid(i) for i in ids]))
+        _tell(u'选中了 %d 口井（深度 ≥ %g m），关掉窗口就能在模型里看到。' % (len(ids), deep) if ids else u'没有深度 ≥ %g m 的井。' % deep)
+
+    def _settings(b=None):
+        form.Cursor = WF.Cursors.WaitCursor
         try:
-            if _open_settings(cands):
-                st = _compute(cands)
-                if st is not None:
-                    state.update(st)
-                    _fill()
-        except Exception as ex:
-            forms.alert(u'设置失败：\n%s\n\n%s' % (ex, traceback.format_exc()), title=TITLE)
+            ok = _open_settings(state['cands'])
+        finally:
+            form.Cursor = WF.Cursors.Default
+        if ok:
+            _start()
 
-    _button(u'关闭', lambda s, a: form.Close())
-    _button(u'⚙ 设置', _on_settings)
-    b_deep = _button(u'选中深井', _on_deep)
-    _button(u'生成明细表', _on_schedule)
-    _button(u'导出 Excel', _on_export, primary=True)
-    _dock(foot, btns, WF.DockStyle.Right)
-    _dock(foot, hint, WF.DockStyle.Fill)
-    hint.LinkClicked += WF.LinkLabelLinkClickedEventHandler(lambda s, a: _on_settings(s, a))
+    def _plans(b):
+        m = WF.ContextMenuStrip()
+        files = sorted(x for x in os.listdir(PLAN_DIR) if x.endswith(u'.json')) if os.path.isdir(PLAN_DIR) else []
 
+        def use(path):
+            _plan_use(path)
+            _start()
+
+        def save():
+            if not os.path.isdir(PLAN_DIR):
+                os.makedirs(PLAN_DIR)
+            d = WF.SaveFileDialog()
+            d.Title, d.Filter, d.InitialDirectory, d.FileName = u'给方案起个名字', u'参数方案|*.json', PLAN_DIR, u'我的方案.json'
+            if d.ShowDialog(form) == WF.DialogResult.OK:
+                _write_json(d.FileName, _plan_now())
+                _tell(u'方案存好了，下次点「方案」就能选，发给同事也能用。')
+
+        def load():
+            d = WF.OpenFileDialog()
+            d.Title, d.Filter = u'选同事发来的方案', u'参数方案|*.json'
+            if d.ShowDialog(form) == WF.DialogResult.OK:
+                use(d.FileName)
+                _write_json(os.path.join(PLAN_DIR, os.path.basename(d.FileName)), _plan_now())
+
+        def item(text, fn):
+            def go(s, a):
+                try:
+                    fn()
+                except Exception as ex:
+                    _tell(u'没做成：%s' % ex, True)
+            m.Items.Add(text).Click += go
+        for x in files:
+            item(x[:-5].replace(u'&', u'&&'), lambda x=x: use(os.path.join(PLAN_DIR, x)))
+        if files:
+            m.Items.Add(WF.ToolStripSeparator())
+        item(u'把现在的设置存为方案…', save)
+        item(u'导入方案…', load)
+        m.Show(b, SD.Point(0, 0), WF.ToolStripDropDownDirection.AboveRight)
+
+    lk_main(_button(u'导出 Excel', 130, _export, True))
+    _button(u'生成明细表', 96, _schedule)
+    b_deep = _button(u'选中深井', 84, _deep)
+    _button(u'设置', 64, _settings, False, False)
+    _button(u'方案 ▾', 76, _plans, False, False)
+    b_deep.Visible = False
+    say.SetBounds(14, 8, left[0] - 20, 40)
+    say.Anchor = A.Left | A.Top | A.Right
+    foot.Controls.Add(say)
+    say.Click += lambda s, a: _settings() if say.Tag == u'link' else None
+
+    def _scope(s, a):
+        state['scope'], state['cands'] = _u(cb.SelectedItem), state.get('picked') if cb.SelectedItem == SCOPE_SEL else None
+        if state['scope'] != SCOPE_SEL:
+            QCFG[u'last_scope'] = state['scope']
+            _qcfg_save(dict(QCFG))
+        _start()
+
+    def _pick(s, a):
+        out[0] = 'pick'
+        form.Close()
+
+    def _key(s, a):
+        if a.KeyCode == WF.Keys.Escape:
+            form.Close()
+    cb.SelectedIndexChanged += _scope
+    bp.Click += _pick
+    tabs.SelectedIndexChanged += lambda s, a: _page(tabs.SelectedIndex)
+    form.KeyDown += _key
+    form.Shown += lambda s, a: _start()
+
+    def _closing(s, a):
+        pump.Stop()
+        job[0] = None
+    form.FormClosing += _closing
+    _dock(form, top, WF.DockStyle.Top)
     _dock(form, foot, WF.DockStyle.Bottom)
     _dock(form, tabs, WF.DockStyle.Fill)
-    _fill()
     ff_fit(form).ShowDialog()
+    pump.Dispose()
+    form.Dispose()
+    return out[0]
 
 
 # ============================================================
@@ -1561,7 +1835,7 @@ def _open_settings(cands=None):
     # ---- ① 统计范围
     p1 = _page(u'统计范围')
     summ = _intro(p1, u'', 44)
-    summ.ForeColor = SD.Color.FromArgb(30, 41, 59)
+    summ.ForeColor = LK_INK
     bar1 = WF.Panel()
     bar1.Height = 36
     only = WF.CheckBox()
@@ -1588,7 +1862,7 @@ def _open_settings(cands=None):
     def _status(k):
         n = _cnt(cen_all, k)
         if on[k]:
-            return u'统计', SD.Color.FromArgb(30, 41, 59)
+            return u'统计', LK_INK
         if n:
             return u'没统计', C_WARN
         return u'不统计（本项目没有）', C_MUTED
@@ -1880,38 +2154,16 @@ def _open_settings(cands=None):
     return result[0]
 
 
-def _compute(cands):
-    """按当前设置统计一遍。返回 state 字典；用户取消返回 None。"""
-    elems = [e for e in cands if _is_qto(e)]
-    res = _quantities(elems)
-    if res is None:
-        return None
-    tables, summary = _table_rows(res)
-    return {'res': res, 'tables': tables, 'summary': summary, 'n': len(elems), 'unc': _uncounted(_census(cands))}
-
-
 def main():
     try:
         _qcfg_load()
-        sel_ids = list(uidoc.Selection.GetElementIds())
-        cands, src_txt = _pick_elements(sel_ids)
-        if cands is None:
-            return
-        while True:
-            if any(_is_qto(e) for e in cands):
-                break
-            unc = _uncounted(_census(cands))
-            msg = u'%s里没有可统计的构件。' % src_txt
-            if not unc:
-                forms.alert(msg, title=TITLE)
-                return
-            msg += u'\n\n没统计的：' + u'、'.join(u'%s %d' % (x[0], x[1]) for x in unc[:8]) + u'\n\n要打开「设置」勾选统计范围吗？'
-            if not forms.alert(msg, title=TITLE, yes=True, no=True) or not _open_settings(cands):
-                return
-        state = _compute(cands)
-        if state is None:
-            return          # 用户取消了统计（只读，没有改模型）
-        _show_window(cands, src_txt, state)
+        got = [doc.GetElement(i) for i in uidoc.Selection.GetElementIds()]
+        got = [e for e in got if _is_solid_elem(e)]
+        state = {'scope': SCOPE_SEL if got else QCFG[u'last_scope'], 'cands': got or None, 'picked': got}
+        while _show_window(state) == 'pick':
+            got = _pick_elements()
+            if got:                             # 按 Esc 或没框到，回到原来的范围
+                state = {'scope': SCOPE_SEL, 'cands': got, 'picked': got}
     except Exception as e:
         forms.alert(u'提量过程发生异常：\n%s\n\n%s' % (e, traceback.format_exc()), title=TITLE)
 

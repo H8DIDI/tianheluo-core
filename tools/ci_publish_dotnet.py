@@ -95,14 +95,15 @@ def pack(d, m, dll, revit, out_dir, worker):
     return mf, pkg
 
 
-def entry(mf, pkg, r2020):
+def entry(mf, pkg, r2020, store=None):
+    store = store or {}
     pid, size = mf["id"], pkg.stat().st_size
     maturity = PMAP.get(pid, {}).get("status", "beta")
     first = [l.strip() for l in mf.get("description", mf["name"]).splitlines() if l.strip()][0]
     closed = is_closed(pid)
     return {
         "id": pid, "name": mf["name"], "en": pid, "category": PMAP.get(pid, {}).get("group", mf.get("category", "")),
-        "summary": first, "description": mf.get("description", ""), "version": mf["version"], "revit": mf["revit"],
+        "summary": store.get("summary") or first, "description": mf.get("description", ""), "version": mf["version"], "revit": mf["revit"],
         "size": f"{max(1, round(size / 1024))} KB", "status": maturity,
         "sha256": hashlib.sha256(pkg.read_bytes()).hexdigest(), "hostApi": mf.get("hostApi", 1), "date": TODAY,
         "maturity": maturity, "glyph": mf.get("glyph", ""), "color": mf.get("color", ""), "tier": mf.get("tier", "official"),
@@ -110,6 +111,7 @@ def entry(mf, pkg, r2020):
         **({"closed": True} if closed else {"source": f"https://github.com/H8DIDI/tianheluo-core/tree/main/plugins/{pid}"}),
         "download": f"/api/dl/r2020-{pid}" if r2020 else f"/api/dl/{pid}",
         "file": f"/dl/r2020/{pkg.name}" if r2020 else f"/dl/{pkg.name}",
+        **{k: store[k] for k in ("pitch", "features") if store.get(k)},
     }
 
 
@@ -162,6 +164,9 @@ def main():
         if dry:
             published.append(f"{pid} {m['version']}")
             continue
+        sf = d / "store.json"
+        store = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else {}
+        fresh = store.get("textVersion") == m["version"]      # 功能变了、文案跟着重写（和 Python 那边一样）
         for sub, cat, revit, dll in built:
             out = tmp / sub.replace("/", "_")
             out.mkdir(parents=True, exist_ok=True)
@@ -172,12 +177,10 @@ def main():
                 old.unlink()
             (site_dir / pkg.name).write_bytes(pkg.read_bytes())
             other = find(SITE / ("plugins.json" if cat == "plugins2020.json" else "plugins2020.json"), pid)
-            upsert(SITE / cat, entry(mf, site_dir / pkg.name, cat == "plugins2020.json"), other)
-        # plugins/<id>/store.json 有商店文案就生成 content/plugins/<id>.json（已有的不覆盖）
-        sf = d / "store.json"
+            upsert(SITE / cat, entry(mf, site_dir / pkg.name, cat == "plugins2020.json", store if fresh else None), other, fresh)
+        # plugins/<id>/store.json 有商店文案就生成 content/plugins/<id>.json（已有的不覆盖，除非 textVersion 等于本次版本）
         cf = SITE / "content" / "plugins" / f"{pid}.json"
-        if sf.exists() and not cf.exists():
-            store = json.loads(sf.read_text(encoding="utf-8"))
+        if store and (fresh or not cf.exists()):
             content = {k: store[k] for k in CONTENT_KEYS if k in store}
             if content:
                 cf.parent.mkdir(parents=True, exist_ok=True)

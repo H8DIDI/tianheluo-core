@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>ScheduleExcel</AssemblyName>
     <RootNamespace>THL.Plugins.ScheduleExcel</RootNamespace>
-    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <Company>didi</Company>
     <Authors>didi</Authors>
     <Product>天河落 THL</Product>
@@ -10,5 +10,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.IO" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Compile Include="..\_shared\DpiFit.cs" Link="DpiFit.cs" />
+    <Compile Include="..\_shared\Kit\*.cs" LinkBase="Kit" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,15 @@
+{
+  "id": "family-rename",
+  "name": "族与类型批量改名",
+  "version": "0.4.0",
+  "description": "批量改族名和类型名：在表里点一下「改成」直接写，回车到下一行；一批名字也能按规则一起改，马上看到改完的样子。\n重名和非法字符先标出来，不会改到一半。Excel 里现成的一列也能直接粘贴进来。",
+  "category": "参数与族",
+  "revit": "2018-2026",
+  "hostApi": 1,
+  "dll": "FamilyRename.dll",
+  "entry": "KaifaTools.Commands.FamilyRenameCommand",
+  "glyph": "名",
+  "color": "#14B8A6",
+  "author": "didi",
+  "license": "MIT"
+}

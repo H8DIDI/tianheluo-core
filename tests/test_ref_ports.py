@@ -58,26 +58,6 @@ check("snap 向下落", abs(ns["plan_dz"]("down", 3.0, 4.0, 1.5, 2.99) - (-1.51)
 check("snap 留缝", abs(ns["plan_dz"]("down", 3.0, 4.0, 1.0, 3.0, gap=0.1) - (-0.9)) < 1e-9)
 check("snap 汇总", ns["summary"]([1.0 / 304.8, -3.0 / 304.8])[1:] == (2.0, 3.0))
 
-# 改名
-ns = load("family-rename")
-check("rename 非法字符", ns["name_problem"]("A:B") is not None and ns["name_problem"]("门-M1021") is None)
-check("rename 前缀不重复加", ns["apply_rule"]("THL_门", "加前缀", "THL_") == "THL_门")
-ar = ns["apply_rule"]
-check("rename 去字", ar("THL_门", "去掉前几个字", "4") == "门" and ar("门_旧", "去掉后几个字", "2") == "门" and ar("门", "去掉前几个字", "3") == "门" and ar(" 门 ", "去掉首尾空格") == "门")
-rows = [dict(cat="门", fam_id=1, fam="门A", type_id=11, typ="M1", new_fam="门B", new_typ=""),
-        dict(cat="门", fam_id=1, fam="门A", type_id=12, typ="M2", new_fam="门B", new_typ="M1"),
-        dict(cat="门", fam_id=2, fam="门C", type_id=21, typ="M1", new_fam="", new_typ="")]
-fc, tc, errs = ns["check_plan"](rows)
-check("rename 同族类型重名报错", any("类型名重复" in e for e in errs), errs)
-rows[1]["new_typ"] = "M3"
-fc, tc, errs = ns["check_plan"](rows)
-check("rename 正常计划", not errs and fc == {1: "门B"} and tc == {12: "M3"}, (fc, tc, errs))
-rows[2]["new_fam"] = "门B"
-fc, tc, errs = ns["check_plan"](rows)
-check("rename 同类别族重名报错", any("族名重复" in e for e in errs), errs)
-r = ns["rows_from_csv"]([ns["HEAD"], ["门", "门A", "M1", "门B", "", "1", "11"]])
-check("rename CSV 读取", r[0]["fam_id"] == 1 and r[0]["new_fam"] == "门B", r)
-
 # 质检
 ns = load("model-lint")
 check("lint 同名参数", ns["duplicate_names"](["标记", "标记 ", "编号"]) == {"标记": 2})
@@ -744,25 +724,6 @@ check("qty 数值", v("len", 10, 0, 0) == 3.048 and v("one", 0, 0, 0) == 1.0 and
 ns = load("fill-blank")
 check("blank 判断", ns["needs"]("  ", "fill", "—") and not ns["needs"]("x", "fill", "—") and ns["needs"]("—", "clear", "—") and ns["needs"](None, "fill", "—"))
 
-# 模型清理瘦身：警告分类、标记改名、偏离轴、线段包含
-ns = load("model-cleanup")
-c = ns["classify"]
-check("cleanup 分类", c("高亮显示的图元已连接，但不相交。") == "unjoin" and c("Highlighted elements are joined but do not intersect.") == "unjoin"
-      and c("线稍微偏离轴，可能导致不准确。") == "offaxis" and c("Elements have duplicate \"Mark\" values.") == "mark"
-      and c("Elements have duplicate \"Type Mark\" values.") == "other" and c("Highlighted lines overlap. One of them may be ignored when Revit finds room boundaries.") == "lines"
-      and c("Multiple Rooms are in the same enclosed region. The correct area and perimeter will be assigned to one Room and the others will display \"Redundant Room.\"") == "room_multi"
-      and c("Room is not in a properly enclosed region") == "room_open" and c("Room Tag is outside of its Room. Enable Leader or move Room Tag within its Room.") == "tag_out"
-      and c("随便什么") == "other" and c("", True) == "dup")
-used = {"A1", "A1-2"}
-check("cleanup 标记后缀", ns["next_mark"]("A1", used) == "A1-3" and ns["next_mark"]("A1", used) == "A1-4")
-import math
-sa = ns["snap_angle"]
-check("cleanup 偏离轴", abs(sa(1, math.tan(math.radians(0.5))) - math.radians(0.5)) < 1e-9 and sa(1, 0) == 0.0 and sa(1, 1) == 0.0
-      and abs(sa(math.tan(math.radians(-0.3)), 1) - math.radians(0.3)) < 1e-9)
-ct = ns["contained"]
-check("cleanup 线包含", ct((0, 0), (10, 0), (2, 0), (5, 0)) and not ct((0, 0), (10, 0), (2, 0.1), (5, 0)) and not ct((0, 0), (10, 0), (8, 0), (12, 0)))
-check("cleanup 删较新", ns["newest_to_delete"]([5, 3, 9]) == 9 and ns["newest_to_delete"]([5]) is None)
-
 # 打印：纸张识别与匹配（_shared/print_core.py 的纯函数部分）
 _pc = (SRC / "_shared" / "print_core.py").read_text(encoding="utf-8").split("# ------------------------------------------------------------------ Revit 部分")[0]
 ns = {}
@@ -1371,25 +1332,6 @@ ap, ah = ns["parse_asc"](asc)
 check("ESRI 格网", ns["is_asc"](asc) and not ns["is_asc"]("1,2,3") and len(ap) == 5 and ap[0][1:] == (105.0, 215.0, 1.0) and ap[3][1:] == (105.0, 205.0, 4.0) and ap[4][3] == 0.0)
 check("格网隔行取点", len(ns["parse_asc"](asc, 2)[0]) == 2 and ns["asc_step"](1000, 1000) == 8 and ns["asc_step"](10, 10) == 1)
 check("格网不完整报错", raises(lambda: ns["parse_asc"](asc[:-6])))
-
-# 改名顺序（互换名字要先借临时名）
-ns = load("family-rename")
-ps = ns["plan_steps"]
-st = ps([(1, "F", "A", "B"), (2, "F", "B", "A"), (3, "F", "C", "C")])
-fin = {}
-for i, n in st:
-    fin[i] = n
-check("rename 互换名字能完成", fin == {1: "B", 2: "A"} and len(st) == 3, st)
-seq = {1: "A", 2: "B", 3: "C"}
-okseq = True
-for i, n in st:
-    if any(j != i and v.lower() == n.lower() for j, v in seq.items()):
-        okseq = False
-    seq[i] = n
-check("rename 每一步都不撞名", okseq, st)
-st = ps([(1, "F", "A", "B"), (2, "F", "B", "C")])
-check("rename 链式先让开", st == [(2, "C"), (1, "B")], st)
-check("rename 不同族不冲突", ps([(1, "F1", "A", "B"), (2, "F2", "B", "X")]) == [(1, "B"), (2, "X")])
 
 print("\n全部通过" if not fail else "\n%d 项失败" % fail)
 sys.exit(1 if fail else 0)
