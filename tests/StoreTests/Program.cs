@@ -204,8 +204,9 @@ Check("按钮编号固定", Store.ButtonNumber(Preset.Items[0].Id, new[] { Prese
     var (cat, web) = ("desk-cat", Preset.Items[4].Id); c.Buttons[cat] = 5; Store.SaveConfig(c);
     var got = Store.ButtonNumber(web, new[] { cat, web });
     Check("预留的按钮号被占就另分", got != 5 && Store.ButtonNumber(cat, new[] { cat, web }) == 5);
-    c = Store.LoadConfig(); c.Buttons[web] = 5; Store.SaveConfig(c);
+    c = Store.LoadConfig(); c.Buttons[web] = 5; c.CommandIds[web] = "cat-path"; c.ShortcutDone.Add(web); Store.SaveConfig(c);
     Check("已经撞号的自动修好", Store.ButtonNumber(web, new[] { cat, web }) != 5 && Store.ButtonNumber(cat, new[] { cat, web }) == 5);
+    Check("撞号修好后不带走别人的快捷键", !Store.LoadConfig().CommandIds.ContainsKey(web) && !Store.LoadConfig().ShortcutDone.Contains(web));
     foreach (var x in Preset.Items) Store.ButtonNumber(x.Id, new[] { cat, web });
     Check("按钮号两两不同", Store.LoadConfig().Buttons.Values.Distinct().Count() == Store.LoadConfig().Buttons.Count);
 }

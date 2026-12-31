@@ -244,7 +244,8 @@ public static class Store
         var cfg = LoadConfig();
         // 两个插件记成同一个号时（旧版本留下的），先来的保留，后来的重新分
         if (cfg.Buttons.TryGetValue(id, out var have) && cfg.Buttons.First(kv => kv.Value == have).Key == id) return have;
-        cfg.Buttons.Remove(id);
+        // 撞过号的，记下的按钮路径和快捷键其实是别人的，一起忘掉，按默认重新设
+        if (cfg.Buttons.Remove(id)) { cfg.CommandIds.Remove(id); cfg.ShortcutDone.Remove(id); }
         var used = new HashSet<int>(cfg.Buttons.Values);
         int n = Array.FindIndex(Preset.Items, x => x.Id == id) + 1;
         if (n == 0 || used.Contains(n))
