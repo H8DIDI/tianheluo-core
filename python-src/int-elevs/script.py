@@ -73,6 +73,27 @@ def _clip(s, t):
         s.Done(t)
 
 
+def shift_check(lv):
+    """Shift / Ctrl 选中多行后，勾一个就一起勾、取消一个就一起取消。"""
+    busy = []
+
+    def on(sender, e):
+        if busy or not lv.Focused:
+            return
+        item = lv.Items[e.Index]
+        if not item.Selected or lv.SelectedItems.Count < 2:
+            return
+        state = str(e.NewValue) == "Checked"
+        busy.append(1)
+        try:
+            for other in list(lv.SelectedItems):
+                if other.Index != e.Index:
+                    other.Checked = state
+        finally:
+            del busy[:]
+    lv.ItemCheck += on
+
+
 def ask(rooms, checked, type_names, tpl_names):
     """一个窗口里挑房间、填参数。返回 (房间下标, 参数) 或 None。参数记住上次。"""
     old = rk_load("int-elevs", {})
@@ -127,16 +148,10 @@ def ask(rooms, checked, type_names, tpl_names):
     f.CancelButton = cancel
     lk_help(f, TITLE, [lk_clip("出室内立面", "勾选房间，点「生成」，每个房间得到四个立面。", _clip)], 310, 379)
 
-    def count(extra=0):
-        n = lv.CheckedItems.Count + extra
+    def count():
+        n = lv.CheckedItems.Count
         ok.Text = "生成 %d 个" % (n * 4)
         ok.Enabled = n > 0
-
-    def checking(sender, e):
-        # ItemCheck 发生在勾选生效之前
-        was = 1 if e.CurrentValue == WF.CheckState.Checked else 0
-        now = 1 if e.NewValue == WF.CheckState.Checked else 0
-        count(now - was)
 
     def check_all(sender, e):
         for it in lv.Items:
@@ -161,7 +176,8 @@ def ask(rooms, checked, type_names, tpl_names):
         f.DialogResult = WF.DialogResult.OK
         f.Close()
 
-    lv.ItemCheck += checking
+    lv.ItemChecked += lambda s, e: count()
+    shift_check(lv)
     every.CheckedChanged += check_all
     ok.Click += confirm
     count()

@@ -21,6 +21,7 @@ from System.Collections.Generic import List
 from System.Data import DataTable
 
 from sendit import theme, dialogs, register
+from sendit import multicheck
 from sendit.bindable import Notifiable
 from sendit.shell import open_path
 from sendit.sheets import (collect_sheets, get_current_rev, sanitize,
@@ -625,6 +626,7 @@ class IssueManagerWindow(forms.WPFWindow):
         self.status.Text = u"正在读图纸…"
         self.ContentRendered += self.on_first_show
 
+        multicheck.attach(self.sheets_grid)
         self.dwg_check.Click += lambda s, a: self.refresh_dwg_button()
         self.dwg_setup_btn.Click += self.on_pick_dwg_setup
         self.browse_btn.Click += self.on_browse

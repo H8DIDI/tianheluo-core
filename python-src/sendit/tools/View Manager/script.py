@@ -13,6 +13,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Collections.Generic import List
 
 from sendit import theme, dialogs, views, bulk, prefs
+from sendit import multicheck
 from sendit.compat import eidv
 from sendit.bindable import Notifiable
 
@@ -246,6 +247,7 @@ class TemplateEditor(forms.WPFWindow):
             self.Owner = owner
         self.rows = []
         self.reload()
+        multicheck.attach(self.t_grid)
         self.t_apply.Click += self.on_apply
         self.t_includes.Click += self.on_includes
         self.t_cats.Click += self.on_categories
@@ -679,6 +681,7 @@ class ViewManagerWindow(forms.WPFWindow):
         self.unplaced_only.IsChecked = CFG["unplaced_only"]
         self.unplaced_only.Click += lambda s, a: self.apply_filter()
         self.type_box.SelectionChanged += self.on_type_changed
+        multicheck.attach(self.views_grid)
         self.set_btn.Click += self.on_settings
         self.help_btn.Click += lambda s, a: show_help()
         self.search_box.TextChanged += lambda s, a: self.apply_filter()

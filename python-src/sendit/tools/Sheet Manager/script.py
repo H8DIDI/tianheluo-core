@@ -15,6 +15,7 @@ from System.Collections.ObjectModel import ObservableCollection
 from System.Collections.Generic import List
 
 from sendit import theme, dialogs, bulk, prefs
+from sendit import multicheck
 from sendit.compat import eidv
 from sendit.bindable import Notifiable
 from sendit.shell import open_path
@@ -595,6 +596,7 @@ class SheetManagerWindow(forms.WPFWindow):
         self.ContentRendered += self.on_first_show
         self.Closing += self.on_closing
         self.open_btn.Click += self.on_open
+        multicheck.attach(self.sheets_grid)
         self.set_btn.Click += self.on_settings
         self.help_btn.Click += lambda s, a: show_help()
         self.search_box.TextChanged += self.on_filter
