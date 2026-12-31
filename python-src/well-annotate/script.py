@@ -21,6 +21,120 @@ WS_PREFIX = WCFG[u"sheet_name_prefix"]
 # @include _shared/compat.py
 
 
+def _pick_scope(scope, all_sheets):
+    """一个窗口选好标哪里：返回 (图纸列表, 是否跳过已有尺寸的视图)，取消返回 None。scope: [(显示文字, 图纸列表 / None=手动勾选)]。"""
+    f = _SUW.Form()
+    f.Text = u'一键井大样标注'
+    f.Font = _SUD.Font(u'Microsoft YaHei UI', 9.0)
+    f.StartPosition = _SUW.FormStartPosition.CenterScreen
+    f.FormBorderStyle = _SUW.FormBorderStyle.FixedDialog
+    f.MaximizeBox = f.MinimizeBox = False
+    f.ClientSize = _SUD.Size(640, 452)
+
+    def ctl(cls, x, y, w, h, text=None):
+        c = cls()
+        if text is not None:
+            c.Text = text
+        c.Location = _SUD.Point(x, y)
+        c.Size = _SUD.Size(w, h)
+        f.Controls.Add(c)
+        return c
+
+    ctl(_SUW.Label, 14, 10, 612, 40, u'给井大样视图加总尺寸和内壁到排管的尺寸链。只新增尺寸，不动视图；做完按 Ctrl+Z 可整次撤销。')
+    ctl(_SUW.Label, 14, 54, 300, 20, u'标哪里')
+    lst = ctl(_SUW.ListBox, 14, 76, 300, 260)
+    lst.IntegralHeight = False
+    for t, _l in scope:
+        lst.Items.Add(t)
+    ctl(_SUW.Label, 326, 54, 300, 20, u'包含的图纸（手动勾选时在这里打勾）')
+    chk = ctl(_SUW.CheckedListBox, 326, 76, 300, 260)
+    chk.IntegralHeight = False
+    chk.CheckOnClick = True
+    skip = ctl(_SUW.CheckBox, 14, 344, 300, 24, u'已经有尺寸的视图跳过')
+    skip.Checked = bool(_SKIP_ANNOTATED)
+    info = ctl(_SUW.Label, 14, 372, 612, 24, u'')
+    setb = ctl(_SUW.Button, 14, 408, 100, 32, u'设置…')
+    cancel = ctl(_SUW.Button, 414, 408, 100, 32, u'取消')
+    ok = ctl(_SUW.Button, 522, 408, 104, 32, u'开始标注')
+    cancel.DialogResult = _SUW.DialogResult.Cancel
+    f.CancelButton = cancel
+    f.AcceptButton = ok
+
+    state = {'dims': None, 'sheets': [], 'busy': False}
+
+    def dimmed():
+        # 全模型只扫一遍尺寸，记下哪些视图已经有
+        if state['dims'] is None:
+            got = set()
+            try:
+                for d in DB.FilteredElementCollector(doc).OfClass(DB.Dimension):
+                    got.add(int(thl_eid(d.OwnerViewId)))
+            except Exception:
+                pass
+            state['dims'] = got
+        return state['dims']
+
+    def count():
+        if lst.SelectedIndex < 0:
+            return
+        manual = scope[lst.SelectedIndex][1] is None
+        picked = [state['sheets'][i] for i in chk.CheckedIndices]
+        ids = set()
+        for sh in picked:
+            for _k, _n, v in _views_of(sh):
+                ids.add(int(thl_eid(v.Id)))
+        have = len(ids & dimmed())
+        todo = len(ids) - (have if skip.Checked else 0)
+        if not picked:
+            info.Text = u'在右边勾选要标注的图纸。' if manual else u'没有图纸。'
+        elif not ids:
+            info.Text = u'所选图纸上没有可用视图。'
+        elif not todo:
+            info.Text = u'%d 个视图都已经有尺寸；想补标请去掉上面的勾。' % len(ids)
+        else:
+            info.Text = u'%d 张图纸，%d 个视图（其中 %d 个已有尺寸），这次标 %d 个。' % (len(picked), len(ids), have, todo)
+        ok.Enabled = todo > 0
+        ok.Tag = picked
+
+    def fill(s=None, e=None):
+        if lst.SelectedIndex < 0:
+            return
+        sheets = scope[lst.SelectedIndex][1]
+        state['busy'] = True
+        state['sheets'] = list(all_sheets if sheets is None else sheets)
+        chk.Items.Clear()
+        for x in state['sheets']:
+            chk.Items.Add(u'%s %s' % (x.SheetNumber, x.Name), sheets is not None)
+        chk.Enabled = sheets is None
+        state['busy'] = False
+        count()
+
+    def checked(s, e):
+        # ItemCheck 在勾选状态改变之前触发，下一拍再数
+        if not state['busy']:
+            f.BeginInvoke(System.Action(count))
+
+    def settings(s, e):
+        open_settings()
+        state['dims'] = None
+        skip.Checked = bool(_SKIP_ANNOTATED)
+        count()
+
+    def start(s, e):
+        f.DialogResult = _SUW.DialogResult.OK
+
+    lst.SelectedIndexChanged += fill
+    chk.ItemCheck += checked
+    skip.CheckedChanged += lambda s, e: count()
+    setb.Click += settings
+    ok.Click += start
+    f.Shown += lambda s, e: setattr(lst, 'SelectedIndex', 0)     # 先出窗口，再数视图
+    ff_fit(f)
+    if f.ShowDialog() != _SUW.DialogResult.OK:
+        return None
+    return list(ok.Tag or []), bool(skip.Checked)
+
+
 def main():
     if not wcfg_first_run(u'一键井大样标注'):   # 这台电脑第一次用井大样插件：先确认项目配置
         return
@@ -113,57 +227,17 @@ def main():
                     return
         except Exception:
             pass
-        set_label = u'⚙ 设置参数…'
-        # 先问「要标注哪里」：当前图纸排第一，写明「只标注」；其他范围（图集、系列、全部…）在二级列表里，不会误点
+        # 当前图纸、浏览器里选中的排在最前，打开窗口默认就是第一项
         quick = []
         if cur_sheet is not None:
-            quick.append((u'只标注当前图纸「{} {}」（{} 个视图）'.format(cur_sheet.SheetNumber, cur_sheet.Name, len(_views_of(cur_sheet))), [cur_sheet]))
+            quick.append((u'当前图纸「{} {}」'.format(cur_sheet.SheetNumber, cur_sheet.Name), [cur_sheet]))
         if selected and not (len(selected) == 1 and cur_sheet is not None and selected[0].Id == cur_sheet.Id):
-            quick.append((u'项目浏览器里选中的 {} 张图纸'.format(len(selected)), list(selected)))
-        more_label = u'选择其他范围（系列、图集、全部、手动勾选）…'
-        pick_ = None
-        chosen = None
-        if quick:
-            while True:
-                pick_ = forms.CommandSwitchWindow.show([t for t, _l in quick] + [more_label, set_label], message=u'要标注哪里？')
-                if pick_ == set_label:
-                    open_settings()
-                    continue
-                break
-            if not pick_:
-                return
-            hit_ = [l for t, l in quick if t == pick_]
-            if hit_:
-                chosen = hit_
-        if chosen is None:
-            while True:
-                pick_ = forms.CommandSwitchWindow.show([t for t, _l in scope] + [set_label], message=u'选择标注范围')
-                if pick_ == set_label:
-                    open_settings()
-                    continue
-                break
-            if not pick_:
-                return
-            chosen = [l for t, l in scope if t == pick_]
-        sheets = []
-        if chosen and chosen[0] is None:
-            by_name = {}
-            for x in all_sheets:
-                by_name[x.Name] = x
-            picked_names = forms.SelectFromList.show(
-                [x.Name for x in all_sheets],
-                title='选择要标注的井大样图纸（可多选）',
-                button_name='开始标注',
-                multiselect=True)
-            if not picked_names:
-                return
-            if not isinstance(picked_names, (list, tuple)):
-                picked_names = [picked_names]
-            for nm_ in picked_names:
-                if nm_ in by_name and by_name[nm_] not in sheets:
-                    sheets.append(by_name[nm_])
-        elif chosen:
-            sheets = list(chosen[0])
+            quick.insert(0, (u'项目浏览器里选中的 {} 张图纸'.format(len(selected)), list(selected)))
+        rest = [(t, l) for t, l in scope if not (selected and l is selected) and not t.startswith(u'当前图纸')]
+        got = _pick_scope(quick + rest, all_sheets)
+        if got is None:
+            return
+        sheets, skip_annotated = got
         if not sheets:
             return
 
@@ -198,7 +272,7 @@ def main():
         dup_views = len(target_views) - len(uniq_views)
         target_views = uniq_views
 
-        # ---------- 防呆：运行前确认；已经有尺寸的视图默认跳过 ----------
+        # ---------- 已经有尺寸的视图 ----------
         annotated_ids = set()
         try:
             want_ids = set(int(thl_eid(v_.Id)) for v_ in target_views)
@@ -211,39 +285,6 @@ def main():
                     annotated_ids.add(ov_)
         except Exception:
             annotated_ids = set()
-        n_all = len(target_views)
-        n_ann = len(annotated_ids)
-        skip_annotated = bool(_SKIP_ANNOTATED)
-        if len(sheets) == 1:
-            scope_txt = u'图纸「{} {}」'.format(sheets[0].SheetNumber, sheets[0].Name)
-        else:
-            scope_txt = u'{} 张图纸'.format(len(sheets))
-        MB = _SUW.MessageBox
-        if _CONFIRM_RUN:
-            if n_ann == 0:
-                ans_ = MB.Show(u'将标注：{}（共 {} 个视图，都还没有尺寸）。\n\n确定开始吗？标注期间会有进度条，可以随时取消。'.format(scope_txt, n_all),
-                               u'一键井大样标注', _SUW.MessageBoxButtons.OKCancel, _SUW.MessageBoxIcon.Question)
-                if ans_ != _SUW.DialogResult.OK:
-                    return
-            elif n_ann < n_all:
-                ans_ = MB.Show(u'将标注：{}\n共 {} 个视图，其中 {} 个已经有尺寸。\n\n'
-                               u'是：只标没有尺寸的 {} 个视图（推荐）\n'
-                               u'否：全部都标（已有尺寸的补标，同位置的不会重复）\n'
-                               u'取消：不标注'.format(scope_txt, n_all, n_ann, n_all - n_ann),
-                               u'一键井大样标注', _SUW.MessageBoxButtons.YesNoCancel, _SUW.MessageBoxIcon.Question)
-                if ans_ == _SUW.DialogResult.Cancel:
-                    return
-                skip_annotated = (ans_ == _SUW.DialogResult.Yes)
-            else:
-                ans_ = MB.Show(u'将标注：{}\n这 {} 个视图都已经有尺寸了。\n\n'
-                               u'是：仍然补标，并清掉多余的引出线（同位置的不会重复）\n否：不标注'.format(scope_txt, n_all),
-                               u'一键井大样标注', _SUW.MessageBoxButtons.YesNo, _SUW.MessageBoxIcon.Question)
-                if ans_ != _SUW.DialogResult.Yes:
-                    return
-                skip_annotated = False
-        elif skip_annotated and n_all and n_ann >= n_all:
-            forms.alert(u'这些视图都已经有尺寸了，没有需要标注的。想重新补标，请在设置里取消「已经有尺寸的视图默认跳过」。', title='一键井大样标注')
-            return
 
         # ---------- 3. 执行 ----------
         # 只新增尺寸，不改视图：不动裁剪框，不隐藏/显示任何构件，不删除视图里已有的尺寸。
