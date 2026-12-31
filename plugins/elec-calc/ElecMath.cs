@@ -28,6 +28,13 @@ internal static class ElecMath
     /// <summary>TN 系统线路末端接地故障电流 A（简化法）：Id = 0.8·U0·S / (1.5·ρ20·(1+m)·L)，m 是相线与保护线截面比。1.5 是温升系数，只用于截面不大于 120 mm² 的线路。</summary>
     public static double Fault(double lenM, double s, double m) => lenM <= 0 ? double.PositiveInfinity : 0.8 * 220 * s / (1.5 * 0.0184 * (1 + m) * lenM);
 
+    /// <summary>电缆规格文字：保护线截面按相线取（≤16 相同，≤35 取 16，再大取一半）。</summary>
+    public static string Cable(List<(double S, double I1, double I3)> t, double s, bool three, bool bv)
+    {
+        double pe = s <= 16 ? s : s <= 35 ? 16 : t.Select(q => q.S).Where(q => q >= s / 2 - 0.1).DefaultIfEmpty(s).First(); string f(double v) => v.ToString("0.##"); string h = bv ? "BV-" : "YJV-0.6/1kV-";
+        return h + (three ? pe == s ? $"5×{f(s)}" : $"4×{f(s)}+1×{f(pe)}" : pe == s || !bv ? $"3×{f(s)}" : $"2×{f(s)}+1×{f(pe)}");
+    }
+
     public sealed class Pick { public double S, Iz, Du, Id; public string Why = ""; public bool Ok; }
     /// <summary>选截面：载流量×修正 ≥ 断路器额定电流，压降不超限，末端故障电流 ≥ 1.3×瞬动电流。</summary>
     public static Pick Choose(List<(double S, double I1, double I3)> t, double ijs, double inn, double lenM, bool three, double cos, double kt, double duMax, double rho, double trip, double minS)

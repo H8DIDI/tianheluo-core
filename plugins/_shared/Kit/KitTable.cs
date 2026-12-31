@@ -85,6 +85,7 @@ internal sealed class KitTable<T> : UserControl where T : class
         _all.Click += (_, _) => Set(_view, true); _none.Click += (_, _) => Set(_view, false);
     }
 
+    public int GroupWidth { set => _groups.Width = value; }
     public string Hint { set => _hint.Text = value; }
     /// <summary>当前显示出来的行（按分类和搜索筛过）。</summary>
     public IList<T> Shown => _view;
@@ -97,6 +98,12 @@ internal sealed class KitTable<T> : UserControl where T : class
         _groups.Visible = groups.Length > 0; _groups.Items.Clear(); _groups.Items.Add("全部");
         foreach (var x in _g) _groups.Items.Add(x.Name);
         _groups.SelectedIndex = 0;
+    }
+    /// <summary>分类由数据决定时用：名字就是分类。没变就不动，变了也尽量留在原来那一类；只有一类就不显示。</summary>
+    public void SetGroups(IList<string> names)
+    {
+        var l = names.Count > 1 ? names : new List<string>(); if (_g.Select(x => x.Key).SequenceEqual(l)) return;
+        string at = _groups.SelectedIndex > 0 ? _g[_groups.SelectedIndex - 1].Key : ""; Groups(l.Select(n => (n, n, "")).ToArray()); if (at.Length > 0) Pick(at);
     }
     public void Pick(string key) { int i = _g.FindIndex(x => x.Key == key); _groups.SelectedIndex = i + 1; }
 
