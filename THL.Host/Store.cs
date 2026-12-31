@@ -238,15 +238,17 @@ public static class Store
         cfg.Slots[next.ToString()] = id; SaveConfig(cfg); return next;
     }
 
-    /// <summary>插件固定的按钮编号（1～MaxSlots）。常用插件按名单顺序预留；号用完时回收 alive 以外的；实在没有返回 0。</summary>
+    /// <summary>插件固定的按钮编号（1～MaxSlots）。常用插件优先用名单里的位置，被占了（名单改过、老用户的旧编号）就另找空号；号用完时回收 alive 以外的；实在没有返回 0。</summary>
     public static int ButtonNumber(string id, ICollection<string> alive)
     {
         var cfg = LoadConfig();
-        if (cfg.Buttons.TryGetValue(id, out var have)) return have;
+        // 两个插件记成同一个号时（旧版本留下的），先来的保留，后来的重新分
+        if (cfg.Buttons.TryGetValue(id, out var have) && cfg.Buttons.First(kv => kv.Value == have).Key == id) return have;
+        cfg.Buttons.Remove(id);
+        var used = new HashSet<int>(cfg.Buttons.Values);
         int n = Array.FindIndex(Preset.Items, x => x.Id == id) + 1;
-        if (n == 0)
+        if (n == 0 || used.Contains(n))
         {
-            var used = new HashSet<int>(cfg.Buttons.Values);
             n = Preset.Items.Length + 1;
             while (used.Contains(n)) n++;
             if (n > MaxSlots)

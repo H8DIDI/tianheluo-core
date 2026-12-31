@@ -199,6 +199,16 @@ var native = "32 3F 3O 3W AA AC AD AF AL AP AR AT AW BM BR BS BT BX CA CC CD CE 
 Check("默认键和 Revit 自带的、彼此之间都不重合也不为前缀", Shortcuts.Defaults.All(a => !native.Any(n => n.StartsWith(a.Key) || a.Key.StartsWith(n)) && Shortcuts.Defaults.All(c => a.Id == c.Id || !a.Key.StartsWith(c.Key))));
 Check("每个常用插件都有默认键", Preset.Items.All(i => Shortcuts.Defaults.Any(d => d.Id == i.Id)) && Shortcuts.Defaults.All(d => d.Key.Length is >= 2 and <= 5));
 Check("按钮编号固定", Store.ButtonNumber(Preset.Items[0].Id, new[] { Preset.Items[0].Id }) == 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1 && Store.ButtonNumber("zzz", new[] { "zzz" }) == Preset.Items.Length + 1);
+{   // 名单改过以后，老用户的旧编号不能和新插件撞（12-31 实机：点「模型导出」弹出工位猫）
+    var c = Store.LoadConfig(); c.Buttons.Clear();
+    var (cat, web) = ("desk-cat", Preset.Items[4].Id); c.Buttons[cat] = 5; Store.SaveConfig(c);
+    var got = Store.ButtonNumber(web, new[] { cat, web });
+    Check("预留的按钮号被占就另分", got != 5 && Store.ButtonNumber(cat, new[] { cat, web }) == 5);
+    c = Store.LoadConfig(); c.Buttons[web] = 5; Store.SaveConfig(c);
+    Check("已经撞号的自动修好", Store.ButtonNumber(web, new[] { cat, web }) != 5 && Store.ButtonNumber(cat, new[] { cat, web }) == 5);
+    foreach (var x in Preset.Items) Store.ButtonNumber(x.Id, new[] { cat, web });
+    Check("按钮号两两不同", Store.LoadConfig().Buttons.Values.Distinct().Count() == Store.LoadConfig().Buttons.Count);
+}
 
 Check("版本比较 0.2.0 > 0.1.0", Store.IsNewer("0.2.0", "0.1.0"));
 Check("版本比较 0.1.0 不大于 0.1.0", !Store.IsNewer("0.1.0", "0.1.0"));
