@@ -48,15 +48,21 @@ def _sf_on_thread_error(sender, e):
 
 def sf_show(form, owner=None):
     """显示模态窗口。事件里漏出来的异常由这里接住，不弹 .NET 的「退出 / 继续」框。"""
-    handler = System.Threading.ThreadExceptionEventHandler(_sf_on_thread_error)
-    WF.Application.ThreadException += handler
+    # 直接挂函数，不写委托类型名：它在 .NET 4.x 和 .NET 8 里不在同一个程序集
+    hooked = False
+    try:
+        WF.Application.ThreadException += _sf_on_thread_error
+        hooked = True
+    except Exception:
+        sf_report(_sf_tb.format_exc())
     try:
         return form.ShowDialog(owner) if owner is not None else form.ShowDialog()
     except Exception:
         sf_report(_sf_tb.format_exc())
         return WF.DialogResult.Cancel
     finally:
-        WF.Application.ThreadException -= handler
+        if hooked:
+            WF.Application.ThreadException -= _sf_on_thread_error
 
 
 def sf_later(control, key, fn, pending={}):
