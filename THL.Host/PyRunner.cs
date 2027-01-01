@@ -77,6 +77,10 @@ internal static class PyRunner
         using (var h = System.Security.Cryptography.SHA256.Create()) hash = Convert.ToBase64String(h.ComputeHash(bytes));
         hash += "|" + RuntimePack.PyLibDir();   // 在线兼容层换了版本也要重建
         var key = p.Manifest.Id;
+        var ran = hash + "|" + p.Manifest.Version;
+        // 插件更新过了：旧版常驻小窗先关掉，不然点一下只是把旧窗口翻到前面，看着像没更新
+        if (_ran.TryGetValue(key, out var before) && before != ran) ClosePanel(key);
+        _ran[key] = ran;
         // 插件自己声明、或商店清单里关掉了复用：每次新建
         var st = Store.Settings;
         bool clean = !st.EngineCache || st.CleanEngine.Contains(key) || string.Equals(p.Manifest.Engine, "clean", StringComparison.OrdinalIgnoreCase);
@@ -99,6 +103,15 @@ internal static class PyRunner
         while (_engines.Count > MaxCachedEngines)
             Drop(_engines.OrderBy(kv => kv.Value.LastUsed).First().Key);
         return c;
+    }
+
+    static readonly Dictionary<string, string> _ran = new(StringComparer.OrdinalIgnoreCase);   // 插件 → 上次运行的脚本内容指纹
+
+    /// <summary>关掉这个插件开着的常驻小窗（python-src/_shared/thl_panel.py 把窗口登记在 thl.panel.编号 里）。</summary>
+    static void ClosePanel(string id)
+    {
+        try { if (AppDomain.CurrentDomain.GetData("thl.panel." + id) is System.Windows.Window { IsLoaded: true } w) w.Close(); }
+        catch (Exception ex) { App.Log($"更新后关旧窗口（{id}）没成：{ex.Message}"); }
     }
 
     static void Drop(string key)

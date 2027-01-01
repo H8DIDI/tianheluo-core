@@ -87,7 +87,7 @@ var good = pkgs[0];
 var goodHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(good))).ToLowerInvariant();
 var goodId = System.Text.Json.JsonDocument.Parse(new StreamReader(ZipFile.OpenRead(good).GetEntry("plugin.json")!.Open()).ReadToEnd()).RootElement.GetProperty("id").GetString()!;
 Store.Uninstall(goodId);
-threw = false; try { await Store.InstallFromCatalogAsync(new CatalogItem { Id = goodId, Download = new Uri(good).AbsoluteUri, Sha256 = new string('0', 64) }); } catch (InvalidDataException) { threw = true; }
+threw = false; try { await Store.InstallFromCatalogAsync(new CatalogItem { Id = goodId, Download = new Uri(good).AbsoluteUri, Sha256 = new string('0', 64) }); } catch (Store.StaleCatalogException) { threw = true; }
 Check("SHA256 不符被拒绝", threw && !Directory.Exists(Path.Combine(Store.PluginsDir, goodId)));
 await Store.InstallFromCatalogAsync(new CatalogItem { Id = goodId, Download = new Uri(good).AbsoluteUri, Sha256 = goodHash.ToUpperInvariant() });
 Check("SHA256 正确可安装（大小写不敏感）", Directory.Exists(Path.Combine(Store.PluginsDir, goodId)));
@@ -132,6 +132,26 @@ File.Delete(Path.Combine(goodInst.Dir, "extra.py"));
 File.AppendAllText(Path.Combine(goodInst.Dir, goodInst.MainFile), " ");
 Check("改了主文件显示被改过", Store.SignatureOf(goodInst).Level == SigLevel.Bad);
 
+// 更新后马上读到新版本号：包里的文件时间固定、两版 plugin.json 一样长，不能靠时间和大小认（2027-01-01 用户遇到「更新了还一直提示更新」）
+string SameSize(string ver)
+{
+    var f = Path.Combine(Path.GetTempPath(), "thl-samesize-" + ver + ".thlp");
+    File.Delete(f);
+    using var z = System.IO.Compression.ZipFile.Open(f, System.IO.Compression.ZipArchiveMode.Create);
+    foreach (var (n, text) in new[] { ("plugin.json", "{\"id\":\"same-size\",\"name\":\"同长度\",\"version\":\"" + ver + "\",\"type\":\"python\",\"script\":\"main.py\"}"), ("main.py", "print(1)") })
+    {
+        var e = z.CreateEntry(n); e.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        using var w = new StreamWriter(e.Open()); w.Write(text);
+    }
+    return f;
+}
+string SameVer() => Store.List().First(p => p.Manifest.Id == "same-size").Manifest.Version;
+Store.InstallPackage(SameSize("0.1.1"));
+var v1 = SameVer();
+Store.InstallPackage(SameSize("0.1.2"));
+Check("更新后马上是新版本号，不用重启", v1 == "0.1.1" && SameVer() == "0.1.2");
+Store.Uninstall("same-size");
+
 // 功能区槽位：顺序、分配、紧凑
 Check("可达 200", Store.MaxSlots == 200);
 Store.SetSlotOrder(new[] { "a", "b", "c" });
@@ -150,13 +170,16 @@ Store.SetSlotOrder(new[] { "a", "c", "d" });
 // 默认常用插件与功能区布局
 Check("常用插件编号不重复", Preset.Items.Select(i => i.Id).Distinct().Count() == Preset.Items.Length);
 Check("归类表里的面板都有效", Preset.Items.All(i => Layout.Panels.Contains(i.Panel) && Taxonomy.PanelOf(i.Id) == i.Panel));
-Check("默认名单用的构件类别都有效", Preset.Items.SelectMany(i => i.Objects).All(o => Obj.All.Any(x => x.Name == o)));
-Check("没勾构件时只装通用的", Preset.Pending().Count > 0 && Preset.Pending().All(i => i.Objects.Length == 0));
-Check("连接、打断、整理默认就装", new[] { "mep-bridge", "break-tool", "mep-tidy" }.All(id => Preset.Pending().Any(i => i.Id == id)));
-Preset.Choose(new[] { Obj.Well });
-Check("勾了井与排管就带上井类插件", Preset.Pending().Any(i => i.Id == "well-depth") && Preset.Pending().All(i => i.Id != "room-finish"));
-Preset.Choose(Obj.All.Select(x => x.Name));
-Check("全勾就装全部默认插件", Preset.Pending().Count == Preset.Items.Count(i => Store.List().All(p => p.Manifest.Id != i.Id)));
+Preset.Restore();
+Check("默认全部装齐", Preset.Pending().Count == Preset.Items.Count(i => Store.List().All(p => p.Manifest.Id != i.Id)) && Preset.Pending().Any(i => i.Id == "tile-layout") && Preset.Pending().Any(i => i.Id == "room-finish"));
+{   // 老用户：自己卸载过的不再装回来，点「补齐」才装；旧版存的构件勾选不影响
+    Store.Uninstall("well-depth");
+    Check("卸载过的不自动装回来", Preset.Pending().All(i => i.Id != "well-depth") && Preset.Progress() is var p && p.Missing == p.Waiting + 1);
+    Preset.Restore();
+    Check("点补齐后重新装", Preset.Pending().Any(i => i.Id == "tile-layout") && Preset.Progress() is var q && q.Missing == q.Waiting);
+    var order = Preset.DownloadOrder(Preset.Items);
+    Check("先下功能区上露出来的", order.Count == Preset.Items.Length && order.Take(Layout.Panels.Length).Select(i => i.Panel).Distinct().Count() == Layout.Panels.Length);
+}
 var plans = Layout.Plan(Preset.Items.Select(i => (i.Id, "")));
 Check("面板顺序固定", plans.Select(p => p.Title).SequenceEqual(Layout.Panels.Where(t => Preset.Items.Any(i => i.Panel == t))));
 Check("每列 1～3 个、每面板最多两列", plans.All(p => p.Columns.Count <= 2 && p.Columns.All(c => c.Count is >= 1 and <= 3)));

@@ -67,10 +67,10 @@ public static class HostUpdater
         => Version.TryParse(remote, out var r) && Norm(r) > Current;
 
     // ---------------------------------------------------------------- 1) 检查
-    public static async Task<HostRelease?> CheckAsync()
+    public static async Task<HostRelease?> CheckAsync(bool force = false)
     {
         var url = Store.LoadConfig().HostUpdateUrl;
-        var text = await Store.ReadTextAsync(url);
+        var text = await Store.ReadTextCachedAsync(url, force);
         var rel = JsonSerializer.Deserialize<HostRelease>(text, Json);
         return rel != null && Version.TryParse(rel.Version, out _) ? rel : null;
     }

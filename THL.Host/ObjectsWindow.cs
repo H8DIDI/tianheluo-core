@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace THL.Host;
 
-/// <summary>插件中心的「设置」：构件、功能区面板、快捷键、备份。从插件中心打开，只用深色底、蓝、灰白三种颜色。</summary>
+/// <summary>插件中心的「设置」：常用插件、功能区面板、快捷键、备份。从插件中心打开，只用深色底、蓝、灰白三种颜色。</summary>
 public static class ObjectsWindow
 {
     static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
@@ -13,31 +13,29 @@ public static class ObjectsWindow
     /// <summary>返回用户是否点了「好了」。</summary>
     public static bool Ask(Window owner)
     {
-        var current = Store.LoadConfig().Objects;
-        var picked = current ?? Preset.Guess();   // 没设过：按已经装着的插件先勾上
         Brush bg = B("#0B0B0E"), card = B("#14141A"), line = B("#26262F"), fg = B("#F2F4F7"), mute = B("#8E96A3"), blue = B("#3B9BFF");
 
         var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = "按构件加装插件", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = fg });
-        panel.Children.Add(new TextBlock { Text = "通用插件装好就有，这里不用选。你平时做哪类构件就勾哪类，会再加装处理它的插件；鼠标停在上面能看到是哪几个。取消勾选不会卸载。"
-            + (current == null && picked.Count > 0 ? "\n现在勾上的几类，是因为这台电脑上已经装了它们的插件；新装的电脑一类都不勾。" : ""), FontSize = 12, Foreground = mute, Margin = new Thickness(0, 4, 0, 14), TextWrapping = TextWrapping.Wrap });
-
-        var installed = new HashSet<string>(Store.List().Select(p => p.Manifest.Id));
-        var chips = new WrapPanel();
-        var boxes = new List<(string Name, ToggleButton Box)>();
-        foreach (var (name, hint) in Obj.All)
+        bool restore = false;
+        Window? win = null;
+        panel.Children.Add(new TextBlock { Text = "常用插件", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = fg });
+        var state = new TextBlock { FontSize = 12, Foreground = mute, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+        panel.Children.Add(state);
+        var fill = new Button { Content = "补齐", Width = 92, Height = 30, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Cursor = System.Windows.Input.Cursors.Hand, Background = card, BorderBrush = line, Foreground = fg, Template = Template(typeof(Button)) };
+        fill.Click += (_, _) => { restore = true; win!.DialogResult = true; };
+        panel.Children.Add(fill);
+        void ShowState()
         {
-            var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeights.SemiBold });
-            text.Children.Add(new TextBlock { Text = hint, FontSize = 11, Opacity = 0.75 });
-            var mine = Preset.Items.Where(i => i.Objects.Contains(name)).ToList();
-            text.Children.Add(new TextBlock { Text = $"已装 {mine.Count(i => installed.Contains(i.Id))} / {mine.Count} 个", FontSize = 11, Opacity = 0.75 });
-            var box = new ToggleButton { ToolTip = string.Join("\n", mine.Select(i => (installed.Contains(i.Id) ? "✓ " : "　 ") + i.Name)), Content = text, IsChecked = picked.Contains(name), Width = 150, Height = 74, Margin = new Thickness(0, 0, 8, 8), Template = Template(), Cursor = System.Windows.Input.Cursors.Hand };
-            void Paint() { bool on = box.IsChecked == true; box.Background = on ? blue : card; box.BorderBrush = on ? blue : line; box.Foreground = on ? Brushes.White : fg; }
-            box.Checked += (_, _) => Paint(); box.Unchecked += (_, _) => Paint(); Paint();
-            boxes.Add((name, box)); chips.Children.Add(box);
+            var (have, missing, waiting) = Preset.Progress();
+            state.Text = $"默认全部装齐，不用选。已装 {have} / {Preset.Items.Length} 个"
+                + (waiting > 0 ? $"，还有 {waiting} 个在后台下载，可以先用别的。" : "。")
+                + (missing > waiting ? $"\n有 {missing - waiting} 个你卸载过，不会自动装回来；想要就点「补齐」。" : "");
+            fill.Visibility = missing > waiting ? Visibility.Visible : Visibility.Collapsed;
         }
-        panel.Children.Add(chips);
+        ShowState();
+        // 后台还在下载时，数字跟着走
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) => { try { ShowState(); } catch { } };
 
         TextBlock Head(string text, string hint)
         {
@@ -90,7 +88,6 @@ public static class ObjectsWindow
             if (dialog.ShowDialog() != true) return;
             Store.ImportSettings(dialog.FileName);
             var now = Store.LoadConfig();
-            foreach (var (name, box) in boxes) box.IsChecked = (now.Objects ?? Preset.Guess()).Contains(name);
             foreach (var (name, box) in panelBoxes) box.IsChecked = !now.HiddenPanels.Contains(name);
             keys.IsChecked = !now.NoShortcuts;
             note.Text = "已导入，点「好了」生效。";
@@ -108,7 +105,7 @@ public static class ObjectsWindow
         row.Children.Add(skip); row.Children.Add(ok);
         panel.Children.Add(row);
 
-        var win = new Window
+        win = new Window
         {
             Title = "设置", Width = 548, SizeToContent = SizeToContent.Height, MaxHeight = SystemParameters.WorkArea.Height - 40, ResizeMode = ResizeMode.NoResize, Background = bg,
             Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel },
@@ -116,14 +113,16 @@ public static class ObjectsWindow
         };
         ok.Click += (_, _) => win.DialogResult = true;
 
-        bool accepted = win.ShowDialog() == true;
+        timer.Start();
+        bool accepted;
+        try { accepted = win.ShowDialog() == true; } finally { timer.Stop(); }
         if (accepted)
         {
             var save = Store.LoadConfig();
             save.HiddenPanels = panelBoxes.Where(b => b.Box.IsChecked != true).Select(b => b.Name).ToList();
             save.NoShortcuts = keys.IsChecked != true;
             Store.SaveConfig(save);
-            Preset.Choose(boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Name));
+            if (restore) Preset.Restore();
         }
         return accepted;
     }
