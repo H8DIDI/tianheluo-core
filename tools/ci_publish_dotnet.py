@@ -50,13 +50,13 @@ def notices(d):
     return sorted(f for f in d.iterdir() if f.is_file() and f.name.upper().startswith(("LICENSE", "NOTICE")))
 
 
-def build(d, check_year):
+def build(d, check_year, quiet=False):
     cmd = ["dotnet", "build", "-c", "Release", "-v:q", "-nologo", "-p:EnableWindowsTargeting=true"]
     if check_year:
         cmd.append(f"-p:RevitCheck={check_year}")
     r = subprocess.run(cmd, cwd=d, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
-        if not is_closed(d.name):
+        if not quiet and not is_closed(d.name):
             print(r.stdout[-3000:])
         raise BuildError("编译失败")
 
