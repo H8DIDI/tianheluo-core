@@ -14,17 +14,19 @@ public class App : IExternalApplication
     static readonly List<(RibbonPanel Panel, List<string> Ids, PulldownButton? More, List<string> MoreIds)> _panels = new();
     static PulldownButton? _fresh;                                                // 本次运行中新装的插件
     static readonly List<Shortcuts.Button> _shortcutButtons = new();
+    static long _msPanels, _msSync;                                               // 启动各段用时，写进 startup.log
 
     internal static string? PluginOfButton(int slot) => _slotIds.TryGetValue(slot, out var id) ? id : null;
 
     public Result OnStartup(UIControlledApplication app)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var r = StartupCore(app);
             try { Egg.ArmAutoTest(app); } catch { }
             try { AutoStart.Arm(app); } catch (Exception ex) { Log("随启动准备失败（不影响宿主）：" + ex.Message); }
-            Log($"启动成功 · Revit {app.ControlledApplication.VersionNumber} ({app.ControlledApplication.VersionBuild}) · .NET {Environment.Version} · 宿主 {typeof(App).Assembly.GetName().Version}");
+            Log($"启动成功 · Revit {app.ControlledApplication.VersionNumber} ({app.ControlledApplication.VersionBuild}) · .NET {Environment.Version} · 宿主 {typeof(App).Assembly.GetName().Version} · 用时 {clock.ElapsedMilliseconds} 毫秒（面板 {_msPanels}，图标文字 {_msSync}），{_buttons.Count} 个按钮");
             return r;
         }
         catch (Exception ex)
@@ -108,8 +110,11 @@ public class App : IExternalApplication
         var hub = tab != null ? app.CreateRibbonPanel(tab, "天河落") : app.CreateRibbonPanel("天河落");
         BuildHub(app, hub);
         try { HideHubText(); } catch (Exception ex) { Log("插件中心按钮的文字没藏掉（不影响使用）：" + ex.Message); }
-        try { BuildPanels(app, tab); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex + "\n已加载的依赖：" + LoadedDeps()); }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try { Store.Batch(() => BuildPanels(app, tab)); } catch (Exception ex) { Log("功能区布局失败（不影响插件中心）：" + ex + "\n已加载的依赖：" + LoadedDeps()); }
+        _msPanels = clock.ElapsedMilliseconds;
         SyncRibbon();
+        _msSync = clock.ElapsedMilliseconds - _msPanels;
         if (tab != null)   // 退到「附加模块」时控件路径不一样，不设默认快捷键
             try
             {
@@ -128,8 +133,20 @@ public class App : IExternalApplication
                 app.Idling += Once;
             }
             catch (Exception ex) { Log("默认快捷键设置失败（不影响宿主）：" + ex.Message); }
-        // 常用插件在后台下载，不拖慢 Revit 启动；这里不碰功能区（只能在 Revit 主线程改）
-        Task.Run(async () => { try { await Preset.InstallMissingAsync(Log); } catch (Exception ex) { Log("常用插件自动安装出错：" + ex); } });
+        // 常用插件等 Revit 启动完、第一次空闲以后再在后台下载，不和启动抢磁盘和 CPU；装齐以后不再联网。
+        // 这里不碰功能区（只能在 Revit 主线程改）
+        void Download(object? sender, Autodesk.Revit.UI.Events.IdlingEventArgs args)
+        {
+            app.Idling -= Download;
+            Task.Run(async () =>
+            {
+                try { await Task.Delay(5000).ConfigureAwait(false);
+                    _ = Preset.KeepInstallingAsync(Log);   // 缺的常用插件装齐
+                    await Preset.FollowHostAsync(HostUpdater.Current.ToString(), Log).ConfigureAwait(false); }   // 宿主刚换了新版：插件也跟着更新
+                catch (Exception ex) { Log("常用插件自动安装出错：" + ex); }
+            });
+        }
+        app.Idling += Download;
         return Result.Succeeded;
     }
 
@@ -310,7 +327,9 @@ public class App : IExternalApplication
         {
             var field = typeof(AppDomain).GetField("_AssemblyResolve", BindingFlags.Instance | BindingFlags.NonPublic);
             ResolveEventHandler first = (_, args) => (args.RequestingAssembly == null ? Basic(args.Name) : Ours(args.RequestingAssembly)) ? Resolve(args.Name) : null;
-            field?.SetValue(AppDomain.CurrentDomain, Delegate.Combine(first, field.GetValue(AppDomain.CurrentDomain) as ResolveEventHandler));
+            // 加锁：系统登记处理器时锁的也是这个对象，不锁的话别家同时在登记，我们这条可能被冲掉（2027-01-01 Revit 2019 偶发）
+            lock (AppDomain.CurrentDomain)
+                field?.SetValue(AppDomain.CurrentDomain, Delegate.Combine(first, field.GetValue(AppDomain.CurrentDomain) as ResolveEventHandler));
         }
         catch (Exception ex) { Log("依赖加载顺序没调成（一般不影响）：" + ex.Message); }
         AppDomain.CurrentDomain.AssemblyResolve += (_, args) => Resolve(args.Name);
@@ -329,7 +348,12 @@ public class App : IExternalApplication
     public static void SyncRibbon()
     {
         if (_fresh == null) return;
-        try
+        try { Store.Batch(SyncCore); }
+        catch (Exception ex) { Log("功能区同步失败（不影响插件中心）：" + ex); }
+    }
+
+    static void SyncCore()
+    {
         {
             Store.RetireMerged(Log);
             var installed = Store.List();
@@ -373,7 +397,6 @@ public class App : IExternalApplication
             }
             try { _fresh.Visible = visible.Any(id => !placed.Contains(id)); } catch { }
         }
-        catch (Exception ex) { Log("功能区同步失败（不影响插件中心）：" + ex); }
     }
 
     static void ConfigurePending(PushButton btn, Preset.Item item)

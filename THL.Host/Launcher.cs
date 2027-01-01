@@ -108,10 +108,21 @@ public static class Launcher
         // 常用插件还没下载完就点了：当场装上再运行
         if (id != null && Preset.Pending().Any(i => i.Id == id))
         {
-            try { Task.Run(() => Preset.InstallOneAsync(id)).GetAwaiter().GetResult(); }
+            var name = Preset.Find(id)!.Name;
+            try
+            {
+                // 点击时 Revit 在等，网慢就不干等：后台接着下，先让用户干别的
+                if (!Task.Run(() => Preset.InstallOneAsync(id)).Wait(TimeSpan.FromSeconds(15)))
+                {
+                    TaskDialog.Show("天河落", $"「{name}」还在下载，网有点慢。可以先用别的，过一会儿再点。");
+                    return Result.Cancelled;
+                }
+            }
             catch (Exception ex)
             {
-                TaskDialog.Show("天河落", $"「{Preset.Find(id)!.Name}」还没下载成功，请检查网络后再点一次。\n\n" + Store.Describe(ex));
+                var why = ex is AggregateException { InnerException: { } inner } ? inner : ex;
+                App.Log($"点按钮时下载 {id} 没成：{Store.Describe(why)}");
+                TaskDialog.Show("天河落", $"「{name}」还没下载到这台电脑。\n\n" + Store.Explain(why));
                 return Result.Cancelled;
             }
             App.SyncRibbon();

@@ -154,12 +154,12 @@ public static class Store
         [JsonPropertyName("presetDone")] public List<string> PresetDone { get; set; } = new();
         /// <summary>已经自动停用过一次的旧插件（见 Preset.Merged）。</summary>
         [JsonPropertyName("mergedDone")] public List<string> MergedDone { get; set; } = new();
+        /// <summary>插件已经跟着哪一版宿主更新过（见 Preset.FollowHostAsync）。</summary>
+        [JsonPropertyName("hostSeen")] public string HostSeen { get; set; } = "";
         /// <summary>设置里关掉的功能区面板。</summary>
         [JsonPropertyName("hiddenPanels")] public List<string> HiddenPanels { get; set; } = new();
         /// <summary>设置里关掉了默认快捷键（以后不再新增）。</summary>
         [JsonPropertyName("noShortcuts")] public bool NoShortcuts { get; set; }
-        /// <summary>平时处理的构件（见 Obj）；null 表示还没问过。决定默认装哪些插件。</summary>
-        [JsonPropertyName("objects")] public List<string>? Objects { get; set; }
         /// <summary>插件 id → 功能区按钮编号。固定不变，快捷键才不会串到别的插件上。</summary>
         [JsonPropertyName("buttons")] public Dictionary<string, int> Buttons { get; set; } = new();
         /// <summary>插件 id → 上次启动时按钮的控件路径；默认快捷键已经设过的插件（见 Shortcuts）。</summary>
@@ -333,8 +333,26 @@ public static class Store
     static (DateTime, long) _cfgStamp;
     static readonly object _cfgLock = new();
 
+    // 启动时给几十个按钮分编号、排位置，每改一处就读写一次 config.json 很慢：这段时间只在内存里改，最后存一次。
+    // 只对发起的那个线程生效，后台下载线程照常读写文件。
+    [ThreadStatic] static Config? _batch;
+    [ThreadStatic] static bool _batchDirty;
+
+    public static void Batch(Action work)
+    {
+        if (_batch != null) { work(); return; }
+        _batch = LoadConfig(); _batchDirty = false;
+        try { work(); }
+        finally
+        {
+            var c = _batch; _batch = null;
+            if (_batchDirty) SaveConfig(c);
+        }
+    }
+
     public static Config LoadConfig()
     {
+        if (_batch != null) return _batch;
         try
         {
             var fi = new FileInfo(ConfigPath);
@@ -388,13 +406,17 @@ public static class Store
 
     public static void SaveConfig(Config c)
     {
+        if (_batch != null) { _batch = c; _batchDirty = true; return; }
         Directory.CreateDirectory(Root);
         var text = JsonSerializer.Serialize(c, Json);
         lock (_cfgLock) { WriteAtomic(ConfigPath, text, backup: true); _cfgText = null; }
     }
 
-    // 每个插件的 plugin.json 解析结果按文件时间+大小缓存（装/卸/更新会改文件时间，所以仍然装完立刻可见）
+    // 每个插件的 plugin.json 解析结果按文件时间+大小缓存。商店包里的文件时间是固定的，0.4.1 升到 0.4.2 连大小都一样，
+    // 光看这两样会一直拿到旧版本号（更新成功了还提示可更新），所以装完、卸完都要用 ForgetManifest 清掉，解压时也写上当时的时间
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime, long, Manifest?)> _mfCache = new(StringComparer.OrdinalIgnoreCase);
+
+    static void ForgetManifest(string dir) => _mfCache.TryRemove(Path.Combine(dir, "plugin.json"), out _);
 
     static Manifest? ReadManifest(string mf)
     {
@@ -498,6 +520,7 @@ public static class Store
             Directory.CreateDirectory(staging);
             var stagingFull = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
 
+            var now = DateTime.UtcNow;
             foreach (var e in zip.Entries)
             {
                 if (string.IsNullOrEmpty(e.Name)) continue; // 目录项
@@ -506,6 +529,9 @@ public static class Store
                     throw new InvalidDataException("插件包含非法路径：" + e.FullName); // 防 zip-slip
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 e.ExtractToFile(dest, overwrite: true);
+                // 内容没变的带库文件保留原来的时间：网页漫游按时间认引擎，只改了脚本时不用重启
+                var was = Path.Combine(target, e.FullName);
+                try { File.SetLastWriteTimeUtc(dest, dest.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && SameFile(was, dest) ? File.GetLastWriteTimeUtc(was) : now); } catch { }   // 包里的时间是固定的：换成安装时间，版本号、签名、图标的缓存才认得出换过了
             }
             var main = m.IsPython ? m.Script : m.Dll;
             if (!File.Exists(Path.Combine(staging, main))) throw new InvalidDataException("插件包里找不到 " + main);
@@ -522,7 +548,31 @@ public static class Store
             try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch { }
             throw;
         }
+        finally { ForgetManifest(target); }
+        // 换完再读一遍磁盘：真的变成新版本了才算成功，别让界面说「已更新」、数字却不动
+        var on = ReadManifest(Path.Combine(target, "plugin.json"));
+        if (on == null || on.Version != m.Version) throw new IOException($"「{m.Name}」的文件没有换成 v{m.Version}");
         return m;
+    }
+
+    static bool SameFile(string a, string b) =>
+        File.Exists(a) && File.Exists(b) && new FileInfo(a).Length == new FileInfo(b).Length && File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b));
+
+    /// <summary>这个插件更新后要不要重启 Revit 才用得上新版。插件自己的 DLL 和脚本都是每次从内存读，不用；
+    /// 只有脚本自带 lib/*.dll、按文件载入过当前 Revit、而且内容真的变了才要（.NET 换不掉已载入的 DLL，目前只有网页漫游）。</summary>
+    public static bool NeedsRestart(Installed p)
+    {
+        try
+        {
+            var lib = Path.Combine(p.Dir, "lib");
+            if (!p.Manifest.IsPython || !Directory.Exists(lib)) return false;
+            foreach (var f in Directory.GetFiles(lib, "THL*.dll"))
+                foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+                    if (!a.IsDynamic && string.Equals(a.GetName().Name, Path.GetFileNameWithoutExtension(f), StringComparison.OrdinalIgnoreCase)
+                        && a.Location.Length > 0 && !SameFile(a.Location, f)) return true;
+        }
+        catch { }
+        return false;
     }
 
     public static void Uninstall(string id)
@@ -530,7 +580,9 @@ public static class Store
         if (!ValidId(id)) return;
         var dir = Path.Combine(PluginsDir, id);
         var old = MoveAside(dir);
+        ForgetManifest(dir);
         if (old != null) try { Directory.Delete(old, true); } catch { }
+        if (Preset.Find(id) != null) Preset.MarkDone(new[] { id });   // 自己卸掉的常用插件，以后不自动装回来
         SetEnabled(id, true); // 清掉停用记录
         SetStartup(id, false);
     }
@@ -608,9 +660,60 @@ public static class Store
     {
         for (int attempt = 1; ; attempt++)
         {
-            try { using var c = NewClient(timeoutSec); c.DefaultRequestHeaders.UserAgent.ParseAdd("THL-Host/0.1"); return await op(c); }
-            catch (Exception ex) when (attempt < 3 && Transient(ex, timeoutSec)) { await Task.Delay(700 * attempt); }
+            try { using var c = NewClient(timeoutSec); c.DefaultRequestHeaders.UserAgent.ParseAdd("THL-Host/0.1"); return await op(c).ConfigureAwait(false); }
+            catch (Exception ex) when (attempt < 3 && Transient(ex, timeoutSec) && !IsOffline(ex)) { await Task.Delay(700 * attempt).ConfigureAwait(false); }
         }
+    }
+
+    static bool NetworkUp()
+    {
+        try { return System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(); } catch { return true; }
+    }
+
+    /// <summary>连不上任何网站（没插网线、没连 Wi-Fi、域名解析不了），而不是网站那边出错。</summary>
+    public static bool IsOffline(Exception ex)
+    {
+        for (Exception? e = ex; e != null; e = e.InnerException)
+        {
+            if (e is System.Net.Sockets.SocketException s && s.SocketErrorCode is System.Net.Sockets.SocketError.HostNotFound or System.Net.Sockets.SocketError.TryAgain
+                or System.Net.Sockets.SocketError.NoData or System.Net.Sockets.SocketError.NetworkUnreachable or System.Net.Sockets.SocketError.NetworkDown or System.Net.Sockets.SocketError.HostUnreachable) return true;
+            if (e is System.Net.WebException w && w.Status is System.Net.WebExceptionStatus.NameResolutionFailure or System.Net.WebExceptionStatus.ProxyNameResolutionFailure) return true;
+        }
+        return Network(ex) && !NetworkUp();
+    }
+
+    internal static bool Network(Exception? ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is HttpRequestException or TaskCanceledException or TimeoutException or System.Net.WebException or System.Net.Sockets.SocketException) return true;
+        return false;
+    }
+
+    /// <summary>商店出错时给用户看的一句话：出了什么事、影响什么、要不要管。原始错误用 Describe 记进日志。</summary>
+    public static string Explain(Exception ex)
+    {
+        if (IsOffline(ex)) return "现在没有网络。已装的插件照常能用，联网后会自动接着来。";
+        for (Exception? e = ex; e != null; e = e.InnerException)
+        {
+            if (e is StaleCatalogException) return "这个插件刚更新过，网站还没全部同步完。已装的照常能用，过一会儿会自动再试，不用管。";
+            if (e is TaskCanceledException or TimeoutException) return "网速太慢，这次没连上。已装的插件不受影响，过一会儿再试就行。";
+        }
+#if NETFRAMEWORK
+        bool server = System.Text.RegularExpressions.Regex.IsMatch(Describe(ex), @"\b[45]\d\d\b") && Network(ex);
+#else
+        bool server = ex is HttpRequestException { StatusCode: not null };
+#endif
+        if (ex is HttpRequestException && ex.Message.StartsWith("读到的不是商店清单")) return "这个网络可能要先在浏览器里登录（酒店、公司网络常见）。已装的插件照常能用。";
+        if (server) return "商店网站暂时出错，不是你电脑的问题。已装的插件照常能用，过一会儿再试就行。";
+        if (Network(ex)) return "连不上商店网站（可能被公司网络或安全软件挡住）。已装的插件照常能用。";
+        if (ex is UnauthorizedAccessException or IOException) return "写不进插件文件夹（可能正被占用，或磁盘满了）。原来的插件没有动，关掉其它 Revit 再试。（" + ex.Message + "）";
+        return Describe(ex);
+    }
+
+    /// <summary>下到的包和清单里的校验值对不上：插件刚更新，手里的清单还是旧的（网站缓存）。</summary>
+    public sealed class StaleCatalogException : Exception
+    {
+        public StaleCatalogException(string message) : base(message) { }
     }
 
     /// <summary>把用户反馈 POST 到服务端（服务端转发到作者邮箱）。失败抛异常，由界面显示原因。</summary>
@@ -698,6 +801,21 @@ public static class Store
         return u.IsFile ? await ReadAllTextAsyncC(u.LocalPath) : await WithRetry(c => c.GetStringAsync(u));
     }
 
+    /// <summary>读一小段文本，force 或存的超过 CheckEvery 才联网；本地路径直接读。各年份共用。</summary>
+    public static async Task<string> ReadTextCachedAsync(string url, bool force)
+    {
+        if (new Uri(ToUrl(url)).IsFile) return await ReadTextAsync(url).ConfigureAwait(false);
+        var file = Path.Combine(SharedDir, "url-" + Sha256Hex(System.Text.Encoding.UTF8.GetBytes(url)).Substring(0, 8) + ".txt");
+        try
+        {
+            if (!force && File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) is var age && age < CheckEvery && age > TimeSpan.FromMinutes(-5)) return File.ReadAllText(file);
+        }
+        catch { }
+        var text = await ReadTextAsync(Fresh(url)).ConfigureAwait(false);
+        try { using (JsonDocument.Parse(text)) { } Directory.CreateDirectory(SharedDir); WriteAtomic(file, text); } catch { }
+        return text;
+    }
+
     public static async Task<byte[]> ReadBytesAsync(string urlOrPath)
     {
         var u = new Uri(ToUrl(urlOrPath));
@@ -713,14 +831,24 @@ public static class Store
     }
 
     /// <summary>各插件的下载数（来自网站 /api/stats）。本地清单或联网失败时返回空，不影响商店。</summary>
-    public static async Task<Dictionary<string, long>> FetchDownloadCountsAsync()
+    public static async Task<Dictionary<string, long>> FetchDownloadCountsAsync(bool online = true)
     {
         var result = new Dictionary<string, long>();
         try
         {
             var cat = ToUrl(LoadConfig().CatalogUrl);
             if (new Uri(cat).IsFile) return result;
-            var json = await ReadTextAsync(ResolveUrl(cat, "/api/stats"));
+            // 下载数只是看个热闹：一天问一次，其余时候用上次的
+            var file = Path.Combine(SharedDir, "stats.json");
+            bool fresh = File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromHours(24);
+            string json;
+            if (fresh || !online) { if (!File.Exists(file)) return result; json = File.ReadAllText(file); }
+            else
+            {
+                json = await ReadTextAsync(ResolveUrl(cat, "/api/stats"));
+                using (JsonDocument.Parse(json)) { }
+                try { Directory.CreateDirectory(SharedDir); WriteAtomic(file, json); } catch { }
+            }
             using var doc = JsonDocument.Parse(json);
             foreach (var p in doc.RootElement.GetProperty("plugins").EnumerateObject())
                 result[p.Name] = p.Value.GetProperty("total").GetInt64();
@@ -729,37 +857,73 @@ public static class Store
         return result;
     }
 
+    /// <summary>清单地址后面带上时间：网站的各地缓存有时几小时还给旧清单，旧清单配新安装包会校验不过。</summary>
+    static string Fresh(string url) => url + (url.Contains("?") ? "&" : "?") + "t=" + DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
+
+    /// <summary>自动检查的间隔。平时打开插件中心、切页、点插件都只读本机存的清单。
+    /// 半天一次：紧急修好的插件当天就能到；装插件时发现清单旧了会立刻重读，不受这个限制。</summary>
+    public static readonly TimeSpan CheckEvery = TimeSpan.FromHours(12);
+
+    /// <summary>上次问过网站的时间（各年份 Revit 共用）；没问过返回 null。</summary>
+    public static DateTime? LastCheck
+    {
+        get { try { return File.Exists(CatalogCachePath) && File.Exists(CatalogBasePath) ? File.GetLastWriteTimeUtc(CatalogBasePath) : null; } catch { return null; } }
+    }
+
+    /// <summary>该不该自动检查了。时间跑到未来去的（改过系统时间）也算该查。</summary>
+    public static bool CheckDue => LastCheck is not { } t || DateTime.UtcNow - t > CheckEvery || t > DateTime.UtcNow.AddMinutes(5);
+
+    /// <summary>本机存的清单还新就用它，不联网；旧了才问网站。</summary>
+    public static async Task<List<CatalogItem>> CatalogAsync()
+        => (CheckDue ? null : CachedCatalog()) ?? await FetchCatalogAsync().ConfigureAwait(false);
+
+    /// <summary>问网站要最新清单。带上次的标记去问，没变网站只回一句「没变」，不重新下载那几百 KB。</summary>
     public static async Task<List<CatalogItem>> FetchCatalogAsync()
     {
         var url = LoadConfig().CatalogUrl;
         // 支持本地路径（C:\...\plugins.json）或 file:// 地址，方便离线/内网使用
         if (!url.Contains("://")) url = new Uri(Path.GetFullPath(url)).AbsoluteUri;
-        string text;
+        string text, tag = "";
         var baseUri = new Uri(url);
         if (baseUri.IsFile)
         {
-            text = await ReadAllTextAsyncC(baseUri.LocalPath);
+            text = await ReadAllTextAsyncC(baseUri.LocalPath).ConfigureAwait(false);
         }
         else
         {
-            var (body, finalUri) = await WithRetry(async c =>
+            var known = CachedCatalog() != null && File.Exists(CatalogTagPath) ? File.ReadAllText(CatalogTagPath).Trim() : "";
+            var (body, finalUri, etag) = await WithRetry(async c =>
             {
-                using var resp = await c.GetAsync(url);
+                using var req = new HttpRequestMessage(HttpMethod.Get, Fresh(url));
+                if (known.Length > 0) req.Headers.TryAddWithoutValidation("If-None-Match", known);
+                using var resp = await c.SendAsync(req).ConfigureAwait(false);
+                if (known.Length > 0 && resp.StatusCode == System.Net.HttpStatusCode.NotModified) return ((string?)null, (Uri?)null, "");
                 resp.EnsureSuccessStatusCode();
-                return (await resp.Content.ReadAsStringAsync(), resp.RequestMessage?.RequestUri);
-            });
-            text = body;
+                return (await resp.Content.ReadAsStringAsync().ConfigureAwait(false), resp.RequestMessage?.RequestUri, resp.Headers.ETag?.ToString() ?? "");
+            }).ConfigureAwait(false);
+            if (body == null && CachedCatalog() is { } same)
+            {
+                try { File.SetLastWriteTimeUtc(CatalogBasePath, DateTime.UtcNow); } catch { }
+                return same;
+            }
+            text = body ?? ""; tag = etag;
             // 用重定向后的最终地址作基址：国内请求清单会被主站 302 到 cn.tianheluo.com
             // (EdgeOne)，清单里的相对下载路径随之落到 cn，插件下载自动走加速；
             // 海外无重定向，finalUri 与配置地址一致，行为不变。
-            if (finalUri != null) baseUri = finalUri;
+            if (finalUri != null) baseUri = new Uri(finalUri.GetLeftPart(UriPartial.Path));
         }
-        var list = ParseCatalog(text);
+        List<CatalogItem> list;
+        // 酒店、公司网络的登录页会顶替网站内容：认不出来就当没连上，不覆盖上次的好清单
+        try { list = ParseCatalog(text); }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { throw new HttpRequestException("读到的不是商店清单（网络可能要先登录）", ex); }
         // 存一份到本地：功能区按钮名字、提示用它（离线时也有），不用为改个名字重新发插件包；
-        // 下次打开插件中心时商店页也先拿它秒开，联网刷新完再换成最新的
+        // 打开插件中心也先拿它，到了该检查的时候才联网
         try
         {
-            Directory.CreateDirectory(Root); WriteAtomic(CatalogCachePath, text); WriteAtomic(CatalogBasePath, baseUri.ToString());
+            Directory.CreateDirectory(SharedDir);
+            if (File.Exists(CatalogTagPath)) File.Delete(CatalogTagPath);   // 先去掉标记：写到一半断了也不会拿旧内容配新标记
+            WriteAtomic(CatalogCachePath, text); WriteAtomic(CatalogBasePath, baseUri.ToString());
+            if (tag.Length > 0) WriteAtomic(CatalogTagPath, tag);
             _cached = null;
         }
         catch { }
@@ -843,8 +1007,38 @@ public static class Store
         return !string.IsNullOrWhiteSpace(c) ? c! : (m.Category ?? "");
     }
 
-    static string CatalogCachePath => Path.Combine(Root, "catalog-cache.json");
-    static string CatalogBasePath => Path.Combine(Root, "catalog-cache.base");
+    /// <summary>各年份 Revit 共用的缓存目录：开几个 Revit 也只问一次网站。测试或自定义目录时就放在 Root 里。</summary>
+    internal static string SharedDir => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("THL_HOME")) ? Root
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tianheluo", "cache");
+
+    /// <summary>缓存文件名带上清单地址的指纹：两份清单（2018～2024、2025 以后）和自定义地址互不覆盖。</summary>
+    static string CatalogCachePath
+    {
+        get
+        {
+            var url = LoadConfig().CatalogUrl;
+            if (_cachePath is { } p && p.Url == url) return p.Path;
+            var path = Path.Combine(SharedDir, "catalog-" + Sha256Hex(System.Text.Encoding.UTF8.GetBytes(url)).Substring(0, 8) + ".json");
+            // 旧版宿主把清单存在各年份自己的目录里：第一次升级时先拿来用，断网也有图标和名字
+            try
+            {
+                var old = Path.Combine(Root, "catalog-cache.json");
+                if (!File.Exists(path) && File.Exists(old))
+                {
+                    Directory.CreateDirectory(SharedDir);
+                    File.Copy(old, path);
+                    if (File.Exists(Path.ChangeExtension(old, ".base"))) { File.Copy(Path.ChangeExtension(old, ".base"), Path.ChangeExtension(path, ".base"), true); File.SetLastWriteTimeUtc(Path.ChangeExtension(path, ".base"), DateTime.UtcNow.AddDays(-2)); }
+                }
+            }
+            catch { }
+            _cachePath = new CachePath(url, path);
+            return path;
+        }
+    }
+    sealed class CachePath { public readonly string Url, Path; public CachePath(string url, string path) { Url = url; Path = path; } }
+    static CachePath? _cachePath;
+    static string CatalogBasePath => Path.ChangeExtension(CatalogCachePath, ".base");
+    static string CatalogTagPath => Path.ChangeExtension(CatalogCachePath, ".etag");
     static Dictionary<string, CatalogItem>? _cached;
 
     /// <summary>上次成功读到的商店清单（本地缓存）里的这个插件；没有缓存返回 null。</summary>
@@ -885,7 +1079,7 @@ public static class Store
     {
         var from = JsonSerializer.Deserialize<Config>(File.ReadAllText(path), Json) ?? throw new InvalidDataException("不是天河落的设置文件");
         var c = LoadConfig();
-        c.Objects = from.Objects; c.HiddenPanels = from.HiddenPanels ?? new(); c.NoShortcuts = from.NoShortcuts;
+        c.HiddenPanels = from.HiddenPanels ?? new(); c.NoShortcuts = from.NoShortcuts;
         c.Disabled = from.Disabled ?? new(); c.Slots = from.Slots ?? new(); c.LayoutVersion = from.LayoutVersion;
         SaveConfig(c);
     }
@@ -923,12 +1117,48 @@ public static class Store
             {
                 var got = Sha256Hex(bytes);
                 if (!string.Equals(got, item.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("下载的文件校验失败（SHA256 与商店清单不一致），已拒绝安装。请稍后重试；若反复出现请联系维护者。");
+                    throw new StaleCatalogException("下载的文件校验失败（SHA256 与商店清单不一致），已拒绝安装。");
             }
             await WriteAllBytesAsyncC(tmp, bytes);
-            return InstallPackage(tmp, requireSigned: true);
+            var m = InstallPackage(tmp, requireSigned: true);
+            if (IsNewer(item.Version, m.Version)) throw new InvalidDataException($"网站清单写的是 v{item.Version}，下到的包却是 v{m.Version}，要等作者修正");
+            return m;
         }
         finally { try { File.Delete(tmp); } catch { } }
+    }
+
+    /// <summary>已装插件里，清单上有更新版本、这版宿主也装得了的。</summary>
+    public static List<CatalogItem> Outdated(List<CatalogItem> catalog)
+    {
+        var byId = new Dictionary<string, CatalogItem>();
+        foreach (var c in catalog) byId[c.Id] = c;
+        return List().Select(p => byId.TryGetValue(p.Manifest.Id, out var c) && c.HostApi <= HostApiVersion && IsNewer(c.Version, p.Manifest.Version) ? c : null)
+            .Where(c => c != null).Select(c => c!).ToList();
+    }
+
+    static readonly SemaphoreSlim _installGate = new(1, 1);   // 后台装、界面上点更新同时来时排队，不会两边抢同一个文件夹
+
+    /// <summary>装商店里的插件。校验不过或旧包已删，多半是清单旧了：重新读清单再装，最多三次；其它错误照样抛出。</summary>
+    public static async Task<Manifest> InstallLatestAsync(CatalogItem item)
+    {
+        await _installGate.WaitAsync().ConfigureAwait(false);
+        try { return await InstallLatestCoreAsync(item).ConfigureAwait(false); }
+        finally { _installGate.Release(); }
+    }
+
+    static async Task<Manifest> InstallLatestCoreAsync(CatalogItem item)
+    {
+        // 同一批里前一个插件可能刚重读过清单：先用本机最新的那份，不用每个都去问一遍
+        item = CachedCatalog()?.FirstOrDefault(x => x.Id == item.Id) ?? item;
+        for (int attempt = 1; ; attempt++)
+        {
+            try { return await InstallFromCatalogAsync(item).ConfigureAwait(false); }
+            catch (Exception ex) when (attempt < 3 && !IsOffline(ex) && (ex is StaleCatalogException or HttpRequestException))
+            {
+                if (attempt > 1) await Task.Delay(3000).ConfigureAwait(false);
+                try { item = (await FetchCatalogAsync().ConfigureAwait(false)).FirstOrDefault(x => x.Id == item.Id) ?? item; } catch { }
+            }
+        }
     }
 
     // 读写文件的异步包装：.NET Framework 没有 File.ReadAllTextAsync 等

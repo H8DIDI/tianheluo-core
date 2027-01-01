@@ -32,20 +32,12 @@ public sealed class LauncherWindow : Window
     HostRelease? _hostRelease;
     readonly Border _banner = new();
     readonly TextBlock _bannerText = new();
-    readonly Button _bannerBtn = MakeButton("下载更新", true);
-    readonly Button _checkBtn = MakeButton("检查更新", false), _updateAll = MakeButton("全部更新", true);
+    readonly Button _updateBtn = MakeButton("已是最新", false);   // 唯一的更新按钮：宿主和插件一起
     readonly Button _objectsBtn = MakeButton("设置", false);
     readonly Button _aiBtn = MakeButton("AI 端口", false);
     /// <summary>用户点了「AI 端口详细设置」：关窗后打开它的控制窗口。</summary>
     public bool AiPanelRequested { get; private set; }
     bool _busy;
-    /// <summary>这次打开窗口后是否已联网读过商店清单（读过就不再重复下载）。</summary>
-    // 商店清单和下载数整个 Revit 进程共用：10 分钟内再打开插件中心不重复下载（手动「检查更新」除外）
-    static Task<(List<CatalogItem> Catalog, Dictionary<string, long> Counts)>? _catalogTask;
-    static DateTime _catalogAt;
-    static Task<HostRelease?>? _hostTask;
-    static DateTime _hostAt;
-    static readonly TimeSpan ReuseFor = TimeSpan.FromMinutes(10);
     /// <summary>分类筛选：空 = 全部。</summary>
     string _category = "";
     readonly WrapPanel _cats = new() { Margin = new Thickness(20, 8, 20, 0) };
@@ -103,10 +95,8 @@ public sealed class LauncherWindow : Window
         _banner.Background = B("#10263A"); _banner.BorderBrush = B("#1F4A73"); _banner.BorderThickness = new Thickness(0, 0, 0, 1);
         _banner.Padding = new Thickness(20, 9, 20, 9); _banner.Visibility = Visibility.Collapsed;
         var bannerRow = new DockPanel();
-        DockPanel.SetDock(_bannerBtn, Dock.Right);
         _bannerText.Foreground = B("#BFE0FF"); _bannerText.VerticalAlignment = VerticalAlignment.Center; _bannerText.TextWrapping = TextWrapping.Wrap; _bannerText.FontSize = 13;
-        _bannerBtn.Click += async (_, _) => await StageHostAsync();
-        bannerRow.Children.Add(_bannerBtn); bannerRow.Children.Add(_bannerText);
+        bannerRow.Children.Add(_bannerText);
         _banner.Child = bannerRow;
         DockPanel.SetDock(_banner, Dock.Top); root.Children.Add(_banner);
 
@@ -145,14 +135,12 @@ public sealed class LauncherWindow : Window
         var feedback = MakeButton("反馈", false);
         feedback.Click += (_, _) => ShowFeedbackDialog();
         DockPanel.SetDock(feedback, Dock.Right);
-        _checkBtn.Click += async (_, _) => await CheckAllAsync(false);
-        _updateAll.Visibility = Visibility.Collapsed;
-        _objectsBtn.ToolTip = "构件、功能区面板、快捷键、备份";
+        _updateBtn.Click += async (_, _) => { if (UpdateCount() > 0) await UpdateEverythingAsync(); else await CheckAllAsync(false); };
+        _objectsBtn.ToolTip = "常用插件、功能区面板、快捷键、备份";
         _objectsBtn.Click += async (_, _) => await ChooseObjectsAsync();
-        _updateAll.Click += async (_, _) => await UpdateAllAsync();
-        DockPanel.SetDock(_updateAll, Dock.Right); DockPanel.SetDock(_checkBtn, Dock.Right);
+        DockPanel.SetDock(_updateBtn, Dock.Right);
         _status.Foreground = Mute; _status.VerticalAlignment = VerticalAlignment.Center; _status.TextTrimming = TextTrimming.CharacterEllipsis;
-        bar.Children.Add(install); bar.Children.Add(feedback); bar.Children.Add(_objectsBtn); bar.Children.Add(_updateAll); bar.Children.Add(_checkBtn); bar.Children.Add(_status);
+        bar.Children.Add(install); bar.Children.Add(feedback); bar.Children.Add(_objectsBtn); bar.Children.Add(_updateBtn); bar.Children.Add(_status);
         bottom.Child = bar;
         DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
 
@@ -167,7 +155,7 @@ public sealed class LauncherWindow : Window
             // 先用上次存下的商店清单：商店页秒开、更新提示马上有；联网刷新完再换成最新的
             _catalog ??= Store.CachedCatalog();
             _search.Focus(); Render(); UpdateBanner();
-            Flash($"天河落 v{HostUpdater.Current}　·　正在检查更新…");
+            Flash($"天河落 v{HostUpdater.Current}");
             _ = CheckAllAsync(true);
         };
     }
@@ -240,8 +228,7 @@ public sealed class LauncherWindow : Window
         _tabInstalled.Foreground = _storeTab ? Mute : Fg; _tabStore.Foreground = _storeTab ? Fg : Mute;
         var updateCount = PluginUpdates().Count;
         _tabInstalled.Content = updateCount > 0 ? $"已安装 · {updateCount} 个可更新" : "已安装";
-        _updateAll.Visibility = updateCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _updateAll.Content = $"全部更新 ({updateCount})";
+        ShowUpdateButton();
         _renderGen++;
         _list.Children.Clear();
         if (_storeTab) RenderStore(); else RenderInstalled();
@@ -306,7 +293,7 @@ public sealed class LauncherWindow : Window
             var buttons = new List<Button>();
             if (upd != null)
             {
-                var ub = MakeButton("更新到 v" + upd.Version, true);
+                var ub = MakeButton(GaveUp(upd) ? "再试一次" : "更新到 v" + upd.Version, !GaveUp(upd));
                 ub.Click += async (_, _) => await UpdateOneAsync(upd, ub);
                 buttons.Add(ub);
             }
@@ -324,8 +311,18 @@ public sealed class LauncherWindow : Window
                 }
             }
             var verText = upd != null ? $"v{p.Manifest.Version} → v{upd.Version}" : "v" + p.Manifest.Version;
-            return Row(Icons.ForPlugin(p, 64, dark: true), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), StartupBox(p), buttons.ToArray());
+            return Row(Icons.ForPlugin(p, 64, dark: true), Store.DisplayName(p.Manifest), verText, p.Manifest.Description, Store.CategoryOf(p.Manifest), p.Enabled, Store.PitchOf(p.Manifest.Id), sig, Store.AuthorOf(p.Manifest), Extra(upd != null && GaveUp(upd) ? _notUpdated[pid].Why : null, StartupBox(p)), buttons.ToArray());
         });
+    }
+
+    /// <summary>卡片底下的附加行：没更新成的原因 + 随启动开关。</summary>
+    static UIElement? Extra(string? why, UIElement? box)
+    {
+        if (why == null) return box;
+        var sp = new StackPanel();
+        sp.Children.Add(new TextBlock { Text = "这次没更新成：" + why, Foreground = Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 12, 0) });
+        if (box != null) sp.Children.Add(box);
+        return sp;
     }
 
     /// <summary>「随 Revit 启动」开关：只有插件自己声明支持时才出现，默认不勾。</summary>
@@ -476,7 +473,7 @@ public sealed class LauncherWindow : Window
             catch (Exception ex)
             {
                 status.Foreground = Warn;
-                status.Text = "发送失败：" + Store.Describe(ex) + "\n也可直接邮件 jj100kmyeyes@gmail.com";
+                status.Text = Trouble("没发出去", ex) + "\n也可直接邮件 jj100kmyeyes@gmail.com";
                 send.IsEnabled = true; cancelBtn.IsEnabled = true;
             }
         };
@@ -522,7 +519,7 @@ public sealed class LauncherWindow : Window
             catch (Exception ex)
             {
                 status.Foreground = Warn;
-                status.Text = "提交失败：" + Store.Describe(ex) + "\n也可把插件文件直接发到 jj100kmyeyes@gmail.com";
+                status.Text = Trouble("没交上去", ex) + "\n也可把插件文件直接发到 jj100kmyeyes@gmail.com";
                 send.IsEnabled = true; cancelBtn.IsEnabled = true;
             }
         };
@@ -531,6 +528,7 @@ public sealed class LauncherWindow : Window
 
     void RenderStore()
     {
+        if (_catalog is null or { Count: 0 } && _waiting) { _cats.Visibility = Visibility.Collapsed; _list.Children.Add(Empty("商店还没连上，连上后会自动显示。\n已装的插件不受影响，在「已安装」里照常用。")); return; }
         if (_catalog == null) { _cats.Visibility = Visibility.Collapsed; _list.Children.Add(Empty("正在连接商店…")); return; }
         var installed = Store.List().ToDictionary(i => i.Manifest.Id, i => i.Manifest.Version);
         var q = _search.Text.Trim();
@@ -554,153 +552,182 @@ public sealed class LauncherWindow : Window
             {
                 btn.IsEnabled = false; Flash("正在下载「" + c.Name + "」…");
                 try { var m = await InstallFreshAsync(c); Flash($"已安装「{m.Name}」v{m.Version}，现在就能用，无需重启。"); }
-                catch (Exception ex) { Flash("安装失败：" + Store.Describe(ex)); }
+                catch (Exception ex) { Flash(Trouble("没装成", ex)); }
                 Render();
             };
             return Row(Icons.Generate(new Manifest { Id = c.Id, Name = c.Name, Category = c.Category, Glyph = c.Glyph }, 64, dark: true), c.Name, "v" + c.Version + (_counts.TryGetValue(c.Id, out var dl) && dl > 0 ? $"  ·  ⬇ {dl}" : ""), c.Summary, c.Category, true, c.Pitch is { Valid: true } ? c.Pitch : null, null, c.Author, null, btn);
         });
     }
 
-    /// <summary>联网读商店清单和下载数。一个窗口只读一次（打开时的自动检查和点「商店」共用同一次下载）；
-    /// force=true（手动「检查更新」）或上次失败时重新读。结果在界面线程上写回。</summary>
+    /// <summary>读商店清单和下载数。平时只读本机存的，超过半天才问一次网站；force=true 时一定去问。结果在界面线程上写回。</summary>
     async Task RefreshCatalogAsync(bool force)
     {
-        if (force || _catalogTask == null || _catalogTask.IsFaulted || _catalogTask.IsCanceled || DateTime.UtcNow - _catalogAt > ReuseFor)
+        var r = await Task.Run(async () =>
         {
-            _catalogAt = DateTime.UtcNow;
-            _catalogTask = Task.Run(async () =>
-            {
-                var cat = await Store.FetchCatalogAsync();
-                _ = Task.Run(RuntimePack.EnsureAsync);   // 清单指定了新的在线兼容层就后台下载，不耽误显示商店
-                var counts = await Store.FetchDownloadCountsAsync();
-                return (cat, counts);
-            });
-        }
-        var r = await _catalogTask;
-        _catalog = r.Catalog; _counts = r.Counts;
+            bool ask = force || Store.CheckDue;
+            var cat = ask ? await Store.FetchCatalogAsync() : await Store.CatalogAsync();
+            if (ask) _ = Task.Run(RuntimePack.EnsureAsync);   // 清单指定了新的在线兼容层就后台下载，不耽误显示商店
+            return (Catalog: cat, Counts: await Store.FetchDownloadCountsAsync(ask));
+        });
+        _catalog = r.Catalog; if (r.Counts.Count > 0) _counts = r.Counts;
     }
 
-    /// <summary>从商店安装。列表可能是上次的本地缓存或几分钟前读的：插件刚升级时旧包已从网站删掉，下载或校验会失败，
-    /// 这时重新读一次清单，清单里这个插件确实变了就按新的再装一次；没变就把原来的错误报出来。</summary>
-    async Task<Manifest> InstallFreshAsync(CatalogItem c)
-    {
-        try { return await Store.InstallFromCatalogAsync(c); }
-        catch (Exception first)
-        {
-            CatalogItem? now = null;
-            try { await RefreshCatalogAsync(true); now = _catalog?.FirstOrDefault(x => x.Id == c.Id); } catch { }
-            if (now == null || (now.Version == c.Version && now.Sha256 == c.Sha256 && now.Download == c.Download))
-            { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(first).Throw(); throw; }
-            return await Store.InstallFromCatalogAsync(now);
-        }
-    }
+    /// <summary>从商店安装。列表可能是旧的（本地缓存或网站缓存），由 InstallLatestAsync 重新读清单再装。</summary>
+    static Task<Manifest> InstallFreshAsync(CatalogItem c) => Task.Run(() => Store.InstallLatestAsync(c));
 
-    async Task LoadCatalogAsync()
+    /// <summary>界面上用人话说，原始错误写进日志。</summary>
+    static string Trouble(string what, Exception ex) { App.Log($"插件中心：{what}：{Store.Describe(ex)}"); return what + "。" + Store.Explain(ex); }
+
+    /// <summary>商店没连上时，窗口开着就悄悄再试（30 秒、1 分钟、2 分钟……最长 10 分钟一次），连上了自动换成最新清单。</summary>
+    bool _waiting;
+    async Task RetryLaterAsync()
     {
-        bool had = _catalogTask is { IsCompleted: true, IsFaulted: false, IsCanceled: false };
-        if (!had) Flash(_catalog == null ? "正在读取商店…" : "正在刷新商店…");
+        if (_waiting) return;
+        _waiting = true;
         try
         {
-            await RefreshCatalogAsync(false);
-            if (!had) { Flash("商店已更新，共 " + _catalog!.Count + " 个可安装插件。"); App.SyncRibbon(); }
+            for (int wait = 30; ; wait = Math.Min(wait * 2, 600))
+            {
+                await Task.Delay(wait * 1000);
+                if (!IsLoaded) return;
+                if (_busy) continue;
+                try { await RefreshCatalogAsync(true); } catch { continue; }
+                Flash("商店已连上。"); App.SyncRibbon(); UpdateBanner(); Render();
+                _ = Task.Run(() => Preset.KeepInstallingAsync(App.Log));
+                return;
+            }
         }
-        catch (Exception ex) { _catalog ??= new(); Flash("连接商店失败" + (_catalog.Count > 0 ? "（先显示上次的清单）" : "") + "：" + Store.Describe(ex)); }
+        catch { }
+        finally { _waiting = false; }
+    }
+
+    /// <summary>切到「商店」页：只用手上的清单，不联网。一份都没有时才去读。</summary>
+    async Task LoadCatalogAsync()
+    {
+        if (_catalog is { Count: > 0 }) { Render(); return; }
+        Flash("正在读取商店…");
+        try { await RefreshCatalogAsync(false); Flash("商店共 " + _catalog!.Count + " 个可安装插件。"); App.SyncRibbon(); }
+        catch (Exception ex) { _catalog ??= new(); _ = RetryLaterAsync(); Flash(Trouble("商店清单还没读到", ex)); }
         if (_storeTab) Render();
     }
 
 
     // ---------- 更新 ----------
+    // 这次打开 Revit 后没更新成的：插件编号 → (版本, 原因)。写在那个插件的卡片上，不算进「可更新」反复提示；出了更新的版本或手动重查后再试
+    static readonly Dictionary<string, (string Version, string Why)> _notUpdated = new();
+    static bool GaveUp(CatalogItem c) => _notUpdated.TryGetValue(c.Id, out var f) && f.Version == c.Version;
+
     List<CatalogItem> PluginUpdates()
     {
-        var list = new List<CatalogItem>();
-        if (_catalog == null) return list;
-        foreach (var p in Store.List())
-        {
-            var u = UpdateFor(p);
-            if (u != null) list.Add(u);
-        }
-        return list;
+        return _catalog == null ? new() : Store.Outdated(_catalog).Where(c => !GaveUp(c)).ToList();
     }
 
     CatalogItem? UpdateFor(Installed p)
         => _catalog?.FirstOrDefault(c => c.Id == p.Manifest.Id && c.HostApi <= Store.HostApiVersion && Store.IsNewer(c.Version, p.Manifest.Version));
 
-    /// <summary>同时检查宿主和插件的新版本。silent=自动检查（出错不打扰）。</summary>
+    static DateTime _askAgain;   // 刚查过时提示「再点一次」，在这个时间之前再点就真的重查
+
+    static string Ago(DateTime utc)
+    {
+        var d = DateTime.UtcNow - utc;
+        return d.TotalMinutes < 1 ? "刚刚" : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} 分钟前" : d.TotalHours < 24 ? $"{(int)d.TotalHours} 小时前" : $"{(int)d.TotalDays} 天前";
+    }
+
+    /// <summary>宿主有新版本、还没下载好、这次也没失败过。</summary>
+    bool HostUpdate() => _hostRelease != null && HostUpdater.IsNewer(_hostRelease.Version) && HostUpdater.Pending()?.Version != _hostRelease.Version
+        && !(_notUpdated.TryGetValue(HostKey, out var f) && f.Version == _hostRelease.Version);
+    const string HostKey = "*host";   // 插件编号里不会有星号
+
+    int UpdateCount() => PluginUpdates().Count + (HostUpdate() ? 1 : 0);
+
+    /// <summary>唯一的更新按钮：有更新是蓝色「更新 (n)」，没有是「已是最新」（点它就是检查更新），有没更新成的是「重新检查」。</summary>
+    void ShowUpdateButton()
+    {
+        int n = UpdateCount();
+        bool never = _catalog == null || Store.LastCheck == null;
+        _updateBtn.Content = n > 0 ? $"更新 ({n})" : _notUpdated.Count > 0 ? "重新检查" : never ? "检查更新" : "已是最新";
+        _updateBtn.Background = n > 0 ? Blue : Brushes.Transparent; _updateBtn.BorderBrush = n > 0 ? Blue : Line; _updateBtn.Foreground = n > 0 ? Brushes.White : Fg;
+        _updateBtn.ToolTip = n > 0 ? "宿主和插件一起更新" : "点一下检查更新" + (Store.LastCheck is { } t ? $"（{Ago(t)}查过）" : "");
+    }
+
+    string UpdateSummary()
+    {
+        int n = PluginUpdates().Count; bool host = HostUpdate();
+        if (n == 0 && !host) return _notUpdated.Count > 0 ? "有没更新成的，原因写在上面。" : HostUpdater.Pending() != null ? $"插件都是最新，宿主重启 {AppName} 后换上。" : $"已是最新：宿主 v{HostUpdater.Current}，插件也都是最新。";
+        return host && n > 0 ? $"宿主和 {n} 个插件可更新，点右边「更新」一次完成。" : host ? "宿主有新版本，点右边「更新」。" : $"{n} 个插件可更新。";
+    }
+
+    /// <summary>检查宿主和插件的新版本。silent=打开窗口时的自动检查：离上次不到半天就只看本机存的，不联网。
+    /// 手动点：十分钟内查过的先告诉用户结果，再点一次才真的重查。</summary>
     async Task CheckAllAsync(bool silent)
     {
         if (_busy) return;
-        _busy = true; _checkBtn.IsEnabled = false;
+        if (!silent && Store.LastCheck is { } last && DateTime.UtcNow - last < TimeSpan.FromMinutes(10) && last <= DateTime.UtcNow && DateTime.UtcNow > _askAgain)
+        {
+            _askAgain = DateTime.UtcNow.AddSeconds(30);
+            Flash($"{Ago(last)}查过了。{UpdateSummary()}要马上重查，再点一次。");
+            return;
+        }
+        _askAgain = default;
+        if (!silent) _notUpdated.Clear();   // 用户要求重查：上次没成的也重新算
+        _busy = true; _updateBtn.IsEnabled = false;
         try
         {
-            if (!silent) Flash("正在检查更新…");
-            async Task<string?> Cat()
+            bool online = !silent || Store.CheckDue;
+            if (online) Flash("正在检查更新…");
+            async Task<Exception?> Cat()
             {
                 try { await RefreshCatalogAsync(!silent); return null; }
-                catch (Exception ex) { return Store.Describe(ex); }
-            }
-            var tCat = Cat();
-            if (!silent || _hostTask == null || _hostTask.IsFaulted || _hostTask.IsCanceled || DateTime.UtcNow - _hostAt > ReuseFor)
-            {
-                _hostAt = DateTime.UtcNow;
-                _hostTask = Task.Run(HostUpdater.CheckAsync);
+                catch (Exception ex) { return ex; }
             }
             async Task<string?> Host()
             {
-                try { _hostRelease = await _hostTask!; return null; }
+                try { _hostRelease = await Task.Run(() => HostUpdater.CheckAsync(!silent)); return null; }
                 catch (Exception ex) { return Store.Describe(ex); }
             }
-            var tHost = Host();
+            var tCat = Cat(); var tHost = Host();
             var catErr = await tCat; var hostErr = await tHost;
-            if (catErr == null) App.SyncRibbon();   // 商店里改了名字/一句话，功能区按钮跟着变（回到界面线程后才做）
+            if (catErr == null && online) App.SyncRibbon();   // 商店里改了名字/一句话，功能区按钮跟着变（回到界面线程后才做）
+            if (catErr != null) { _catalog ??= new(); _ = RetryLaterAsync(); }
             UpdateBanner(); Render();
-            var n = PluginUpdates().Count;
-            var hostNew = _hostRelease != null && HostUpdater.IsNewer(_hostRelease.Version);
-            if (catErr != null && hostErr != null) Flash("检查更新失败（无法连接网站）：" + catErr);
-            else if (n == 0 && !hostNew) Flash($"已是最新：宿主 v{HostUpdater.Current}，插件无可用更新。");
-            else Flash((hostNew ? "宿主有新版本；" : "") + (n > 0 ? $"{n} 个插件可更新。" : ""));
+            if (catErr != null) Flash(Trouble(_catalog is { Count: > 0 } ? "没查到更新，商店先显示上次的清单" : "商店清单还没读到", catErr));
+            else
+            {
+                if (hostErr != null) App.Log("检查宿主更新：" + hostErr);
+                Flash(UpdateSummary() + (Store.LastCheck is { } t ? $"　上次检查：{Ago(t)}" : "") + (hostErr != null ? "　宿主这次没查到，不影响使用。" : ""));
+            }
         }
-        finally { _busy = false; _checkBtn.IsEnabled = true; }
+        finally { _busy = false; _updateBtn.IsEnabled = true; }
     }
 
+    /// <summary>顶上那条说明：宿主等重启、宿主没更新成的原因、有新版本的说明、网站通知。只说明，不放按钮。</summary>
     void UpdateBanner()
     {
+        string text = "";
         var pending = HostUpdater.Pending();
         if (pending != null)
-        {
-            _bannerText.Text = HostUpdater.IsStuck(pending)
+            text = HostUpdater.IsStuck(pending)
                 ? $"宿主更新 v{pending.Version} 上次没有装上（可能被安全软件拦截，或还有别的 {AppName} 开着）。请关闭所有 {AppName} 窗口再等一分钟；还不行就从 tianheluo.com 下载安装程序覆盖安装，插件和设置会保留。"
-                : $"宿主更新 v{pending.Version} 已下载，关闭 {AppName} 后会自动安装（当前 v{HostUpdater.Current}）。";
-            _bannerBtn.Visibility = Visibility.Collapsed; _banner.Visibility = Visibility.Visible; return;
-        }
-        if (_hostRelease != null && HostUpdater.IsNewer(_hostRelease.Version))
-        {
-            var notes = string.IsNullOrWhiteSpace(_hostRelease.Notes) ? "" : "　" + _hostRelease.Notes;
-            _bannerText.Text = $"宿主有新版本 v{_hostRelease.Version}（当前 v{HostUpdater.Current}）。{notes}";
-            _bannerBtn.Visibility = Visibility.Visible; _bannerBtn.IsEnabled = true; _banner.Visibility = Visibility.Visible; return;
-        }
-        var notice = Store.Settings.Notice?.Trim() ?? "";
-        if (notice.Length > 0)
-        {
-            _bannerText.Text = notice.Length > 200 ? notice.Substring(0, 200) + "…" : notice;
-            _bannerBtn.Visibility = Visibility.Collapsed; _banner.Visibility = Visibility.Visible; return;
-        }
-        _banner.Visibility = Visibility.Collapsed;
+                : $"插件已经能用新版；宿主要重启 {AppName} 才换上（v{HostUpdater.Current} → v{pending.Version}）。";
+        else if (_notUpdated.TryGetValue(HostKey, out var f)) text = $"宿主 v{f.Version} 没更新成：{f.Why}现在的版本照常用。";
+        else if (HostUpdate()) text = $"宿主有新版本 v{_hostRelease!.Version}（当前 v{HostUpdater.Current}）。" + (string.IsNullOrWhiteSpace(_hostRelease.Notes) ? "" : "　" + _hostRelease.Notes);
+        else text = Store.Settings.Notice?.Trim() ?? "";
+        _bannerText.Text = text.Length > 300 ? text.Substring(0, 300) + "…" : text;
+        _banner.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    async Task StageHostAsync()
+    /// <summary>刚更新的插件里，要重启才能用上新版的（名字）。</summary>
+    static List<string> RestartNames(IEnumerable<string> ids)
     {
-        if (_hostRelease == null) return;
-        _bannerBtn.IsEnabled = false;
-        try { await HostUpdater.DownloadAndStageAsync(_hostRelease, Flash); }
-        catch (Exception ex) { Flash("宿主更新失败：" + Store.Describe(ex)); }
-        UpdateBanner();
+        var set = new HashSet<string>(ids);
+        return Store.List().Where(p => set.Contains(p.Manifest.Id) && Store.NeedsRestart(p)).Select(p => Store.DisplayName(p.Manifest)).ToList();
     }
 
     async Task UpdateOneAsync(CatalogItem c, Button btn)
     {
         btn.IsEnabled = false; Flash("正在更新「" + c.Name + "」…");
-        try { var m = await InstallFreshAsync(c); Flash($"已更新「{m.Name}」到 v{m.Version}，现在就能用，无需重启。"); }
-        catch (Exception ex) { Flash("更新失败：" + Store.Describe(ex)); }
+        try { var m = await InstallFreshAsync(c); _notUpdated.Remove(c.Id); Flash($"已更新「{m.Name}」到 v{m.Version}，" + (RestartNames(new[] { c.Id }).Count > 0 ? $"它刚才用过，重启 {AppName} 后是新版。" : "再点它就是新版，不用重启。")); }
+        catch (Exception ex) { if (!Store.IsOffline(ex)) _notUpdated[c.Id] = (c.Version, Store.Explain(ex)); Flash(Trouble("没更新成，原来的版本还在", ex)); }
         Render();
     }
 
@@ -743,29 +770,56 @@ public sealed class LauncherWindow : Window
             int todo = Preset.Pending().Count;
             if (todo == 0) { Flash("设置已保存。"); return; }
             Flash($"正在装 {todo} 个插件…");
-            string? error = null;
-            int failed = await Preset.InstallMissingAsync(m => error = m);
+            int failed = await Task.Run(() => Preset.InstallMissingAsync(App.Log));
+            if (failed > 0) _ = Task.Run(() => Preset.KeepInstallingAsync(App.Log));
             Render();
-            Flash(failed == 0 ? $"装好了 {todo} 个，重启 Revit 后排进各自的面板。" : $"有 {failed} 个没装成，下次启动会再试。{error}");
+            Flash(failed == 0 ? $"装好了 {todo} 个，重启 Revit 后排进各自的面板。" : $"还有 {failed} 个没下完，后台会接着下。" + (Preset.LastError is { } le ? Store.Explain(le) : ""));
         }
-        catch (Exception ex) { Flash("没装成：" + Store.Describe(ex)); }
+        catch (Exception ex) { Flash(Trouble("没装成", ex)); }
         finally { _busy = false; _objectsBtn.IsEnabled = true; }
     }
 
-    async Task UpdateAllAsync()
+    /// <summary>一个按钮更新全部：插件当场换好，宿主下载好、关掉 Revit 时自动换上。两边各做各的，一边没成不影响另一边。</summary>
+    async Task UpdateEverythingAsync()
     {
-        var todo = PluginUpdates();
-        int ok = 0; var failed = new List<string>();
-        _updateAll.IsEnabled = false;
-        foreach (var c in todo)
+        if (_busy) return;
+        _busy = true; _updateBtn.IsEnabled = false;
+        var todo = PluginUpdates(); var rel = HostUpdate() ? _hostRelease : null;
+        int ok = 0, done = 0; var failed = new List<string>(); bool offline = false, hostOk = false;
+        try
         {
-            Flash($"正在更新 {ok + failed.Count + 1}/{todo.Count}：{c.Name}…");
-            try { await InstallFreshAsync(c); ok++; }
-            catch (Exception ex) { failed.Add($"{c.Name}（{Store.Describe(ex)}）"); }
+            async Task HostPart()
+            {
+                if (rel == null) return;
+                try { await Task.Run(() => HostUpdater.DownloadAndStageAsync(rel)); hostOk = true; _notUpdated.Remove(HostKey); }
+                catch (Exception ex)
+                {
+                    App.Log($"插件中心：宿主更新到 {rel.Version} 没下成：{Store.Describe(ex)}");
+                    if (Store.IsOffline(ex)) offline = true; else _notUpdated[HostKey] = (rel.Version, Store.Explain(ex));
+                }
+            }
+            var host = HostPart();
+            foreach (var c in todo)
+            {
+                _updateBtn.Content = $"更新中 {++done}/{todo.Count}";
+                Flash($"正在更新：{c.Name}" + (rel != null && !host.IsCompleted ? "（宿主同时在下载）" : "") + "…");
+                try { await InstallFreshAsync(c); _notUpdated.Remove(c.Id); ok++; }
+                catch (Exception ex)
+                {
+                    App.Log($"插件中心：更新 {c.Id} 到 {c.Version} 没成：{Store.Describe(ex)}");
+                    if (Store.IsOffline(ex)) { offline = true; break; }
+                    _notUpdated[c.Id] = (c.Version, Store.Explain(ex)); failed.Add(c.Name);
+                }
+            }
+            if (!host.IsCompleted) { _updateBtn.Content = "更新中…"; Flash("插件更新好了，正在下载宿主…"); }
+            await host;
         }
-        _updateAll.IsEnabled = true;
-        Flash(failed.Count == 0 ? $"已更新 {ok} 个插件，无需重启。" : $"已更新 {ok} 个，{failed.Count} 个失败：" + string.Join("；", failed));
-        Render();
+        finally { _busy = false; _updateBtn.IsEnabled = true; }
+        App.Log($"插件中心：更新了 {ok} 个插件，没成 {failed.Count} 个，宿主{(rel == null ? "不用更新" : hostOk ? "已下载" : "没下成")}，还剩 {UpdateCount()} 个可更新");
+        UpdateBanner(); Render();
+        var late = hostOk ? new() : RestartNames(todo.Select(c => c.Id).Where(id => !_notUpdated.ContainsKey(id)));
+        var said = (ok > 0 ? $"{ok} 个插件已更新" + (hostOk ? "。" : late.Count == 0 ? "，再点就是新版，不用重启。" : $"，再点就是新版。只有「{string.Join("、", late)}」刚才用过，要重启 {AppName}。") : "") + (failed.Count > 0 ? $"没更新成：{string.Join("、", failed)}，原因写在各自的卡片上，原来的版本还能用。" : "");
+        Flash(offline ? said + "断网了，剩下的联网后再点一次更新。" : hostOk ? said + $"宿主要重启 {AppName} 才换上。" : rel != null ? said + "宿主没更新成，原因写在上面。" : said);
     }
 
     // ---------- 操作 ----------
