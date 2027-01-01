@@ -18,6 +18,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 ROOT = TOOLS.parent
@@ -38,7 +39,35 @@ def host_kid():
     return m.group(1) if m else None
 
 
-def build_pkg(pid, out_dir):
+def native_dir(pid):
+    """python-src/<id>/native/：脚本要用的 C# 库（一个 csproj）。有它的插件两份清单各打一个包，lib/ 里放各自的编译产物。"""
+    d = ROOT / "python-src" / pid / "native"
+    return d if d.is_dir() else None
+
+
+def build_native(pid):
+    """编译 native/，返回 [(网站子目录, 适用 Revit, {包内路径: 文件})]；编译或接口核对没过就停（不打印源码细节）。"""
+    import check_plugin_years
+    import ci_publish_dotnet as net
+    d = native_dir(pid)
+    main_dll = ET.parse(next(d.glob("*.csproj"))).findtext(".//AssemblyName") + ".dll"
+    out = []
+    for sub, _cat, revit, check_year, out_sub, years in net.FLAVORS:
+        try:
+            net.build(d, check_year, quiet=bool(PMAP.get(pid, {}).get("closed")))
+        except net.BuildError as ex:
+            raise SystemExit(f"{pid}: native {revit} {ex}")
+        dll = d.joinpath(*out_sub) / main_dll
+        for y in years:
+            if y != (check_year or 2026) and (miss := check_plugin_years.refcheck(dll, y)):
+                raise SystemExit(f"{pid}: native 在 Revit {y} 上缺 {len(miss)} 个接口：" + "；".join(miss[:5]))
+        files = {"lib/" + f.name: f for f in sorted(dll.parent.glob("*.dll"))}
+        files.update({f.name: f for f in net.notices(d)})
+        out.append((sub, revit, files))
+    return out
+
+
+def build_pkg(pid, out_dir, revit_only=None, extra=None):
     if pid in pack_sendit.IDS:
         mf, pkg = pack_sendit.build(pid, out_dir)
         thl_sign.sign_thlp(pkg)
@@ -47,6 +76,7 @@ def build_pkg(pid, out_dir):
             raise SystemExit(f"{pid}: 验签失败：{why}")
         return mf, pkg
     name, cat, ver, glyph, revit = pack_2020.PLUGINS[pid]
+    revit = revit_only or revit
     text = pack_2020.expand((ROOT / "python-src" / pid / "script.py").read_text(encoding="utf-8"))
     compile(text, pid, "exec")
     sf0 = ROOT / "python-src" / pid / "store.json"
@@ -69,6 +99,8 @@ def build_pkg(pid, out_dir):
         icon = ROOT / "python-src" / pid / "icon.png"      # 有自带按钮图标就一起打进去（没有的宿主按 glyph 自动生成）
         if icon.exists():
             detzip.write(z, icon, "icon.png")
+        for rel, f in (extra or {}).items():
+            detzip.write(z, f, rel)
     thl_sign.sign_thlp(pkg)
     st, why = thl_sign.verify_thlp(pkg)
     if st != "ok":
@@ -167,7 +199,19 @@ def main():
     for pid in ids:
         if pid not in pack_2020.PLUGINS and pid not in pack_sendit.IDS:
             raise SystemExit(f"{pid} 不在 tools/pack_2020.py 的 PLUGINS 表里")
-        mf, pkg = build_pkg(pid, tmp)
+        built = {}
+        if native_dir(pid):
+            ver = pack_2020.PLUGINS[pid][2]
+            if all(v and ver_tuple(v) >= ver_tuple(ver) for v in (live_version(SITE / c, pid) for c in ("plugins.json", "plugins2020.json"))):
+                print(f"跳过 {pid} {ver}（线上已是这个版本）")
+                continue
+            for sub, revit, files in build_native(pid):
+                o = tmp / sub.replace("/", "_")
+                o.mkdir(exist_ok=True)
+                built[sub] = build_pkg(pid, o, revit, files)
+            mf, pkg = built["dl"]
+        else:
+            mf, pkg = build_pkg(pid, tmp)
         cur = [v for v in (live_version(SITE / "plugins.json", pid), live_version(SITE / "plugins2020.json", pid)) if v]
         if cur and all(ver_tuple(v) >= ver_tuple(mf["version"]) for v in cur) and len(cur) == 2:
             print(f"跳过 {pid} {mf['version']}（线上已是这个版本）")
@@ -180,6 +224,7 @@ def main():
         store = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else {}
         fresh = store.get("textVersion") == mf["version"]
         for sub, r2020 in (("dl", False), ("dl/r2020", True)):
+            mf, pkg = built.get(sub, (mf, pkg))
             d = SITE / sub
             d.mkdir(parents=True, exist_ok=True)
             for old in d.glob(f"{pid}_*.thlp"):
